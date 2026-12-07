@@ -42,7 +42,7 @@ if (!CFG.gmKey) {
 }
 
 const LIMITS = { body: 8 * 1024 * 1024, rooms: 300, games: 300, privateIdleMs: 7 * 24 * 3600e3, cidTtl: 10 * 60e3 };
-const SEAT_GRACE_MS = 60_000;
+const SEAT_GRACE_MS = +process.env.SEAT_GRACE_MS || 200_000; // 断线后保留座位的时间（测试可用环境变量缩短）
 const seatActivity = new Map(); // room player token → last client activity
 
 // ---------------- 引擎 / 存档 ----------------
@@ -291,7 +291,9 @@ function subscribe(key, req, res, viewFn, credential) {
   res.on('close', () => {
     const closed = set.delete(sub);
     if (!set.size && subs.get(key) === set) subs.delete(key);
-    if (closed && credential && key.startsWith('room:') && seatActivity.has(credential) && ![...set].some(s => s.credential === credential)) seatActivity.set(credential, Date.now());
+    // 断开推送时从这一刻开始算保留时间（对局页的凭证要换成对应的房间座位凭证）
+    const seatToken = !closed || !credential ? null : key.startsWith('room:') ? credential : key.startsWith('game:') ? games.get(key.slice(5))?.tokens[credential]?.roomToken : null;
+    if (seatToken && seatActivity.has(seatToken) && ![...set].some(s => s.credential === credential)) seatActivity.set(seatToken, Date.now());
   });
 }
 function pushTo(sub) {
@@ -443,11 +445,19 @@ function releaseSeat(room, seat, resume, message) {
   syncGameSeat(room, seat, null);
 }
 
+// 还连着推送（轮抓房间页，或开局后的对局页）就算在线，不管多久没操作
+function seatOnline(room, roomToken) {
+  for (const s of subs.get('room:' + room.id) || []) if (s.credential === roomToken) return true;
+  const game = room.game && games.get(room.game);
+  if (game) for (const s of subs.get('game:' + game.id) || []) if (s.credential && game.tokens[s.credential]?.roomToken === roomToken) return true;
+  return false;
+}
 function expireSeats(room, now = Date.now()) {
   if (room.private) return;
   let changed = false;
   for (const [seat, entry] of Object.entries(room.taken)) if (now - (seatActivity.get(entry.token) ?? now) >= SEAT_GRACE_MS) {
-    releaseSeat(room, seat, true, '离线超过 1 分钟，座位已释放'); changed = true;
+    if (seatOnline(room, entry.token)) { seatActivity.set(entry.token, now); continue; }
+    releaseSeat(room, seat, true, '离线超过 200 秒，座位已释放'); changed = true;
   }
   if (changed) touchRoom(room);
 }
