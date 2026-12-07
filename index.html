@@ -102,7 +102,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 .card.hrc{box-shadow:0 0 0 2px var(--gilt),0 8px 18px -10px rgba(0,0,0,.7)}
 .card.sel,.card.mini.sel:hover{transform:translateY(-8px);box-shadow:0 0 0 3px var(--seal),0 18px 30px -12px rgba(0,0,0,.85)}
 .card.hrc.sel,.card.mini.hrc.sel:hover{box-shadow:0 0 0 2px var(--gilt),0 0 0 5px var(--seal),0 18px 30px -12px rgba(0,0,0,.85)}
-.card.illegal{opacity:.35;cursor:not-allowed}
+.card.illegal{opacity:.35;cursor:zoom-in}
+.card.reading{outline:1px dashed var(--gilt);outline-offset:2px}
 .card.illegal:hover{transform:none}
 .card .ct{display:flex;justify-content:space-between;font-size:11px;color:var(--pmuted);letter-spacing:1px}
 .card .ct .star{color:#a67c1c;font-weight:700}
@@ -147,6 +148,15 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 .notice{border-left:3px solid var(--gilt);padding:10px 16px;margin:0 0 26px;color:var(--text);background:rgba(198,160,75,.07)}
 .notice.red{border-color:var(--seal);background:rgba(184,53,42,.08)}
 .notice b{font-family:var(--serif)}
+.notice.next{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+/* 流程进度条：进房间 → 轮抓 → 志愿 → 保留 → 幻身 → 篡者 → 对局 */
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin:0 0 18px;font-size:12px;color:var(--dim)}
+.flow .st{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:3px;white-space:nowrap}
+.flow .st i{font-style:normal;width:16px;height:16px;border-radius:50%;border:1px solid var(--dim);display:inline-flex;align-items:center;justify-content:center;font-size:10px}
+.flow .st.done{color:var(--muted)}.flow .st.done i{border-color:var(--ok);color:var(--ok)}
+.flow .st.cur{color:var(--text);font-weight:600;background:rgba(198,160,75,.10)}.flow .st.cur i{border-color:var(--gilt);background:var(--gilt);color:#111}
+.flow .st[data-a]{cursor:pointer}.flow .st[data-a]:hover{text-decoration:underline;text-underline-offset:3px}
+.flow .ar{padding:0 2px;color:var(--line)}
 
 /* 列表：只靠行距和细线 */
 .list{display:flex;flex-direction:column}
@@ -288,7 +298,7 @@ pre.out{white-space:pre-wrap;background:var(--table2);padding:14px 16px;font-fam
   .rcard.has .card.full{padding:16px 16px 14px 22px}
   .rcard.has .card.full .nm{font-size:19px;margin-top:4px}
   .rcard.has .btn.pri{width:100%;justify-content:center;min-height:46px}
-  .rclose{display:block;align-self:flex-end;background:none;border:0;color:var(--muted);font-size:13px;padding:2px 4px;cursor:pointer}
+  .rclose{display:block;align-self:flex-end;background:none;border:0;color:var(--muted);font-size:13px;padding:8px 12px;min-height:36px;cursor:pointer}
   .split:has(.rcard.has) .hand{margin-bottom:60vh}
   .card.mini:hover{transform:none}
 }
@@ -988,6 +998,10 @@ body[data-tab=game] main{max-width:1800px}
 @keyframes sheetUp{from{transform:translateY(40px);opacity:.4}}
 @keyframes mpulse{50%{box-shadow:0 0 0 6px rgba(184,53,42,0)}}
 @media(prefers-reduced-motion:reduce){.gside.open,.mdot{animation:none}}
+  .pack-drop { padding:12px 14px; border:1px dashed var(--muted, #8b7e75); border-radius:8px; cursor:pointer; }
+  .pack-drop.drag-over { border-color:#d5a552; background:rgba(213,165,82,.14); }
+  .pack-files [data-pack-file-list] { overflow-wrap:anywhere; }
+  .pack-files [data-pack-clear][hidden] { display:none; }
 </style></head>
 <body><header class="top" id="top"></header><main id="main"></main>
 <script id="seed-library" type="application/json">{"version":2,"packs":["魔法少女"],"cards":{"mg001":{"id":"mg001","name":"一色·Rang","hr":true,"character":"一色茜","source":"绯色战姬","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD1][被动]你使用[红色]牌攻击或响应后，将一张[临时][红色]普通牌加入手牌（只能用于消耗）；你可以额外消耗至多2MP，每1MP多加入一张。","kind":["被动","CD1"],"file":"√一色茜（绯色战姬）【二哈】.txt"},"mg002":{"id":"mg002","name":"双叶·Impact","hr":true,"character":"一色茜","source":"绯色战姬","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]游戏开始时/替换上此技能时，将[Naked Impact]洗入牌堆；被替换下时移除这张牌。\n[充能3]充能满时，[Naked Impact]变为[Vivid Impact]；[Vivid Impact]使用后变回[Naked Impact]，充能清零。\n》》[Naked Impact][卡牌1][蓝色] 响应成功后，你抽一张牌。\n》》[Vivid Impact][卡牌1][红蓝双色] 攻击使用时，响应难度+1，具有2点增伤。\n[合体充能]：你每使用或消耗一张[红色]普通牌，可以令一项来源为一色茜的技能/宝具充能+1。","kind":["卡牌1","被动","充能"],"file":"√一色茜（绯色战姬）【二哈】.txt"},"mg003":{"id":"mg003","name":"三枝·Blade","hr":false,"character":"一色茜","source":"绯色战姬","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]游戏开始时/替换上此技能时，将[Naked Blade]洗入牌堆；被替换下时移除这张牌。\n[充能3]充能满时，[Naked Blade]变为[Vivid Blade]；[Vivid Blade]使用后变回[Naked Blade]，充能清零。\n》》[Naked Blade][卡牌1][绿色] 攻击命中后，恢复1动作。\n》》[Vivid Blade][卡牌1][红绿双色] 攻击使用时，无需消耗动作。\n[合体充能]：你每使用或消耗一张[红色]普通牌，可以令一项来源为一色茜的技能/宝具充能+1。","kind":["卡牌1","被动","充能"],"file":"√一色茜（绯色战姬）【二哈】.txt"},"mg004":{"id":"mg004","name":"四宫·Collider","hr":false,"character":"一色茜","source":"绯色战姬","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]游戏开始时/替换上此技能时，将[Naked Collider]洗入牌堆；被替换下时移除这张牌。\n[充能3]充能满时，[Naked Collider]变为[Vivid Collider]；[Vivid Collider]使用后变回[Naked Collider]，充能清零。\n》》[Naked Collider][卡牌1][无色] 攻击使用时，可以额外指定一个目标。\n》》[Vivid Collider][卡牌1][黄色] 攻击使用时，可以额外指定一个目标。\n[合体充能]：你每使用或消耗一张[红色]普通牌，可以令一项来源为一色茜的技能/宝具充能+1。","kind":["卡牌1","被动","充能"],"file":"√一色茜（绯色战姬）【二哈】.txt"},"mg005":{"id":"mg005","name":"零と一·友情","hr":true,"character":"一色茜","source":"绯色战姬","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]游戏开始时/替换上此宝具时，将[Naked Red]洗入牌堆；被替换下时移除这张牌。\n[充能4]你每使用一张Vivid牌，本宝具额外充能+1。充能满时，[Naked Red]变为[Vividred]；[Vividred]使用后变回[Naked Red]，充能清零。\n》》[Naked Red][卡牌1][红色] 攻击使用时，你的御主可以代你支付此次攻击的MP。\n》》[Vividred][卡牌1][万色] 攻击使用时，你的御主可以代你支付此次攻击的MP，造成[伤害基准*2]贯穿伤害。\n[合体充能]：你每使用或消耗一张[红色]普通牌，可以令一项来源为一色茜的技能/宝具充能+1。","kind":["卡牌1","被动","充能"],"file":"√一色茜（绯色战姬）【二哈】.txt"},"mg006":{"id":"mg006","name":"示现引擎","hr":true,"character":"一色茜","source":"绯色战姬","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]你使用来源为一色茜的特殊牌后，你恢复1MP，2HP。\n[被动]战斗阶段开始时，你所有一色茜的技能/宝具充能+1。\n[被动]你每回合首次受到伤害后，本宝具本回合失效。","kind":["被动"],"file":"√一色茜（绯色战姬）【二哈】.txt"},"mg007":{"id":"mg007","name":"哈皮！","hr":false,"character":"小丑","source":"","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[卡牌2][红色]\n使用或消耗后，你回复1点MP，且[临时]行动点+1。","kind":["卡牌2"],"file":"√小丑【CA】.txt"},"mg008":{"id":"mg008","name":"幸福熊熊","hr":false,"character":"小丑","source":"","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"<1MP+1行动点>在当前地点放置一个[幸福熊熊]。其他组角色进入该地点时，你获悉之且可以[自由]将其摧毁。\n[幸福熊熊]：特殊装置，上限为4。可以被拆除据点行动摧毁。每个角色在每个地点最多存在2个[幸福熊熊]。被摧毁时对该地点随机角色进行一次无色攻击，响应难度为1，造成4点固定伤害。","kind":["自由"],"file":"√小丑【CA】.txt"},"mg009":{"id":"mg009","name":"礼炮！","hr":true,"character":"小丑","source":"","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]如果你没有[炮火阵列]（Launcher），则获得[炮火阵列]。若已拥有[炮火阵列]，则你的行动点+2。\n[被动]若你在行动阶段未造成高于0点的伤害，则你在战斗阶段具有1点[临时]增伤。","kind":["被动"],"file":"√小丑【CA】.txt"},"mg010":{"id":"mg010","name":"Surprise！","hr":true,"character":"小丑","source":"","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]当你的装置/据点被摧毁时，你获得1点[临时]额外MP。\n[CD4][自由]<1MP>你的装置或据点被摧毁时使用：若你未处于宣战/迎战状态，若该地点未进入战斗阶段，你立刻移动至该地点，且你对摧毁者具有2点增伤，直至本回合结束。","kind":["被动","CD4","自由"],"file":"√小丑【CA】.txt"},"mg011":{"id":"mg011","name":"射击游戏！","hr":false,"character":"小丑","source":"","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]游戏开始时/替换上此宝具时，于公屏展示。\n[CD4]<3MP+3牌>在当前地点放置一个[射击平台]。\n[射击平台]：特殊装置，上限为3。在具有此装置的据点内，侦查到其他组角色时，你可消耗1mp+1牌，视为对目标进行一次消耗的牌颜色的普通攻击。","kind":["被动","CD4"],"file":"√小丑【CA】.txt"},"mg012":{"id":"mg012","name":"抽奖！","hr":true,"character":"小丑","source":"","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD3]<X牌>备战环节使用，投掷1dX，你回复等同于骰值的MP。X为你本回合已消耗的MP数（至多为4）。\n[被动]若骰值不小于[头奖线]，你额外抽2张牌，并将[头奖线]重置为4；否则[头奖线]-1（至少为1）。\n*[头奖线]：初始为4。","kind":["被动","CD3"],"file":"√小丑【CA】.txt"},"mg013":{"id":"mg013","name":"聆听万物之声","hr":true,"character":"小樱","source":"翼·年代记","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]备战环节，你选择一名其他组角色，随机[揭示]其两张手牌。\n[被动]当前地点每有一张手牌失去[揭示]，你便获得1点[临时]AC。","kind":["被动"],"file":"√小樱（翼·年代记）【辰夜】.txt"},"mg014":{"id":"mg014","name":"神眷的少女","hr":false,"character":"小樱","source":"翼·年代记","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD1][反制]<1MP>当前地点有其他组角色抽牌时，你可以随机[揭示]其中至多两张，然后选择其中任意张弃置并使目标抽等量的牌。","kind":["CD1","反制"],"file":"√小樱（翼·年代记）【辰夜】.txt"},"mg015":{"id":"mg015","name":"梦见","hr":false,"character":"小樱","source":"翼·年代记","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD3]备战环节，你查看一名角色牌堆顶部的3张牌，选择至多一张将其弃置，然后[揭示]另外两张。","kind":["CD3"],"file":"√小樱（翼·年代记）【辰夜】.txt"},"mg016":{"id":"mg016","name":"记忆羽毛/记忆之翼","hr":true,"character":"小樱","source":"翼·年代记","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[自由]<-/1层[记忆羽毛]>\n[被动]游戏开始时，于公屏展示该技能，该技能不可替换。\n一段解放：游戏开始时，令所有从者获得1层[记忆羽毛]，在你离场后，移除所有[记忆羽毛]。\n二段解放：你令全属性[临时]+1（可突破上限），并立即补充相应的资源。\n[记忆羽毛]：每回合开始时，持有者[临时][揭示]一张随机手牌。每持有一层，便可选择一项属性提升一点。在你击杀一名角色后，夺取其全部的[记忆羽毛]","kind":["被动","自由"],"file":"√小樱（翼·年代记）【辰夜】.txt"},"mg017":{"id":"mg017","name":"超越次元的力量","hr":true,"character":"小樱","source":"翼·年代记","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]游戏开始/替换上该宝具时，于公屏展示该宝具，该宝具初始处于CD状态。\n<1MP+1牌>你选择一名其他组角色，随机[揭示]其一张手牌。\n[被动]你所在地点每有一张卡牌失去[揭示]，该宝具的CD与MP消耗便-1，使用后重置为99。\n[CD99]<99MP>你进行一次无色攻击，响应难度2，本次攻击仅可使用不具有[揭示]的卡牌进行响应，且结算过程中无法使用令咒与[自由]、[反制]能力，命中后目标立即死亡。","kind":["被动","CD99","自由","反制"],"file":"√小樱（翼·年代记）【辰夜】.txt"},"mg018":{"id":"mg018","name":"命运的闭环","hr":true,"character":"小樱","source":"翼·年代记","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD3]<-/XMP/X牌>\n一段解放：备战环节，你选择一名角色，检视其弃牌堆。\n二段解放：然后选择其中至多X张卡牌使其获得[临时][揭示]，于本回合，目标在抽到这些卡牌时立即将其弃置然后再抽等量的牌。X初始为至多1，你每使用一次，便使X的上限+2。\n三段解放：直至本回合结束，至多X次，你在攻击时，可以令目标先随机弃置一张具有[揭示]的手牌。","kind":["CD3"],"file":"√小樱（翼·年代记）【辰夜】.txt"},"mg019":{"id":"mg019","name":"击枪·冈格尼尔","hr":true,"character":"立花响","source":"战姬绝唱Symphogear","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]若你的[圣咏槽]只有[红色音符]时，你具有1点增伤。\n〖奏鸣-红红红〗[CD1][迅捷]战斗阶段，你的下一次[红色]普通攻击响应难度+1且具有2点增伤。\n*[圣咏槽]：你与篡者每使用/消耗一张牌,按其颜色记录一个音符。3个音符依次符合〖奏鸣〗排列时可以发动，而后清空。若达到上限未发动则按顺序顶替。（仅记录三色/黑色/无色）","kind":["被动","CD1"],"file":"√立花响（战姬绝唱）【格兰】.txt"},"mg020":{"id":"mg020","name":"Symphogear·交响武装","hr":true,"character":"立花响","source":"战姬绝唱Symphogear","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]你的[圣咏槽]每清空一次，你抽1张牌。每回合限3次。\n〖奏鸣-红绿红〗[CD1][被动]战斗阶段，你的伤害基准+1。直至本回合结束。\n*[圣咏槽]：你与篡者每使用/消耗一张牌,按其颜色记录一个音符。3个音符依次符合〖奏鸣〗排列时可以发动，而后清空。若达到上限未发动则按顺序顶替。（仅记录三色/黑色/无色）","kind":["被动","CD1"],"file":"√立花响（战姬绝唱）【格兰】.txt"},"mg021":{"id":"mg021","name":"融合之圣遗物","hr":false,"character":"立花响","source":"战姬绝唱Symphogear","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[冈格尼尔碎片]\n[卡牌2][无色][迅捷]\n战斗阶段使用,回复1MP或抽一张牌。本牌记录为音符时可视为任意颜色。","kind":["卡牌2"],"file":"√立花响（战姬绝唱）【格兰】.txt"},"mg022":{"id":"mg022","name":"\"我并非孤身一人。\"","hr":false,"character":"立花响","source":"战姬绝唱Symphogear","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]你的伤害基准+X，X为[圣咏槽]中不同颜色音符的数量-1。","kind":["被动"],"file":"√立花响（战姬绝唱）【格兰】.txt"},"mg023":{"id":"mg023","name":"我流・冲掌 Flash Impact","hr":true,"character":"立花响","source":"战姬绝唱Symphogear","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD3]<3MP+2牌>进行一次[红色]攻击，响应难度为2，造成[伤害基准*2]点钝性伤害。\n〖奏鸣-绿红红〗[被动]本宝具若未命中，返还2MP。\n*[圣咏槽]：你与篡者每使用/消耗一张牌,按其颜色记录一个音符。3个音符依次符合〖奏鸣〗排列时可以发动，而后清空。若达到上限未发动则按顺序顶替。（仅记录三色/黑色/无色）","kind":["被动","CD3"],"file":"√立花响（战姬绝唱）【格兰】.txt"},"mg024":{"id":"mg024","name":"失序的暴走","hr":true,"character":"立花响","source":"战姬绝唱Symphogear","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD4]<3MP+3牌>备战环节使用，本回合你的[红色]普通攻击命中后，你恢复X/2点HP，为你的伤害基准。\n〖奏鸣-红黑红〗[CD4]<4HP+4牌>进行一次[黑色]攻击，造成[伤害基准*1]点伤害。\n*[圣咏槽]：你与篡者每使用/消耗一张牌,按其颜色记录一个音符。3个音符依次符合〖奏鸣〗排列时可以发动，而后清空。若达到上限未发动则按顺序顶替。（仅记录三色/黑色/无色）","kind":["CD4"],"file":"√立花响（战姬绝唱）【格兰】.txt"},"mg025":{"id":"mg025","name":"小喙","hr":true,"character":"终末鸟","source":"废墟图书馆","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]你对本回合使用/触发过你[记录]的能力的角色具有3点增伤，在公屏有能力被展示过的回合（游戏开始时展示的能力算入第一回合）内，改为对所有角色生效。","kind":["被动"],"file":"√终末鸟（废墟图书馆）【65】.txt"},"mg026":{"id":"mg026","name":"巨目","hr":true,"character":"终末鸟","source":"废墟图书馆","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD1][自由]当公屏有能力被展示时，将其[记录]。\n[CD2][自由]当你侦查到一名其他组从者时，你随机[记录]其一项技能/宝具。","kind":["CD1","自由"],"file":"√终末鸟（废墟图书馆）【65】.txt"},"mg027":{"id":"mg027","name":"长臂","hr":true,"character":"终末鸟","source":"废墟图书馆","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]仅轮抓中生效，抓取此技能时，你可以选择本包中的另一个技能/宝具，并将其[记录]。\n[CD3]<2MP+2牌>行动阶段开始时，选择你的一个[记录]，将其消耗并于公屏展示此记录对应的技能/宝具，而后你令其失效至本回合结束。","kind":["被动","CD3"],"file":"√终末鸟（废墟图书馆）【65】.txt"},"mg028":{"id":"mg028","name":"和平","hr":false,"character":"终末鸟","source":"废墟图书馆","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]回合结束时，若本回合内没有任何一组执行过备战环节，于公屏展示本技能，你令所有角色获得1点额外MP且你再获得1点额外MP。","kind":["被动"],"file":"√终末鸟（废墟图书馆）【65】.txt"},"mg029":{"id":"mg029","name":"大怪兽","hr":true,"character":"终末鸟","source":"废墟图书馆","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动-小喙]【小喙】在满足条件时额外提供1点减伤。\n[被动-巨目]【巨目】通过侦查进行[记录]时，改为随机展示三项并选择一项[记录]。\n[被动-长臂]【长臂】展示对应的技能/宝具时，额外公示其所属从者与其所在组据点当前位置。\n[被动]若以上三项效果全部激活，你的据点不再具有数量上限，且所有普通据点变更为[黑森林]。\n*黑森林：此据点所在的地点将持续于公屏展示，且其他组角色无法通过相同名称的卡牌进入。当你处于[黑森林]内部时，你造成的所有伤害变更为真实伤害（不可改变）。","kind":["被动"],"file":"√终末鸟（废墟图书馆）【65】.txt"},"mg030":{"id":"mg030","name":"薄暝","hr":true,"character":"终末鸟","source":"废墟图书馆","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD5]<5MP+2牌>对当前地点所有从者（包括自己）进行一次【红色】攻击，响应难度为X，造成[伤害基准*X]点伤害。X初始为1，此宝具每选中一名当前HP低于HP上限的50%的从者，X+1。\n[被动]若你装配有【和平】，仅对你而言，本宝具响应难度-7。","kind":["被动","CD5"],"file":"√终末鸟（废墟图书馆）【65】.txt"},"mg031":{"id":"mg031","name":"宙域穿刺","hr":false,"character":"贝尔赛蒂亚","source":"","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[卡牌2][颜色不定]\n该牌在攻击时由你秘密宣言一种颜色，随后目标可从红、蓝、绿中任选一色牌来进行响应，若目标使用的牌不为你所宣言的颜色，则目标本阶段内下次受到你所宣言的颜色攻击时那次攻击的响应难度+1。","kind":["卡牌2"],"file":"√贝尔赛蒂亚【点尘】.txt"},"mg032":{"id":"mg032","name":"通往深渊的邀请","hr":true,"character":"贝尔赛蒂亚","source":"","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]<4HP>备战阶段，你获得2点[临时]增伤，若你的HP小于HP上限的50%，则你再获得4点[临时]AC。\n[被动]当你的HP首次小于HP上限的50%时，你获得12点始终空置的HP上限。","kind":["被动"],"file":"√贝尔赛蒂亚【点尘】.txt"},"mg033":{"id":"mg033","name":"深渊之爪","hr":false,"character":"贝尔赛蒂亚","source":"","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD1]<3MP>战斗阶段使用，对一名其他组角色进行一次响应难度为1的蓝色攻击，造成伤害基准*1点伤害，若该次攻击未造成超过0点的伤害则返还2点MP，且若你的HP小于HP上限的50%则该次攻击的伤害基准翻倍。","kind":["CD1"],"file":"√贝尔赛蒂亚【点尘】.txt"},"mg034":{"id":"mg034","name":"通往夹缝的门","hr":false,"character":"贝尔赛蒂亚","source":"","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]每个回合结束时，随机消耗3张手牌，若手牌不足则无法发动，根据消耗牌的颜色不同触发对应效果：\n①三张牌均不同色：你受到4点固定伤害。\n②其中两张为同色：下回合开始时获得1点[临时]额外mp。\n③三张牌均为同色：你获得4AC。","kind":["被动"],"file":"√贝尔赛蒂亚【点尘】.txt"},"mg035":{"id":"mg035","name":"于繁星与大地的狭缝间","hr":true,"character":"贝尔赛蒂亚","source":"","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[CD3]<8HP（3MP+3有色牌）>\n一段解放：摸3张牌，使该3张牌直至回合结束获得[临时][护盾]。\n二段解放：仅在你的HP小于HP上限的50%时可以使用，该效果的消耗可无视[护盾]，战斗阶段使用，对当前地点其他组单位进行一次蓝色攻击，该次攻击仅能用手牌响应，响应难度为X/12（向下取整，最低为1），命中时额外造成X/4（向下取整，最低为1）点固定伤害，X为你当前HP和你HP上限的差值。","kind":["CD3"],"file":"√贝尔赛蒂亚【点尘】.txt"},"mg036":{"id":"mg036","name":"无明幽环","hr":false,"character":"贝尔赛蒂亚","source":"","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[充能3/4]战斗阶段使用，对一名其他组角色进行一次响应难度为2的[无色]攻击，该次攻击不造成伤害，改为在命中时赋予目标手中随机两张牌直至回合结束获得[护盾]\n[被动]每当你的HP减少时，该宝具获得1点充能。","kind":["被动","充能"],"file":"√贝尔赛蒂亚【点尘】.txt"},"mg037":{"id":"mg037","name":"杀气改造","hr":true,"character":"魂","source":"影之刃零","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]解锁[杀气值]。\n[CD2]<1MP+1牌>进行一次与所消耗牌同色的普通攻击，具有X点增伤，X为你杀气值的绝对值；X为3时，此攻击响应难度+1，然后你的杀气值归0。\n*[杀气值]：初始为0，每回合结束时归0，上下限为±3。你每进行一次攻击+1，每进行一次响应-1。杀气值为正数时你具有2点增伤，动作+1。杀气值为负数时，你受到伤害具有2增伤，手牌上限-1。","kind":["被动","CD2"],"file":"√魂（影之刃零）【大红】.txt"},"mg038":{"id":"mg038","name":"游刃有余","hr":false,"character":"魂","source":"影之刃零","type":"skill","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]解锁[杀气值]。\n[被动]你使用[切换武器]时，可以令杀气值+1。\n*[武器]同一时间仅能有一个武器词条的宝具生效，若你持有当前未生效的武器，获得衍生技能[切换武器]\n*[杀气值]：初始为0，每回合结束时归0，上下限为±3。你每进行一次攻击+1，每进行一次响应-1。杀气值为正数时你具有2点增伤，动作+1。杀气值为负数时，你受到伤害具有2增伤，手牌上限-1。","kind":["被动"],"file":"√魂（影之刃零）【大红】.txt"},"mg039":{"id":"mg039","name":"妖锯","hr":true,"character":"魂","source":"影之刃零","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]解锁[杀气值]。\n[武器]妖锯：你的普通攻击命中时，令目标本回合下一次受到的伤害具有2增伤。（不可叠加）\n[武器][CD1]<1红+1MP>进行一次响应难度为2的[红色]普通攻击；若你的杀气值为正数，你额外具有杀气值绝对值点增伤。\n》》[切换武器][CD1]<1牌>将[主武器]换为另一把已装备的武器，然后进行一次与所消耗牌同色的普通攻击。\n*[武器]同一时间仅能有一个武器词条的宝具生效，若你持有当前未生效的武器，获得衍生技能[切换武器]\n*[杀气值]：初始为0，每回合结束时归0，上下限为±3。你每进行一次攻击+1，每进行一次响应-1。杀气值为正数时你具有2点增伤，动作+1。杀气值为负数时，你受到伤害具有2增伤，手牌上限-1。","kind":["被动","CD1"],"file":"√魂（影之刃零）【大红】.txt"},"mg040":{"id":"mg040","name":"乱莺剑","hr":true,"character":"魂","source":"影之刃零","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]解锁[杀气值]。\n[武器]乱莺剑：你的普通攻击命中时，令目标流失1MP。\n[武器]<3杀气值>进行1次[红色]普通攻击，具有1增伤，而后可以立刻[迅捷]使用[切换武器]（无视CD)。\n》》[切换武器][CD1]<1牌>将[主武器]换为另一把已装备的武器，然后进行一次与所消耗牌同色的普通攻击。\n*[武器]同一时间仅能有一个武器词条的宝具生效，若你持有当前未生效的武器，获得衍生技能[切换武器]\n*[杀气值]：初始为0，每回合结束时归0，上下限为±3。你每进行一次攻击+1，每进行一次响应-1。杀气值为正数时你具有2点增伤，动作+1。杀气值为负数时，你受到伤害具有2增伤，手牌上限-1。","kind":["被动","CD1"],"file":"√魂（影之刃零）【大红】.txt"},"mg041":{"id":"mg041","name":"炽刃","hr":false,"character":"魂","source":"影之刃零","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]解锁[杀气值]。\n[武器]炽刃：你的普通攻击命中时，目标额外流失1HP。\n[武器][CD1]<1红>进行一次[红色]普通攻击，具有X点增伤。X为本轮你已进行的普通攻击次数。\n》》[切换武器][CD1]<1牌>将[主武器]换为另一把已装备的武器，然后进行一次与所消耗牌同色的普通攻击。\n*[武器]同一时间仅能有一个武器词条的宝具生效，若你持有当前未生效的武器，获得衍生技能[切换武器]\n*[杀气值]：初始为0，每回合结束时归0，上下限为±3。你每进行一次攻击+1，每进行一次响应-1。杀气值为正数时你具有2点增伤，动作+1。杀气值为负数时，你受到伤害具有2增伤，手牌上限-1。","kind":["被动","CD1"],"file":"√魂（影之刃零）【大红】.txt"},"mg042":{"id":"mg042","name":"白蟒赤练","hr":false,"character":"魂","source":"影之刃零","type":"noble","code":"","location":"","pool":"dark","pools":["dark"],"pack":"魔法少女","body":"[被动]解锁[杀气值]。\n[武器]白蟒赤练：普通攻击命中后杀气值额外+1。\n[武器][CD2]<1MP+2杀气值>进行一次红色普通攻击，而后你恢复1MP。\n》》[切换武器][CD1]<1牌>将[主武器]换为另一把已装备的武器，然后进行一次与所消耗牌同色的普通攻击。\n*[武器]同一时间仅能有一个武器词条的宝具生效，若你持有当前未生效的武器，获得衍生技能[切换武器]\n*[杀气值]：初始为0，每回合结束时归0，上下限为±3。你每进行一次攻击+1，每进行一次响应-1。杀气值为正数时你具有2点增伤，动作+1。杀气值为负数时，你受到伤害具有2增伤，手牌上限-1。","kind":["被动","CD2"],"file":"√魂（影之刃零）【大红】.txt"},"mg043":{"id":"mg043","name":"夺取圆环之理","hr":true,"character":"晓美焰","source":"叛逆的物语","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3]<3牌+3MP>进行一次黑色普通攻击。\n[被动]每轮限2次，每当你的攻击命中时，赋予目标随机一张手牌[临时]。\n[被动]你所在地点的所有角色无法消耗/使用具有[临时]的卡牌。","kind":["被动","CD3"],"file":"+1晓美焰（叛逆的物语）【辰夜】.txt"},"mg044":{"id":"mg044","name":"魔法☆蓝宝石","hr":false,"character":"伊莉雅","source":"魔法少女☆伊莉雅","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"备战环节，若你的MP已满，你可以失去X点MP，直至回合结束：你接下来的X次蓝色普通攻击MP消耗-1且具有1点增伤，你获得X/2点[临时]AC（向下取整）。\n*若你同时持有[魔法☆红宝石]，只需失去一次MP，红蓝两者各获得X次效果。","kind":[],"file":"伊莉雅（魔法少女☆伊莉雅）【澪】.txt"},"mg045":{"id":"mg045","name":"魔法☆红宝石","hr":false,"character":"伊莉雅","source":"魔法少女☆伊莉雅","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"备战环节，若你的MP已满，你可以失去X点MP，直至回合结束：你接下来的X次红色普通攻击MP消耗-1且具有1点增伤，你获得X/2点[临时]AC（向下取整）。\n*若你同时持有[魔法☆蓝宝石]，只需失去一次MP，红蓝两者各获得X次效果。","kind":[],"file":"伊莉雅（魔法少女☆伊莉雅）【澪】.txt"},"mg046":{"id":"mg046","name":"愉快型☆魔术礼装","hr":true,"character":"伊莉雅","source":"魔法少女☆伊莉雅","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]每项技能/宝具每回合限一次，主动使用时，你获得2点[临时]AC。（每回合最多触发3次）\n[CD1][被动]当你的AC不少于6点时，获得2点[临时]额外MP。","kind":["被动","CD1"],"file":"伊莉雅（魔法少女☆伊莉雅）【澪】.txt"},"mg047":{"id":"mg047","name":"可疑的药","hr":false,"character":"伊莉雅","source":"魔法少女☆伊莉雅","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD2]<2MP>宣言一色，抽两张牌，然后弃置其中不含你所宣言颜色的牌。\n*若你同时持有[魔法☆红宝石]与[魔法☆蓝宝石]，则你可以宣言红蓝双色。","kind":["CD2"],"file":"伊莉雅（魔法少女☆伊莉雅）【澪】.txt"},"mg048":{"id":"mg048","name":"向着未来闪耀☆","hr":true,"character":"伊莉雅","source":"魔法少女☆伊莉雅","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3]<3额外MP>备战环节使用，直至回合结束：你在进行一次红色攻击后，可以[临时]额外赋予一张手牌[蓝色]。你在进行一次蓝色攻击后，可以[临时]额外赋予一张手牌[红色]。","kind":["CD3"],"file":"伊莉雅（魔法少女☆伊莉雅）【澪】.txt"},"mg049":{"id":"mg049","name":"多元重奏饱和炮击","hr":true,"character":"伊莉雅","source":"魔法少女☆伊莉雅","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD4]<3MP+3牌>备战环节使用，对当前地点所有其他组角色进行一次红色攻击，造成[伤害基准*2]点伤害，响应难度为你本回合已使用的技能/宝具数量（至多为3）。\n*若你同时持有[魔法☆红宝石]与[魔法☆蓝宝石]，此次攻击视为[红蓝双色]。","kind":["CD4"],"file":"伊莉雅（魔法少女☆伊莉雅）【澪】.txt"},"mg050":{"id":"mg050","name":"库洛之书","hr":true,"character":"木之本樱","source":"魔卡少女樱","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]本技能不可替换。\n[被动]游戏开始时，将6张库洛牌依次随机替换你的牌堆中的六张牌。\n》》库洛牌·X\n[卡牌6][万色]\n以下效果在其对应时机使用时额外生效：\n[风]攻击命中后，目标本轮动作-1。\n[跳]响应成功后，你本轮和下一轮获得1点[临时]动作。\n[剑]攻击使用时，伤害基准+2。\n[飞]行动阶段消耗1行动点使用：移动至任一相邻地点，无视单向与无法通行。\n[水]攻击使用后，目标下一次响应需额外支付1张牌。\n[镜]响应成功后，消耗1MP立刻对攻击者进行一次与此次攻击同色的普通攻击。","kind":["卡牌6","被动"],"file":"木之本樱（魔卡少女樱)【南瓜】.txt"},"mg051":{"id":"mg051","name":"收服","hr":false,"character":"木之本樱","source":"魔卡少女樱","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[自由][充能12/24]选择一张你的手牌替换为指定库洛牌。\n[被动]每当你成功响应一次攻击，本技能充能+1；每当你所在组击杀一名其他组角色，本技能充能+12。","kind":["被动","充能","自由"],"file":"木之本樱（魔卡少女樱)【南瓜】.txt"},"mg052":{"id":"mg052","name":"星之杖共鸣","hr":true,"character":"木之本樱","source":"魔卡少女樱","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]游戏开始时/替换上时于公屏展示。第12回合开始时，将你所有区域的【库洛牌】转化为小樱牌。没有库洛牌的场合改为将6张不同的【库洛牌】依次洗入你的牌堆中。\n》》小樱牌\n保留原库洛牌效果，不计入手牌上限。","kind":["被动"],"file":"木之本樱（魔卡少女樱)【南瓜】.txt"},"mg053":{"id":"mg053","name":"封印兽与审判者的守护","hr":false,"character":"木之本樱","source":"魔卡少女樱","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3]备战环节，选择触发以下一项：\n① 太阳：你获得1点[临时]额外MP，且本回合内你的[红色]攻击具有1点增伤。\n② 月亮：你获得3[临时]AC，且本回合内你受到其他组[蓝色]攻击时具有1点减伤。","kind":["CD3"],"file":"木之本樱（魔卡少女樱)【南瓜】.txt"},"mg054":{"id":"mg054","name":"隐藏着黑暗力量的钥匙啊——封印解除！","hr":true,"character":"木之本樱","source":"魔卡少女樱","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3]<2MP> 备战环节或战斗阶段使用，从牌堆中检索一张特殊牌加入手牌（若牌堆中没有，则改为摸一张牌）。","kind":["CD3"],"file":"木之本樱（魔卡少女樱)【南瓜】.txt"},"mg055":{"id":"mg055","name":"以小樱之名命令你——库洛牌转换！","hr":true,"character":"木之本樱","source":"魔卡少女樱","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[自由][充能5]战斗阶段，将一张[光与暗（Light & Dark）加入手牌。\n》》光与暗（Light & Dark）\n[卡牌1][万色][临时][抹消]\n攻击使用时，响应难度+1；响应使用时可无视响应难度自动成功。\n[被动] 每当你使用一张特殊牌后，该宝具获得1点充能。","kind":["卡牌1","被动","充能","自由"],"file":"木之本樱（魔卡少女樱)【南瓜】.txt"},"mg056":{"id":"mg056","name":"心宿","hr":false,"character":"阳夏木蜜柑","source":"街角魔族","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[卡牌2][红色]\n攻击使用时，可额外指定当前地点1名其他角色为目标。命中后令目标获得1层[螯刺]。\n[螯刺]：上限1。持有者获得来源为你的状态时，层数额外+1。回合结束时移除。","kind":["卡牌2"],"file":"阳夏木蜜柑（街角魔族）【业天】.txt"},"mg057":{"id":"mg057","name":"房宿","hr":false,"character":"阳夏木蜜柑","source":"街角魔族","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[卡牌2][红色]\n攻击命中后令目标获得3层[蝎毒]。\n[蝎毒]：上限9层。持有者受到你造成的攻击伤害时，每有1层，该次伤害+1，然后移除所有层数。回合结束时移除所有层数。","kind":["卡牌2"],"file":"阳夏木蜜柑（街角魔族）【业天】.txt"},"mg058":{"id":"mg058","name":"尾宿","hr":true,"character":"阳夏木蜜柑","source":"街角魔族","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[卡牌3][万色]\n[被动]根据你本回合内使用过的不同名特殊牌数量，你的【尾宿】牌获得以下效果：\n不小于2：攻击使用后，令目标获得1层[螯刺]。\n不小于3：攻击使用后，令目标获得3层[蝎毒]。\n不小于5：攻击使用时，响应难度+1。\n[蝎毒]：上限9层。持有者受到你造成的攻击伤害时，每有1层，该次伤害+1，然后移除所有层数。回合结束时移除所有层数。\n[螯刺]：上限1。持有者获得来源为你的状态时，层数额外+1。回合结束时移除。","kind":["卡牌3","被动"],"file":"阳夏木蜜柑（街角魔族）【业天】.txt"},"mg059":{"id":"mg059","name":"蜜卡艾露","hr":true,"character":"阳夏木蜜柑","source":"街角魔族","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]你的攻击被响应后，令响应者获得1层[蝎毒]。\n[CD3]<1MP>备战环节或战斗阶段，令当前地点一名其他组角色获得X层[蝎毒]，X为你的伤害基准。\n[蝎毒]：上限9层。持有者受到你造成的攻击伤害时，每有1层，该次伤害+1，然后移除所有层数。回合结束时移除所有层数。","kind":["被动","CD3"],"file":"阳夏木蜜柑（街角魔族）【业天】.txt"},"mg060":{"id":"mg060","name":"不幸的诅咒","hr":true,"character":"阳夏木蜜柑","source":"街角魔族","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD2][被动]你受到伤害后，当前地点所有其他角色（包括你的御主）各弃置1张手牌；其中每名其他组角色，获得3层[蝎毒]。若此次弃置的牌包含了三种不同颜色，则你抽一张牌。\n[蝎毒]：上限9层。持有者受到你造成的攻击伤害时，每有1层，该次伤害+1，然后移除所有层数。回合结束时移除所有层数。","kind":["被动","CD2"],"file":"阳夏木蜜柑（街角魔族）【业天】.txt"},"mg061":{"id":"mg061","name":"天蝎座箭雨","hr":true,"character":"阳夏木蜜柑","source":"街角魔族","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]你解锁[卫星]。\n[被动]你获得[远距射击]；若你已拥有[远距射击]，则你在行动阶段的普通攻击额外令目标获得1层[蝎毒]。\n[蝎毒]：上限9层。持有者受到你造成的攻击伤害时，每有1层，该次伤害+1，然后移除所有层数。回合结束时移除所有层数。\n*[卫星]：上限9。你每次使用特殊牌进行攻击便获得1点。达到上限时，清空[卫星]，然后你可以将弃牌堆中至多X张来源为阳夏木蜜柑的特殊牌加入手牌，X为你拥有的来源为阳夏木蜜柑的技能与宝具数量。","kind":["被动"],"file":"阳夏木蜜柑（街角魔族）【业天】.txt"},"mg062":{"id":"mg062","name":"满开、希望之种","hr":false,"character":"鹿目圆","source":"魔法少女小圆","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD2]<3MP+3红>\n对当前地点所有其他组角色各进行一次响应难度为2的[红色]攻击，造成[伤害基准*2]的伤害。\n每使用一次后，便选择一项效果获得之（不可重复选择）：\n1.使用后，返还1点MP。\n2.使用后，返还1张红牌。","kind":["CD2"],"file":"鹿目圆（魔法少女小圆）【辰夜】.txt"},"mg063":{"id":"mg063","name":"因果编织","hr":false,"character":"鹿目圆","source":"魔法少女小圆","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3]备战环节，你将一张手牌[临时]变为[无色]，然后抽一张牌，将其[临时]变为[红色]。","kind":["CD3"],"file":"鹿目圆（魔法少女小圆）【辰夜】.txt"},"mg064":{"id":"mg064","name":"故事未终","hr":false,"character":"鹿目圆","source":"魔法少女小圆","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"IA形态|[被动]于能力替换阶段，若你未替换任何能力，则抽3张牌，然后将其中任意张牌弃置。然后将该技能切换至B形态。\nIB形态|[被动]于能力替换阶段，若你未替换任何能力，则选择一项CD不小于3的能力，使其当前CD-1。然后将该技能切换至A形态。","kind":["被动"],"file":"鹿目圆（魔法少女小圆）【辰夜】.txt"},"mg065":{"id":"mg065","name":"终章创世纪","hr":true,"character":"鹿目圆","source":"魔法少女小圆","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]每当你使用消耗不小于3点MP 的能力\n时，你获得1层[白]；每当你使用消耗不小于3张牌的能力时，你获得一层[黑]\n[白]：每层白使你的MP上限+1，上限3层，持续3回合。\n[黑]：每层黑使你的手牌上限+1，上限3层，持续3回合。\n*每层[白]/[黑]单独计算持续时间，超出上限时失去最先获得的层数。","kind":["被动"],"file":"鹿目圆（魔法少女小圆）【辰夜】.txt"},"mg066":{"id":"mg066","name":"祈愿之矢","hr":true,"character":"鹿目圆","source":"魔法少女小圆","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3]<3 牌+3MP>将三张具有[临时][抹消]的牌加入你的手中，他们的颜色随机从[红色]、[白色]、[无色]中选择。\n若三张颜色全一致/全不一致，你额外选择一张加入你的手牌。","kind":["CD3"],"file":"鹿目圆（魔法少女小圆）【辰夜】.txt"},"mg067":{"id":"mg067","name":"圆环之理","hr":true,"character":"鹿目圆","source":"魔法少女小圆","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[卡牌1][颜色不明]\nIA形态|该卡牌获得白色，响应使用时令本次攻击响应难度-1。然后重洗你的牌堆。\n[自由]<3MP>行动阶段开始时或战斗阶段内，将该卡牌切换为B形态。\nIB 形态|该卡牌获得黑色，攻击使用后重洗你的牌堆。\n[自由]<3牌>行动阶段开始时或战斗阶段内，将该卡牌切换为 A形态。","kind":["卡牌1","自由"],"file":"鹿目圆（魔法少女小圆）【辰夜】.txt"},"mg068":{"id":"mg068","name":"目醒","hr":true,"character":"Ene","source":"目隐都市的演绎者","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]你免疫令你动作减少或失去动作的效果。\n[被动]若你当前HP不大于上限的一半，你具有2点增伤。","kind":["被动"],"file":"Ene（目隐都市的演绎者）【南瓜】.txt"},"mg069":{"id":"mg069","name":"Ene的电脑纪行","hr":false,"character":"Ene","source":"目隐都市的演绎者","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]你每进行一次临格移动，你抽一张牌。\n[CD3]<2行动点>你可以移动到任意相邻地点，无视通行路径，不占用相邻移动次数。","kind":["被动","CD3"],"file":"Ene（目隐都市的演绎者）【南瓜】.txt"},"mg070":{"id":"mg070","name":"跨屏入侵","hr":false,"character":"Ene","source":"目隐都市的演绎者","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3][自由]<1MP>战斗阶段，查看当前地点一名其他组角色的1张随机手牌，该角色本轮无法使用或消耗那张牌。","kind":["CD3","自由"],"file":"Ene（目隐都市的演绎者）【南瓜】.txt"},"mg071":{"id":"mg071","name":"恶性弹窗·耳机演绎者","hr":false,"character":"Ene","source":"目隐都市的演绎者","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3]<1MP>备战环节，当前地点所有其他组角色在战斗阶段首轮动作-1。","kind":["CD3"],"file":"Ene（目隐都市的演绎者）【南瓜】.txt"},"mg072":{"id":"mg072","name":"神圣梦魇","hr":true,"character":"Ene","source":"目隐都市的演绎者","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD5]<3MP+3蓝>战斗阶段，对当前地点一名其他组角色连续进行三次[蓝色]攻击，响应难度依次为1、2、3。每有一次未命中，令下一次攻击具有2点增伤。","kind":["CD5"],"file":"Ene（目隐都市的演绎者）【南瓜】.txt"},"mg073":{"id":"mg073","name":"电子之躯","hr":true,"character":"Ene","source":"目隐都市的演绎者","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]每局游戏限一次，你即将死亡时，防止之，你的HP回复至8，并进入[电子体]直至游戏结束。\n*[电子体]：你无法替换下本宝具；你自动响应红色普通攻击；你的伤害基准-2；你无法吸收残灵。","kind":["被动"],"file":"Ene（目隐都市的演绎者）【南瓜】.txt"},"mg074":{"id":"mg074","name":"夜天之书","hr":true,"character":"八神疾风","source":"魔法少女奈叶A's","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]该技能不可替换，游戏开始时于公屏展示。\n[被动]轮抓阶段，每当一个轮抓包经过你手中传递给下一位玩家时，你可以[记录]其中一项仍留在包内的技能/连携技能。仅当你最终保留本技能时，这些[记录]生效。\n[被动]你可以随时获知所[记录]的能力的当前持有者。","kind":["被动"],"file":"八神疾风（魔法少女奈叶A's）【南瓜】.txt"},"mg075":{"id":"mg075","name":"无主的魔导书","hr":true,"character":"八神疾风","source":"魔法少女奈叶A's","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]游戏开始时，若你的技能组中高稀有度的技能/连携技能不超过3个，你获得4点属性加点。\n[被动]若本技能在轮抓结束时被丢入场内，则[夜天之书]的持有者获得以下效果：[自由]每局游戏限一次，无需满足条件且无需支付消耗，使用一项曾记录过名称的技能/连携技能。主动技能视为使用一次；被动技能获得其效果直至回合结束。","kind":["被动","自由"],"file":"八神疾风（魔法少女奈叶A's）【南瓜】.txt"},"mg076":{"id":"mg076","name":"蒐集","hr":false,"character":"八神疾风","source":"魔法少女奈叶A's","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]每回合结束时，若你本回合参加过战斗，你可以额外记录一项本次战斗已公开信息中的技能/连携技能名称。\n[CD2][被动]当其他组角色使用了一项你曾记录过名称的技能/连携技能时，你获悉其角色与地点，并摸一张牌。","kind":["被动","CD2"],"file":"八神疾风（魔法少女奈叶A's）【南瓜】.txt"},"mg077":{"id":"mg077","name":"守护骑士报告","hr":false,"character":"八神疾风","source":"魔法少女奈叶A's","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3][反制]本组角色即将受到伤害时使用：此次伤害-3，然后你对伤害来源进行一次无消耗的蓝色普通攻击。","kind":["CD3","反制"],"file":"八神疾风（魔法少女奈叶A's）【南瓜】.txt"},"mg078":{"id":"mg078","name":"拉格纳洛克","hr":false,"character":"八神疾风","source":"魔法少女奈叶A's","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD4]<2MP+2牌>备战阶段或战斗阶段，对当前地点所有其他组角色进行一次[蓝色]攻击，响应难度2，造成[伤害基准*1]点伤害。对每名目标，此次攻击具有X点增伤，X为该目标当前装备的能力中你曾记录过名称的数量。","kind":["CD4"],"file":"八神疾风（魔法少女奈叶A's）【南瓜】.txt"},"mg079":{"id":"mg079","name":"夜天之王","hr":false,"character":"八神疾风","source":"魔法少女奈叶A's","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD5][自由]<3MP>选择一项已记录的技能/连携技能（不包含不可替换的技能/连携技能），获得其效果直至本回合结束；若其为主动技能，你可以立即使用一次（仍需支付其消耗）。","kind":["CD5","自由"],"file":"八神疾风（魔法少女奈叶A's）【南瓜】.txt"},"mg080":{"id":"mg080","name":"燧发枪","hr":true,"character":"巴麻美","source":"魔法少女小圆","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD2]备战环节，你可以对\"燧发枪\"进行装填2枚燧发枪子弹（上限为8）。每当你进行普通攻击时，你可以同步消耗1枚子弹，令此次攻击消耗MP-1且具有1点增伤。","kind":["CD2"],"file":"巴麻美（魔法少女小圆）【南瓜】.txt"},"mg081":{"id":"mg081","name":"缎带之网","hr":true,"character":"巴麻美","source":"魔法少女小圆","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD2]备战环节，你可以对\"缎带束缚\"进行装填，装填2枚缎带弹（上限为6）。每当你进行攻击时，你可以同步消耗1枚缎带弹，令本次攻击转变为[红色]。","kind":["CD2"],"file":"巴麻美（魔法少女小圆）【南瓜】.txt"},"mg082":{"id":"mg082","name":"枪械华尔兹","hr":true,"character":"巴麻美","source":"魔法少女小圆","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]每当你任意种类的非通用子弹归零时，你抽一张牌。","kind":["被动"],"file":"巴麻美（魔法少女小圆）【南瓜】.txt"},"mg083":{"id":"mg083","name":"前辈的从容","hr":false,"character":"巴麻美","source":"魔法少女小圆","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]你消耗你的最后一枚子弹进行攻击时，此次攻击伤害基准+4。","kind":["被动"],"file":"巴麻美（魔法少女小圆）【南瓜】.txt"},"mg084":{"id":"mg084","name":"Tiro Finale","hr":true,"character":"巴麻美","source":"魔法少女小圆","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[红色][卡牌1]\n战斗阶段使用，对一名其他组角色进行一次[红色]攻击，造成[伤害基准*1]点伤害并具有2X点增伤，响应难度2。X为本局游戏中你使用【Tiro Finale】的次数-1。\n[被动]你每消耗6枚子弹，便将于弃牌堆中的此牌洗入牌堆。","kind":["卡牌1","被动"],"file":"巴麻美（魔法少女小圆）【南瓜】.txt"},"mg085":{"id":"mg085","name":"魔弹的帷幕","hr":false,"character":"巴麻美","source":"魔法少女小圆","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD1]<1行动点+3MP>行动阶段，你可以对\"魔弹的帷幕\"进行装填，装填2枚帷幕弹（上限为4）。\n[CD3]战斗阶段，你可以消耗X枚帷幕弹（X至多为3），对当前地点所有其他组角色（aoe）各进行X次[无色]攻击，造成[伤害基准*1]点伤害。","kind":["CD1"],"file":"巴麻美（魔法少女小圆）【南瓜】.txt"},"mg086":{"id":"mg086","name":"勇者之证","hr":true,"character":"结城友奈","source":"结城友奈是勇者","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]战斗阶段开始时，你每有一项等级不高于D的属性，直至该次战斗阶段结束，你的伤害基准+1。","kind":["被动"],"file":"结城友奈（结城友奈是勇者）【点尘】.txt"},"mg087":{"id":"mg087","name":"勇者之拳","hr":false,"character":"结城友奈","source":"结城友奈是勇者","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD3]<1MP+1牌>对目标进行一次[无色]攻击，若该次攻击被响应则使目标随机弃置一张普通牌。如果你当前HP少于50%HP上限，则效果改为被指定为该次攻击的目标在响应前，随机弃置一张普通牌。","kind":["CD3"],"file":"结城友奈（结城友奈是勇者）【点尘】.txt"},"mg088":{"id":"mg088","name":"精灵加护","hr":false,"character":"结城友奈","source":"结城友奈是勇者","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]当你即将受到大于你的25%HP上限的伤害时，使该次伤害降至你25%（向上取整）HP上限。（优先结算减伤/AC）","kind":["被动"],"file":"结城友奈（结城友奈是勇者）【点尘】.txt"},"mg089":{"id":"mg089","name":"如果有麻烦就商量","hr":true,"character":"结城友奈","source":"结城友奈是勇者","type":"skill","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[被动]当你受到你自身无法响应的攻击时，抽1张牌。\n[被动]当你受到你自身无法响应的攻击时，你的纂者无法以任何方法协助或替你响应。\n——勇者部五条款之四：如果有麻烦就自己憋着。","kind":["被动"],"file":"结城友奈（结城友奈是勇者）【点尘】.txt"},"mg090":{"id":"mg090","name":"满开/大满开","hr":true,"character":"结城友奈","source":"结城友奈是勇者","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[CD1]<-/5层散华>\n一段解放：直至该次战斗阶段结束，你的伤害基准+3，动作+1。该次战斗阶段结束时，使你一个随机属性下降2级，然后获得一层[散华]\n*可突破下限，突破下限的表现为每减少1级，对应数值便减少1（HP上限特殊地减少5）。\n二段解放：恢复因该宝具一段解放下降的属性，且该轮次内你的下次普通攻击不消耗动作，响应难度+1。该次战斗阶段结束时不会因一段解放的效果下降属性及获得[散华]。\n[散华]：无效果，不能因除该宝具外的任何效果影响增减层数。","kind":["CD1"],"file":"结城友奈（结城友奈是勇者）【点尘】.txt"},"mg091":{"id":"mg091","name":"封印之仪","hr":true,"character":"结城友奈","source":"结城友奈是勇者","type":"noble","code":"","location":"","pool":"open","pools":["open"],"pack":"魔法少女","body":"[卡牌1][无色]\n攻击使用时须额外消耗2MP，无法选择纂者为目标，若目标HP低于50%HP上限，该牌的响应难度+2，造成[伤害基准*2]点贯穿伤害。\n[被动]每个目标限一次，当一个目标因你造成的伤害使HP低于50%HP上限时，若手卡中没有此卡，则立刻从牌堆或弃牌堆中检索此卡加入手卡。","kind":["卡牌1","被动"],"file":"结城友奈（结城友奈是勇者）【点尘】.txt"},"m050":{"id":"m050","name":"地球轨道飘行","hr":true,"character":"名为“哈勃”的少女","source":"哈勃空间望远镜","type":"skill","code":"","location":"深渊","pool":"open","pools":["open"],"body":"[被动]仅在你击杀过两名或以上从这的情况下，可以替换本技能。\n[被动]替换上本技能时，你可丢弃所有手牌、重洗牌堆并对战术分布进行一次调整。\n[被动]替换上本技能时，将你牌堆中数量唯一最少的颜色对应的所有普通牌移除，而后将你牌堆中数量第二最多的颜色对应的所有普通牌转化为【万色】牌。（技能牌、宝具牌和礼装牌是特殊牌，其余牌为普通牌）","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m051":{"id":"m051","name":"全杀的天才","hr":true,"character":"失井","source":"十二大战","type":"skill","code":"","location":"深渊","pool":"open","pools":["open"],"body":"[被动]战斗阶段，你具有[X-1]点增伤，X为该地点内其他组角色的数量，且：\n当X大于1时，你具有减伤1。\n当X大于2时，你的攻击可额外指定一个目标且无视规则中[普通攻击不可指定御主]的限制；\n当X大于4时，你的攻击无法被响应。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m052":{"id":"m052","name":"我永远地失去了你……","hr":true,"character":"“灵魂魔术师”","source":"","type":"skill","code":"","location":"深渊","pool":"open","pools":["open"],"body":"[被动]你的篡者死亡后，你仍以篡者正常存活状态下的规则进行游戏，但本连携技能的主动效果CD-1。\n[CD4][自由]你的篡者回复6HP、3MP并摸三张牌，若你的篡者已死亡，则你执行该效果。","kind":["被动","CD4","自由"],"file":"地点大奖池.txt","pack":"魔法少女"},"m053":{"id":"m053","name":"零之镇魂曲","hr":true,"character":"鲁鲁修","source":"叛逆的鲁鲁修","type":"noble","code":"","location":"深渊","pool":"open","pools":["open"],"body":"[被动]本连携技无法替换下，你获得[世界公敌]。\n[被动]每场游戏限一次。你受到致命伤害时可以使用，你无效此次致命伤害并回复8HP。\n[世界公敌]状态：公屏展示该连携技并始终公开你的位置，该状态下：\n①你的[蓝色]攻击响应难度+1，且你的[蓝色]普通攻击享有双倍增伤。\n②你受到所有伤害变为真实伤害，对你进行的所有攻击无视减伤和AC，且无法被防止。\n③其他组别之间相互造成的伤害具有2点减伤。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m054":{"id":"m054","name":"剑，荒，死，兽","hr":true,"character":"约翰","source":"时缝战争·幸福与不幸的祈愿","type":"noble","code":"","location":"深渊","pool":"open","pools":["open"],"body":"[卡牌2][黑色]\n攻击使用时须额外消耗1牌+1MP+1额外MP，响应难度+1，造成[伤害基准*2]的伤害。\n若你的消耗牌中包含与本卡牌颜色完全相同的卡牌，则此次攻击额外造成[伤害基准*1]的真实伤害。","kind":["卡牌2"],"file":"地点大奖池.txt","pack":"魔法少女"},"m055":{"id":"m055","name":"超人类体能","hr":true,"character":"阿尔伯特·威斯克","source":"黎明杀机×生化危机","type":"noble","code":"","location":"深渊","pool":"open","pools":["open"],"body":"[被动]行动点+4。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m056":{"id":"m056","name":"射翼之箭","hr":true,"character":"养由基","source":"","type":"skill","code":"","location":"倒悬钟楼","pool":"open","pools":["open"],"body":"[被动]若目标可以使用手中的牌响应你的攻击，则其必须如此做。\n[被动]行动阶段，你具有2增伤。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m057":{"id":"m057","name":"“自由的探戈”","hr":true,"character":"塑心","source":"明日方舟","type":"skill","code":"","location":"倒悬钟楼","pool":"open","pools":["open"],"body":"[CD6]<6MP+6牌>初始处于2点CD。\n战斗阶段开始时使用，若你处于交战，则本次战斗强制持续十三轮（仍会因为令咒等强制撤离效果而中断），持续时间内：\n①每轮结束时，当前地点内的每名其他组角色获得3层[凋亡]；\n②御主使用或消耗令咒后永久-2MP上限；\n③当前地点内的所有其他组角色受到的真实伤害+3；\n④当前地点内每有一名角色进行一次【无色】攻击，其获得4层[凋亡]。\n*[凋亡]：上限为[你的HP上限/4]的正整数部分且至少为2。每当本状态达到上限时，立即使你受到6点真实伤害并使你在本回合内造成的伤害-1，而后移除每层[凋亡]。","kind":["CD6"],"file":"地点大奖池.txt","pack":"魔法少女"},"m058":{"id":"m058","name":"错误-ffefddf被选择的命运齿轮","hr":true,"character":"法莎莉雅","source":"","type":"skill","code":"","location":"胃袋","pool":"open","pools":["open"],"body":"[卡牌2][颜色不明]\n该牌不占用手牌上限，将该牌加入至手牌时为其决定为红、蓝、绿中的一种颜色，该牌攻击使用时你可使该次攻击响应难度+1，若如此做，则该次攻击目标可以选择使用且仅用与该牌颜色相同的牌或战术风格来进行响应。该牌在进入弃牌堆时颜色重置。","kind":["卡牌2"],"file":"地点大奖池.txt","pack":"魔法少女"},"m059":{"id":"m059","name":"交易&结局","hr":true,"character":"保险调查员","source":"Return of the Obra Dinn","type":"skill","code":"","location":"楼梯间","pool":"open","pools":["open"],"body":"[被动]当你所在组没有令咒时，你具有全属性+1。\n[被动]每当你击杀一名从者后，你所在组回复1令咒（无法回复令咒的场合改为使你全属性+1）。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m060":{"id":"m060","name":"净水即生命","hr":true,"character":"缪尔赛思","source":"明日方舟","type":"skill","code":"","location":"时雨台","pool":"open","pools":["open"],"body":"[被动]替换上本技能时，你选择你的一项技能，本技能变为选择技能的复制品。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m061":{"id":"m061","name":"护身鎏金","hr":true,"character":"卢俊义[金色钥匙ver]","source":"","type":"skill","code":"","location":"雾岛","pool":"open","pools":["open"],"body":"[被动]你受到的任何伤害减少此伤害的50%，向下取整且至多减少3点。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m062":{"id":"m062","name":"连续黑闪","hr":true,"character":"乙骨忧太","source":"时缝战争·新宿决战","type":"skill","code":"","location":"旋转木马","pool":"open","pools":["open"],"body":"[被动][充能5]当你使用手牌进行攻击时，触发以下效果——该次攻击无法被卡牌响应且造成固定伤害，目标为幻身时，伤害类型从固定改为真实。\n[被动]每当你进行一次普通攻击后，本基础技能获得1点充能。","kind":["被动","充能"],"file":"地点大奖池.txt","pack":"魔法少女"},"m063":{"id":"m063","name":"必须开辟的……生路","hr":true,"character":"乌比尔安","source":"明日方舟","type":"noble","code":"","location":"海底","pool":"open","pools":["open"],"body":"[被动]替换上本宝具时，HP上限+48并回复48HP，伤害基准+3。忽略你具有的至多3点减伤，你受到的任何攻击响应难度+1。\n[被动]每当你受到一次响应难度不低于3的攻击后，你摸两张牌。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m064":{"id":"m064","name":"血腥夜愿·战车","hr":true,"character":"莉萝·艾","source":"血族Bloodline","type":"noble","code":"","location":"玻璃教堂","pool":"open","pools":["open"],"body":"[被动]你篡者的特殊牌不占用手牌上限（基础技能牌、连携技能牌和礼装牌是特殊牌），你篡者的战术风格使用次数+1。\n[CD2]<4HP>[自由]展示你篡者的一张特殊牌，你获得此牌的复制牌（离开手牌时直接移除），但此牌的颜色转变为【万色】","kind":["被动","CD2","自由"],"file":"地点大奖池.txt","pack":"魔法少女"},"m065":{"id":"m065","name":"缠战不息","hr":true,"character":"十一圣王·辰夜","source":"圣杯杀传说DLC·呼啸山峰","type":"skill","code":"","location":"暗门","pool":"open","pools":["open"],"body":"[被动]战斗阶段每轮开始时，你将手牌摸至X张，X为当前轮数（手牌数不少于此数量时不进行摸取）。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m066":{"id":"m066","name":"誓之所祈乃三重高墙","hr":true,"character":"君士坦丁十一世","source":"","type":"noble","code":"","location":"独角戏台","pool":"open","pools":["open"],"body":"[被动]每当你从手中使用一张牌后，使本宝具CD-1。\n[被动]当你拥有[伤害免疫]时，该宝具CD无法减少。\n[CD10]你获得3层[伤害免疫]。\n*[伤害免疫]：每1层可防止你受到的一次伤害（包括0点伤害），上限3层。受到伤害时若有层数，则强制触发。","kind":["被动","CD10"],"file":"地点大奖池.txt","pack":"魔法少女"},"m067":{"id":"m067","name":"生物节律调整","hr":true,"character":"欧文//TR-06","source":"时缝战争·伦敦桥与死亡钟声","type":"noble","code":"","location":"医院","pool":"open","pools":["open"],"body":"[被动]你和你所在组篡者合用HP系统（HP和HP上限变为两者合计）。\n[被动]你具有1点增伤。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m068":{"id":"m068","name":"天眼反制","hr":true,"character":"二郎显圣真君","source":"黑神话：悟空","type":"skill","code":"","location":"循环走廊","pool":"open","pools":["open"],"body":"[被动]在你累计受到至少15点伤害的战斗轮内，你自动响应所有目标包含你的攻击。","kind":["被动"],"file":"地点大奖池.txt","pack":"魔法少女"},"m069":{"id":"m069","name":"肉身成圣","hr":true,"character":"二郎显圣真君","source":"黑神话：悟空","type":"skill","code":"","location":"游乐园","pool":"open","pools":["open"],"body":"[被动]战斗阶段开始时，你获得3点[临时]AC。你具有的[临时]AC可以将伤害降低至0。你获得的任何AC均变为[临时]AC。\n[被动][充能4]本阶段内，你进行的下一次普通攻击响应难度+2。\n[被动]每当你进行一次响应后，本技能获得1点充能且你获得1点[临时]AC。","kind":["被动","充能"],"file":"地点大奖池.txt","pack":"魔法少女"}}}</script>
@@ -1174,13 +1188,14 @@ body[data-tab=game] main{max-width:1800px}
   function cardKey(c) { return (c.name + '|' + (c.character || '') + '|' + cardPack(c)).replace(/\s+/g, ''); }
 
   /** 把解析出的条目合并进素材库（同名同角色视为同一张，保留已有的、补全缺失字段） */
-  function mergeLibrary(lib, entries) {
+  function mergeLibrary(lib, entries, separatePrizes = false) {
+    const keyFor = c => separatePrizes ? JSON.stringify([cardKey(c), c.location || '']) : cardKey(c);
     lib = lib || { cards: {} };
     const byKey = {};
-    for (const id in lib.cards) byKey[cardKey(lib.cards[id])] = id;
+    for (const id in lib.cards) byKey[keyFor(lib.cards[id])] = id;
     let added = 0, merged = 0;
     for (const e of entries) {
-      const k = cardKey(e);
+      const k = keyFor(e);
       if (byKey[k]) {
         const c = lib.cards[byKey[k]];
         if (!c.code && e.code) c.code = e.code;
@@ -1249,7 +1264,7 @@ body[data-tab=game] main{max-width:1800px}
       id: opts.id || uid('d'),
       rngSeed: (opts.seed != null ? opts.seed : Math.floor(Math.random() * 2 ** 31)) >>> 0,
       config: cfg,
-      phase: 'lobby', // lobby → drafting → keeping → building → done
+      phase: 'lobby', // lobby → drafting → wishes → keeping → building → done
       cards: {},
       seats: [],
       packs: [],
@@ -1332,21 +1347,29 @@ body[data-tab=game] main{max-width:1800px}
     const s = state.seats[seat];
     if (!s) throw new Error('没有这个座位');
     switch (action.type) {
-      case 'pick': {
-        if (state.phase !== 'drafting') throw new Error('现在不是抓取阶段');
-        if (s.selection) throw new Error('这一抓你已经选过了');
+      case 'pick':
+      case 'repick': {
+        if (state.phase !== 'drafting' || (action.pickNo != null && action.pickNo !== state.pickNo)) throw new Error('这轮抓取已结束');
+        const replacing = action.type === 'repick';
+        if (replacing && (!s.selection || action.pickNo !== state.pickNo || action.previous !== s.selection)) throw new Error('本轮选牌已变化，请重新确认');
+        if (!replacing && s.selection) throw new Error('这一抓你已经选过了');
+        if (replacing && action.card === s.selection) break;
         const legal = legalPicks(state, seat);
         if (!legal.includes(action.card)) {
           if (packOf(state, seat).includes(action.card)) throw new Error('上一抓拿了高稀有度，这一抓不能主动抓取高稀有度');
           throw new Error('这张不在你当前的包里');
         }
+        if (replacing) s.records = s.records.filter(r => r.pickNo !== state.pickNo);
         s.selection = action.card;
+        if (state.draftCapture) state.draftCapture.sources[seat] = 'human';
         computePending(state, seat);
         break;
       }
       case 'record': {
+        if (action.pickNo != null && action.pickNo !== state.pickNo) throw new Error('这轮抓取已结束');
         if (!s.pending || !s.pending.length) throw new Error('没有需要[记录]的项');
         const p = s.pending[0];
+        if (action.previous != null && action.previous !== s.selection) throw new Error('本轮选牌已变化，请重新确认记录');
         if (action.card == null) {
           if (!p.optional) throw new Error('长臂的记录必须选择一项');
         } else {
@@ -1362,6 +1385,13 @@ body[data-tab=game] main{max-width:1800px}
         // 撤回本抓的选择（记录也撤回）
         s.records = s.records.filter(r => r.pickNo !== state.pickNo);
         s.selection = null; s.pending = null;
+        if (state.draftCapture) delete state.draftCapture.sources[seat];
+        break;
+      }
+      case 'wishes': {
+        if (state.phase !== 'wishes') throw new Error('职阶志愿阶段已结束');
+        if (!validWishes(action.wishes)) throw new Error(`请选择 ${wishCount()} 个不重复的职阶志愿`);
+        s.build = Object.assign({}, s.build, { wishes: action.wishes.slice() });
         break;
       }
       case 'keep': {
@@ -1410,6 +1440,7 @@ body[data-tab=game] main{max-width:1800px}
   function seatReady(state, i) {
     const s = state.seats[i];
     if (state.phase === 'drafting') return !!s.selection && !s.pending;
+    if (state.phase === 'wishes') return validWishes(s.build?.wishes);
     if (state.phase === 'keeping') return !!s.kept;
     if (state.phase === 'building') return !!(s.build && s.build.submitted);
     return true;
@@ -1421,6 +1452,12 @@ body[data-tab=game] main{max-width:1800px}
       botsAct(state);
       if (!state.seats.every((_, i) => seatReady(state, i))) return;
       if (state.phase === 'drafting') resolvePick(state);
+      else if (state.phase === 'wishes') {
+        resolveClasses(state);
+        state.phase = 'keeping';
+        state.pickStartedAt = Date.now();
+        log(state, `职阶分配完成，进入保留阶段（${state.config.picks}选${state.config.keep}）`);
+      }
       else if (state.phase === 'keeping') finishKeeping(state);
       else if (state.phase === 'building') {
         resolveClasses(state);
@@ -1438,6 +1475,13 @@ body[data-tab=game] main{max-width:1800px}
     const picked = [];
     state.seats.forEach((s, i) => {
       const pk = packOf(state, i);
+      if (state.draftCapture) {
+        state.draftCapture.picks.push({
+          pick: state.pickNo, seat: i + 1, pack: state.holder[i] + 1,
+          offered: pk.slice(), legal: legalPicks(state, i), priorPicks: s.picks.slice(),
+          selected: s.selection, source: state.draftCapture.sources[i] || 'unknown'
+        });
+      }
       const at = pk.indexOf(s.selection);
       pk.splice(at, 1);
       s.picks.push(s.selection);
@@ -1445,11 +1489,13 @@ body[data-tab=game] main{max-width:1800px}
       picked.push({ seat: i, card: s.selection, pickNo: state.pickNo });
       s.selection = null; s.pending = null;
     });
+    if (state.draftCapture) state.draftCapture.sources = {};
     state.events.push({ type: 'pickResolved', pickNo: state.pickNo, picked });
     log(state, `第${state.pickNo}抓完成`);
     if (state.pickNo >= state.config.picks) {
-      state.phase = 'keeping';
-      log(state, `轮抓结束，进入保留阶段（10选${state.config.keep}）`);
+      state.phase = 'wishes';
+      state.pickStartedAt = Date.now();
+      log(state, '轮抓结束，进入职阶志愿阶段');
       return;
     }
     // 传包
@@ -1518,9 +1564,12 @@ body[data-tab=game] main{max-width:1800px}
   // 第k轮每个还没分到职介的人报自己的第k志愿，已被拿走的跳过；同一职介多人报 → 各roll 1d100，大的拿走，其余顺延到下一志愿
   const WISHES = 7;
   function wishCount() { return Math.min(WISHES, RULES.classes.length); }
+  function validWishes(wishes) {
+    return Array.isArray(wishes) && wishes.length === wishCount() && new Set(wishes).size === wishes.length && wishes.every(id => RULES.classes.some(c => c.id === id));
+  }
   function d100(state) { return 1 + Math.floor(rand(state) * 100); }
   function resolveClasses(state) {
-    const open = state.seats.map((_, i) => i).filter(i => { const b = state.seats[i].build; return b && b.submitted && !b.clsFixed; });
+    const open = state.seats.map((_, i) => i).filter(i => { const b = state.seats[i].build; return b && !b.clsFixed && (state.phase === 'wishes' ? validWishes(b.wishes) : b.submitted); });
     if (!open.length) return;
     const taken = new Set(state.seats.filter(s => s.build && s.build.clsFixed).map(s => s.build.cls));
     const left = new Set(open); const rounds = [];
@@ -1529,7 +1578,8 @@ body[data-tab=game] main{max-width:1800px}
       b.cls = cls; b.clsFixed = true; b.clsWish = k; taken.add(cls); left.delete(i);
       if (cls === 'Saber') {
         // 【七骑之首】+2 属性点：AI 直接加上，玩家回到建卡页分配后再提交
-        if (state.seats[i].bot) { const ks = Object.keys(b.attrs); for (let n = 2, g = 0; n > 0 && g < 50; g++) { const x = ks[Math.floor(rand(state) * ks.length)]; if (b.attrs[x] < 6) { b.attrs[x]++; n--; } } }
+        if (state.phase === 'wishes') b.saberBonus = true;
+        else if (state.seats[i].bot) { const ks = Object.keys(b.attrs); for (let n = 2, g = 0; n > 0 && g < 50; g++) { const x = ks[Math.floor(rand(state) * ks.length)]; if (b.attrs[x] < 6) { b.attrs[x]++; n--; } } }
         else { b.submitted = false; b.saberBonus = true; }
       }
     };
@@ -1610,27 +1660,35 @@ body[data-tab=game] main{max-width:1800px}
     }
     return keep;
   }
-  function botBuild(state, seat) {
-    const s = state.seats[seat];
+  function botWishes(state) {
     // AI 的7个志愿：随机挑（前四骑稍微更受欢迎，制造一点撞车）
     const pool = RULES.classes.map(c => c.id).map(c => ({ c, w: rand(state) + (['Saber', 'Lancer', 'Archer', 'Rider'].includes(c) ? 0.35 : 0) }));
-    const wishes = pool.sort((a, b) => b.w - a.w).slice(0, wishCount()).map(x => x.c);
+    return pool.sort((a, b) => b.w - a.w).slice(0, wishCount()).map(x => x.c);
+  }
+  function botBuild(state, seat) {
+    const s = state.seats[seat];
+    const assigned = s.build?.clsFixed ? s.build : {};
+    const wishes = assigned.wishes || botWishes(state);
     const attrs = { str: 0, end: 0, agi: 0, mag: 0, luk: 0 };
-    let pts = servantPoints({ cls: '' });
+    let pts = servantPoints(assigned);
     const keys = Object.keys(attrs);
     while (pts > 0) { const k = keys[Math.floor(rand(state) * keys.length)]; if (attrs[k] < 6) { attrs[k]++; pts--; } }
     const r = 6 + Math.floor(rand(state) * 7), g = 6 + Math.floor(rand(state) * (13 - (r - 6)));
     const kept = s.kept.map(id => state.cards[id]);
     const chars = {}; kept.forEach(c => chars[c.character] = (chars[c.character] || 0) + 1);
     const trueName = Object.keys(chars).sort((a, b) => chars[b] - chars[a])[0];
-    return { cls: '', wishes, attrs, tactic: { r, g, b: 24 - r - g }, trueName, berserkColor: 'r', casterOpt: '2', submitted: true, bot: true };
+    return { ...assigned, cls: assigned.cls || '', wishes, attrs, tactic: { r, g, b: 24 - r - g }, trueName, berserkColor: 'r', casterOpt: '2', submitted: true, bot: true };
   }
 
   function botsAct(state) {
     state.seats.forEach((s, i) => {
       if (!s.bot) return;
       if (state.phase === 'drafting') {
-        if (!s.selection) { s.selection = botPick(state, i); computePending(state, i); }
+        if (!s.selection) {
+          s.selection = botPick(state, i);
+          if (state.draftCapture) state.draftCapture.sources[i] = 'bot';
+          computePending(state, i);
+        }
         while (s.pending && s.pending.length) {
           const p = s.pending[0];
           // AI记录：优先记录高稀有
@@ -1639,6 +1697,8 @@ body[data-tab=game] main{max-width:1800px}
           s.pending.shift();
         }
         s.pending = null;
+      } else if (state.phase === 'wishes') {
+        if (!seatReady(state, i)) s.build = Object.assign({}, s.build, { wishes: botWishes(state) });
       } else if (state.phase === 'keeping') {
         if (!s.kept) s.kept = botKeep(state, i);
       } else if (state.phase === 'building') {
@@ -1648,13 +1708,20 @@ body[data-tab=game] main{max-width:1800px}
   }
 
   /** 超时：把没操作的真人座位交给AI代抓这一手 */
-  function autoForSeat(state, seat) {
+  function autoForSeat(state, seat, source = 'timeout') {
     const s = state.seats[seat];
     if (state.phase === 'drafting') {
-      if (!s.selection) { s.selection = botPick(state, seat); computePending(state, seat); }
+      if (!s.selection) {
+        s.selection = botPick(state, seat);
+        if (state.draftCapture) state.draftCapture.sources[seat] = source;
+        computePending(state, seat);
+      }
       while (s.pending && s.pending.length) { const p = s.pending.shift(); if (!p.optional) s.records.push({ card: p.options[0], via: p.via, pickNo: state.pickNo, snapshot: snap(state.cards[p.options[0]]) }); }
       s.pending = null;
       log(state, `${s.name} 超时，由AI代抓`);
+    } else if (state.phase === 'wishes' && !seatReady(state, seat)) {
+      s.build = Object.assign({}, s.build, { wishes: botWishes(state) });
+      log(state, `${s.name} 由AI代填职阶志愿`);
     } else if (state.phase === 'keeping' && !s.kept) { s.kept = botKeep(state, seat); log(state, `${s.name} 超时，由AI代为保留`); }
     advance(state);
   }
@@ -1662,7 +1729,8 @@ body[data-tab=game] main{max-width:1800px}
   // ---------- 视图（联机时按身份裁剪信息） ----------
   function viewFor(state, seat, isGM) {
     if (isGM) return state;
-    const v = JSON.parse(JSON.stringify(state));
+    const { draftCapture, ...visible } = state;
+    const v = JSON.parse(JSON.stringify(visible));
     const showAll = state.phase === 'done';
     v.seats = v.seats.map((s, i) => {
       if (i === seat || showAll) return s;
@@ -5095,13 +5163,48 @@ body[data-tab=game] main{max-width:1800px}
     const q = o.gm ? `key=${encodeURIComponent(S.gmKey)}` : `token=${encodeURIComponent(o.token)}`;
     S.es = live(`/api/room/events?room=${encodeURIComponent(o.room)}&${q}`, applyView, setConn, why => { toast(why || '房间已关闭', 1); A.leave(); });
   }
+  let draftAudio;
+  const soundEnabled = () => LS.get('draftSound', true);
+  function armDraftAudio() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio || !soundEnabled()) return;
+    try {
+      draftAudio ||= new Audio();
+      if (draftAudio.state !== 'running') draftAudio.resume().catch(() => {});
+    } catch (e) { /* 没有声音时仍然正常轮抓 */ }
+  }
+  document.addEventListener('pointerdown', () => {
+    if (S.tab === 'draft' && mySeat() != null) armDraftAudio();
+  }, { passive: true });
+  function nextPick(previous, current) {
+    if (!previous || previous.id !== current.id || previous.pickNo >= current.pickNo || current.phase !== 'drafting') return;
+    S.sel = null;
+    S.peekId = null;
+    if (mySeat() == null) return;
+    toast(`第 ${current.pickNo} 抓开始`);
+    if (!soundEnabled() || draftAudio?.state !== 'running') return;
+    const start = draftAudio.currentTime;
+    [523.25, 659.25].forEach((frequency, index) => {
+      const at = start + index * .1;
+      const tone = draftAudio.createOscillator(), volume = draftAudio.createGain();
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(.001, at);
+      volume.gain.linearRampToValueAtTime(.08, at + .02);
+      volume.gain.exponentialRampToValueAtTime(.001, at + .17);
+      tone.connect(volume);
+      volume.connect(draftAudio.destination);
+      tone.start(at);
+      tone.stop(at + .18);
+      tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+    });
+  }
   function applyView(v) {
     if (!v) return;
     const prev = S.view;
     if (prev && prev.id === v.id && v.updatedAt < prev.updatedAt) return; // 重试/乱序到达的旧数据不覆盖新的
     S.view = v;
     S.clockSkew = v.serverNow - Date.now();
-    if (prev && prev.pickNo !== v.pickNo) S.sel = null;
+    nextPick(prev, v);
     if (prev && prev.phase !== v.phase) onPhaseChange(v.phase);
     // 同一个房间开了对局：入座的玩家自动进入自己那一组
     if (v.gameStarted && v.game && v.gameSeat && window.SGGameUI && !SGGameUI.inGame(v.game) && S.online && !S.online.solo && S.autoGame !== v.game) {
@@ -5118,19 +5221,22 @@ body[data-tab=game] main{max-width:1800px}
         const j = await api('/api/room/act', o.gm ? { room: o.room, key: S.gmKey, action } : { room: o.room, token: o.token, action });
         if (j.view) applyView(j.view); // 不等推送，操作结果立刻显示
       } else {
-        const before = S.draft.phase, pk = S.draft.pickNo;
+        const before = { id: S.draft.id, phase: S.draft.phase, pickNo: S.draft.pickNo };
         E.act(S.draft, 0, action);
         saveSolo();
-        if (S.draft.pickNo !== pk) { S.sel = null; }
-        if (S.draft.phase !== before) onPhaseChange(S.draft.phase);
+        nextPick(before, S.draft);
+        if (S.draft.phase !== before.phase) onPhaseChange(S.draft.phase);
         render();
       }
       return true;
     } catch (e) { toast(e.message, 1); return false; }
   }
   function onPhaseChange(ph) {
-    S.sel = null; S.keepSel = [];
-    if (ph === 'keeping') toast('轮抓结束！从10项里保留7项');
+    S.sel = null; S.peekId = null; S.keepSel = [];
+    if (ph === 'wishes' || ph === 'keeping') {
+      S.tab = 'draft'; LS.set('tab', 'draft');
+      toast(ph === 'wishes' ? '轮抓结束，请填职阶志愿' : '职阶已分配，请选择保留的技能');
+    }
     if (ph === 'building' || ph === 'done') { S.tab = 'build'; LS.set('tab', 'build'); }
   }
 
@@ -5170,7 +5276,7 @@ body[data-tab=game] main{max-width:1800px}
   function cardHTML(c, o = {}) {
     if (!c) return '';
     const variant = o.full ? 'full' : o.lib ? 'lib' : 'mini';
-    const cls = ['card', variant, c.hr ? 'hrc' : '', o.sel ? 'sel' : '', o.illegal ? 'illegal' : ''].join(' ');
+    const cls = ['card', variant, c.hr ? 'hrc' : '', o.sel ? 'sel' : '', o.reading ? 'reading' : '', o.illegal ? 'illegal' : ''].join(' ');
     const cc = cardColor(c);
     const type = c.type === 'noble' ? '宝具' : '技能';
     const kinds = (c.kind || []).join(' ');
@@ -5182,7 +5288,7 @@ body[data-tab=game] main{max-width:1800px}
     if (variant === 'mini') inner += `<div class="nm">${esc(c.name)}</div><div class="who">${who}</div><div class="ex">${fmtBody(c.body)}</div><div class="foot">${esc(kinds) || '&nbsp;'}</div>${o.illegal ? '<div class="lock">这一抓不能拿★</div>' : ''}`;
     else if (variant === 'lib') inner += `<div class="nm">${esc(c.name)}</div><div class="who">${who}</div><div class="body">${fmtBody(c.body)}</div>${meta ? `<div class="foot">${esc(meta)}</div>` : ''}`;
     else inner += `<div class="nm">【${esc(c.name)}】</div><div class="who">${who}</div>${kinds || meta ? `<div class="tags">${esc([kinds, meta].filter(Boolean).join('　'))}</div>` : ''}<div class="body">${fmtBody(c.body)}</div>`;
-    return `<div class="${cls}" ${o.act ? `data-a="${o.act}" data-id="${c.id}"` : ''} ${o.illegal ? 'aria-disabled="true"' : ''}>${inner}</div>`;
+    return `<div class="${cls}" ${o.act ? `data-a="${o.act}" data-id="${c.id}"` : ''} >${inner}</div>`;
   }
   function toast(msg, err) {
     const t = document.createElement('div');
@@ -5235,7 +5341,7 @@ body[data-tab=game] main{max-width:1800px}
   const TABS = [['lib', '素材库'], ['draft', '轮抓'], ['build', '幻身建卡'], ['usurper', '篡者建卡'], ['game', '对局'], ['online', '联机']];
   function renderTop() {
     const d = cur();
-    const ph = d ? { lobby: '等待开始', drafting: `第 ${d.pickNo}/${d.config.picks} 抓`, keeping: '保留阶段', building: '建卡阶段', done: '已完成' }[d.phase] : '';
+    const ph = d ? { lobby: '等待开始', drafting: `第 ${d.pickNo}/${d.config.picks} 抓`, wishes: '职阶志愿', keeping: '保留阶段', building: '建卡阶段', done: '已完成' }[d.phase] : '';
     document.body.classList.toggle('ingame', S.tab === 'game' && !!(window.SGGameUI && SGGameUI.hasGame && SGGameUI.hasGame()));
     $('#top').innerHTML = `
       <div class="brand"><b>时缝之战</b><span>圣杯杀</span></div>
@@ -5298,12 +5404,16 @@ body[data-tab=game] main{max-width:1800px}
     setTimeout(classDraftAnim, 0);
     const fn = { lib: renderLib, draft: renderDraft, build: renderBuild, usurper: renderUsurper, online: renderOnline, game: () => window.SGGameUI ? SGGameUI.render() : '' }[S.tab] || renderDraft;
     const scroll = window.scrollY;
+    const previousReader = $('#main .rcard[data-focus]');
+    const readerScroll = previousReader?.scrollTop;
     const ae = document.activeElement;
     const keep = ae && ae.dataset && ae.dataset.on && /INPUT|TEXTAREA/.test(ae.tagName) ? { on: ae.dataset.on, k: ae.dataset.k || '', i: ae.dataset.i || '', s: ae.selectionStart, e: ae.selectionEnd } : null;
     document.body.dataset.tab = S.tab;
     const gfx = S.tab === 'game' && window.SGFx && window.SGGameUI;
     if (gfx) SGFx.before();
     $('#main').innerHTML = fn();
+    const reader = $('#main .rcard[data-focus]');
+    if (reader && reader.dataset.focus === previousReader?.dataset.focus) reader.scrollTop = readerScroll;
     window.scrollTo(0, scroll);
     if (gfx) { try { const i = SGGameUI.fxInfo(); if (i) SGFx.after(i.view, i.ctx); } catch (e) { /* 动画出错不影响页面 */ } }
     if (keep) {
@@ -5406,6 +5516,151 @@ body[data-tab=game] main{max-width:1800px}
     });
     return bg;
   }
+  function applyPackLibrary(library, pack) {
+    S.lib = library;
+    LS.set('lib', S.lib);
+    S.setup.pack = pack;
+    S.setup.include = { dark: true, open: true };
+    LS.set('setup', S.setup);
+    render();
+  }
+  function createPackModal(original) {
+    const groups = [['open', '明池'], ['dark', '暗池'], ['prize', '地点大奖']];
+    const saved = original ? (S.lib.packFiles || []).filter(file => file.pack === original).slice() : [];
+    if (original) {
+      const known = new Set(saved.map(file => JSON.stringify([file.group, file.name])));
+      for (const card of libCards()) {
+        if (cardPack(card) !== original || !card.file) continue;
+        const group = card.location ? 'prize' : card.pool === 'open' ? 'open' : 'dark';
+        const key = JSON.stringify([group, card.file]);
+        if (!known.has(key)) { known.add(key); saved.push({ group, name: card.file }); }
+      }
+    }
+    const removeFiles = new Set();
+    modal(`<h2>${original ? '编辑卡包' : '新建卡包'}</h2>
+      <div class="sub">把多个 TXT 拖到对应分类，或点选文件。条目用【名字】开头，地点大奖用「——地点名——」分组。</div>
+      <form class="col">
+        <label class="f">卡包名称<input name="pack" maxlength="40" value="${esc(original || '')}" required autofocus></label>
+        ${groups.map(([key, label]) => `<div class="pack-files" data-pack-files="${key}">
+          <label class="f pack-drop"><b>${label}</b><span class="small muted">拖入 TXT，或点选文件</span>
+            <input type="file" name="${key}" accept=".txt,text/plain" multiple>
+          </label>
+          <ul class="small" data-pack-file-list aria-live="polite">${saved.map((file, index) => file.group !== key ? '' : `<li>${esc(file.name)} <span class="muted">已导入</span> <button type="button" class="btn sm ghost" data-remove-pack-file="${index}" aria-label="移除 ${esc(file.name)}">×</button></li>`).join('')}</ul>
+          <div class="row">
+            <button type="button" class="btn sm ghost" data-pack-clear hidden>清空</button></div>
+        </div>`).join('')}
+        <div class="warn small" data-pack-error role="status"></div>
+        <div class="row"><span class="sp"></span><button type="button" class="btn" data-close>取消</button><button class="btn pri" type="submit">${original ? '保存更改' : '创建并导入'}</button></div>
+      </form>`, bg => {
+      const form = bg.querySelector('form');
+      const submit = form.querySelector('[type="submit"]');
+      const error = form.querySelector('[data-pack-error]');
+      const selected = new Map();
+      for (const button of form.querySelectorAll('[data-remove-pack-file]')) {
+        button.onclick = () => {
+          if (submit.disabled) return;
+          removeFiles.add(saved[+button.dataset.removePackFile]);
+          button.closest('li').remove();
+          error.textContent = '文件将在保存更改后移除。取消可保留原文件。';
+        };
+      }
+      for (const [key, label] of groups) {
+        const section = form.querySelector(`[data-pack-files="${key}"]`);
+        const zone = section.querySelector('.pack-drop');
+        const input = form.elements[key];
+        const list = section.querySelector('[data-pack-file-list]');
+        const clear = section.querySelector('[data-pack-clear]');
+        const files = new Map();
+        selected.set(key, files);
+        const refresh = () => {
+          list.querySelectorAll('[data-pending-file]').forEach(row => row.remove());
+          for (const [id, file] of files) {
+            const row = document.createElement('li');
+            row.dataset.pendingFile = '';
+            row.append(document.createTextNode(file.name + ' '));
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn sm ghost';
+            remove.textContent = '移除';
+            remove.setAttribute('aria-label', '移除 ' + file.name);
+            remove.onclick = () => {
+              if (submit.disabled) return;
+              files.delete(id);
+              refresh();
+            };
+            row.append(remove);
+            list.append(row);
+          }
+          clear.hidden = !files.size;
+        };
+        const add = incoming => {
+          if (submit.disabled) return;
+          const rejected = [];
+          for (const file of incoming) {
+            if (!/\.txt$/i.test(file.name)) { rejected.push(file.name); continue; }
+            files.set(JSON.stringify([file.name, file.size, file.lastModified]), file);
+          }
+          error.textContent = rejected.length ? `${label}只接受 TXT：${rejected.join('、')}` : '';
+          refresh();
+        };
+        input.addEventListener('change', () => { add(input.files); input.value = ''; });
+        clear.addEventListener('click', () => {
+          if (submit.disabled) return;
+          files.clear();
+          error.textContent = '';
+          refresh();
+        });
+        section.addEventListener('dragover', event => {
+          if (!event.dataTransfer?.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = submit.disabled ? 'none' : 'copy';
+          zone.classList.toggle('drag-over', !submit.disabled);
+        });
+        section.addEventListener('dragleave', event => {
+          if (!section.contains(event.relatedTarget)) zone.classList.remove('drag-over');
+        });
+        section.addEventListener('drop', event => {
+          event.preventDefault();
+          zone.classList.remove('drag-over');
+          add(event.dataTransfer?.files || []);
+        });
+      }
+      // 避免拖到弹窗其他位置时浏览器打开文件。
+      bg.addEventListener('dragover', event => {
+        if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+      });
+      bg.addEventListener('drop', event => event.preventDefault());
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        const pack = form.elements.pack.value.trim();
+        error.textContent = '';
+        submit.disabled = true;
+        try {
+          if (!pack) throw new Error('请输入卡包名称');
+          const entries = [], files = [];
+          for (const [key, label] of groups) {
+            for (const file of selected.get(key).values()) {
+              const cards = P.parse(await readText(file), { pool: key === 'open' ? 'open' : 'dark', file: file.name });
+              if (!cards.length) throw new Error(`${label}：${file.name} 没有识别到【名字】条目`);
+              if (cards.some(card => !!card.location !== (key === 'prize'))) {
+                throw new Error(`${label}：${file.name} ${key === 'prize' ? '有条目缺少「——地点名——」分组' : '含有地点大奖，请放到地点大奖栏'}`);
+              }
+              entries.push(...cards.map(card => ({ ...card, upload: files.length })));
+              files.push({ name: file.name, group: key });
+            }
+          }
+          if (!original && !entries.length) throw new Error('请至少选择一个 TXT 文件');
+          if (!bg.isConnected) return;
+          const result = await api('/api/library/pack', { key: S.gmKey, original, pack, entries, files, removeFiles: [...removeFiles].map(({ id, group, name }) => ({ id, group, name })) });
+          bg.remove();
+          applyPackLibrary(result.library, pack);
+          toast(`已${original ? '保存' : '创建'}「${pack}」${files.length ? `，新增 ${result.added} 条${result.merged ? `，合并重复 ${result.merged} 条` : ''}` : ''}`);
+        } catch (e) { error.textContent = e.message; }
+        finally { submit.disabled = false; }
+      });
+    });
+  }
   async function readText(file) {
     const buf = await file.arrayBuffer();
     try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
@@ -5481,7 +5736,8 @@ body[data-tab=game] main{max-width:1800px}
       <div class="split">
         <div class="panel">
           <div class="row" style="margin-bottom:10px"><h3 style="margin:0">轮抓池</h3>
-            <label class="chk">卡包 <select data-on="setPack" style="padding:3px 6px">${packs.map(p => `<option value="${esc(p)}" ${setupPack() === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label><span class="sp"></span>
+            <label class="chk">卡包 <select data-on="setPack" style="padding:3px 6px">${packs.map(p => `<option value="${esc(p)}" ${setupPack() === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+            ${forOnline && S.gmKey ? '<button class="btn sm ghost" data-a="newPack">新建卡包</button>' : ''}${forOnline && S.gmKey && packs.length ? '<button class="btn sm ghost" data-a="editPack">编辑卡包</button><button class="btn sm danger" data-a="deletePack">删除卡包</button>' : ''}<span class="sp"></span>
             <label class="chk"><input type="checkbox" data-on="inc" data-k="dark" ${st.include.dark ? 'checked' : ''}> 暗池</label>
             <label class="chk"><input type="checkbox" data-on="inc" data-k="open" ${st.include.open ? 'checked' : ''}> 明池</label>
             <button class="btn sm ghost" data-a="exAll" data-v="0">全选</button><button class="btn sm ghost" data-a="exAll" data-v="1">全不选</button>
@@ -5538,9 +5794,71 @@ body[data-tab=game] main{max-width:1800px}
     });
   }
 
+  // ---------------- 流程进度 ----------------
+  // 新流程：进房间 → 轮抓 → 职阶志愿 → 保留 → 幻身建卡 → 篡者卡 → 对局
+  const roomFlow = () => isOnline() && !S.online.solo;
+  function usurperFilled() { const u = S.usurper || {}; return !!(u.name || u.title || Object.values(u.abil || {}).some(Boolean)); }
+  function usurperSent(d) { const me = mySeat(); return !!(d && me != null && (d.usurperSent || []).includes(me)); }
+  function flowStep(d) {
+    if (!d) return 'draft';
+    if (d.phase === 'lobby') return 'room';
+    if (d.phase === 'drafting') return 'draft';
+    if (d.phase === 'wishes') return 'wish';
+    if (d.phase === 'keeping') return 'keep';
+    const me = mySeat();
+    if (roomFlow() && d.gameStarted) return 'game';
+    if (me == null) return d.game || d.phase === 'done' ? 'us' : 'build';
+    if (!d.seats[me]?.build?.submitted) return 'build';
+    if (roomFlow()) return usurperSent(d) ? 'game' : 'us';
+    return usurperFilled() ? 'game' : 'us';
+  }
+  function flowBar(d) {
+    const steps = [['room', '进房间', 'online'], ['draft', '轮抓', 'draft'], ['wish', '职阶志愿', 'draft'], ['keep', '保留', 'draft'], ['build', '幻身建卡', 'build'], ['us', '篡者卡', 'usurper'], ['game', '对局', 'game']].filter(x => x[0] !== 'room' || roomFlow());
+    const at = steps.findIndex(x => x[0] === flowStep(d));
+    const built = d && ['building', 'done'].includes(d.phase);
+    return `<div class="flow">${steps.map(([k, n, tab], i) => {
+      const st = i < at ? 'done' : i === at ? 'cur' : '';
+      // 能去的页面才可点：轮抓结束后建卡/篡者页随时可以回去改
+      const go = tab !== S.tab && (i <= at || (built && (tab === 'build' || tab === 'usurper')) || tab === 'usurper') && !(tab === 'game' && i > at);
+      return `<span class="st ${st}" ${go ? `data-a="tab" data-k="${tab}"` : ''}><i>${i < at ? '✓' : i + 1}</i>${n}</span>`;
+    }).join('<span class="ar">›</span>')}</div>`;
+  }
+  // 「下一步」提示：根据现在的位置给一个按钮
+  function nextStepHTML(d) {
+    const step = flowStep(d), me = mySeat();
+    if (me == null) return '';
+    if (step === 'build' && S.tab !== 'build') return `<div class="notice next"><span><b>下一步：幻身建卡</b>　职阶已定，去分配属性、战术分布、选真名后提交。</span><span class="sp"></span><button class="btn pri" data-a="tab" data-k="build">去建卡</button></div>`;
+    if (step === 'us') {
+      if (roomFlow()) {
+        const can = d.game && !d.gameStarted;
+        const btn = S.tab !== 'usurper' ? '<button class="btn" data-a="tab" data-k="usurper">去篡者建卡</button>' : '';
+        return `<div class="notice next"><span><b>下一步：篡者卡</b>　${can ? '在「篡者建卡」填好后点「提交篡者卡」，交给这个房间的对局。' : '可以先在「篡者建卡」里填好；GM用这个房间开对局后，回来点「提交篡者卡」。'}</span><span class="sp"></span>${btn}${can ? '<button class="btn pri" data-a="roomSubmitUsurper">提交篡者卡</button>' : ''}</div>`;
+      }
+      return S.tab !== 'usurper' ? `<div class="notice next"><span><b>下一步：篡者卡</b>　去「篡者建卡」填好篡者，然后到「对局」开局（不填就用默认篡者）。</span><span class="sp"></span><button class="btn" data-a="tab" data-k="usurper">去篡者建卡</button><button class="btn ghost" data-a="tab" data-k="game">直接去对局</button></div>` : '';
+    }
+    if (step === 'game') {
+      if (roomFlow()) {
+        if (d.gameStarted && d.gameSeat) return '<div class="notice next"><span><b>对局已开始</b>　进入后你在自己那一组，幻身和篡者都能操作。</span><span class="sp"></span><button class="btn pri" data-a="roomGameGo">进入对局</button></div>';
+        return `<div class="notice next"><span><b>篡者卡已提交</b>　等GM开始对局，开始后会自动进入。${S.tab === 'usurper' ? '修改后可以再次提交。' : ''}</span><span class="sp"></span>${S.tab === 'usurper' && d.game && !d.gameStarted ? '<button class="btn" data-a="roomSubmitUsurper">重新提交</button>' : ''}</div>`;
+      }
+      return S.tab !== 'game' ? '<div class="notice next"><span><b>下一步：对局</b>　卡都准备好了，去「对局」页开局。</span><span class="sp"></span><button class="btn pri" data-a="tab" data-k="game">去对局</button></div>' : '';
+    }
+    return '';
+  }
+
   // ---------------- 轮抓：进行中 ----------------
   function renderDraft() {
     const d = cur();
+    const capture = S.online?.gm && d ? renderDraftCapture(d) : '';
+    return (d || isOnline() ? flowBar(d) : '') + capture + renderDraftContent(d);
+  }
+  function renderDraftCapture(d) {
+    if (d.draftCaptureInfo) {
+      return `<div class="banner"><span>本房已采集 ${d.draftCaptureInfo.count} 条选牌记录</span><span class="sp"></span><button class="btn sm" data-a="downloadDraftCapture">下载本次轮抓样本收集结果</button></div>`;
+    }
+    return d.phase === 'lobby' ? '<div class="row" style="margin-bottom:12px"><button class="btn sm" data-a="startDraftCapture">本次采集轮抓样本</button></div>' : '';
+  }
+  function renderDraftContent(d) {
     if (isOnline()) {
       if (!d) return '<div class="empty">正在连接房间…</div>';
       if (d.phase === 'lobby') return renderLobby(d);
@@ -5548,6 +5866,7 @@ body[data-tab=game] main{max-width:1800px}
       return renderSetup(false);
     }
     if (d.phase === 'drafting') return (mySeat() == null ? renderGMBoard(d) : renderPick(d));
+    if (d.phase === 'wishes') return mySeat() == null ? renderGMBoard(d) : renderWishes(d);
     if (d.phase === 'keeping') return (mySeat() == null ? renderGMBoard(d) : renderKeep(d));
     return renderDraftSummary(d);
   }
@@ -5582,27 +5901,23 @@ body[data-tab=game] main{max-width:1800px}
     const s = d.seats[me];
     const pack = Array.isArray(d.packs[d.holder[me]]) ? d.packs[d.holder[me]] : [];
     const legal = isOnline() ? legalLocal(d, me, pack) : E.legalPicks(d, me);
-    const locked = d.config.hrRule && s.lastHR && legal.length < pack.length;
-    const waiting = !!s.selection && !s.pending;
-    const dir = d.config.passMode === 'alternate' ? (d.pickNo % 2 === 1 ? '下一位' : '上一位') : (d.config.passMode === 'right' ? '上一位' : '下一位');
-    const head = draftHead(d, `第${cn(d.pickNo)}抓`, `共${cn(d.config.picks)}抓`, `这包还剩 <b>${pack.length}</b> 张，抓完传给${dir} ${timerHTML(d)}`);
-    if (s.pending && s.pending.length) {
-      const p = s.pending[0];
-      return head + `<div class="notice"><b>${p.via === 'longArm' ? '长臂' : '夜天之书'}：[记录]一项</b>　${p.via === 'longArm' ? '你抓了长臂，从这包剩下的里选一项记录下来。' : '这包正经过你手里，可以记录其中一项还留在包里的技能。只有你最后保留夜天之书时才生效。'}
-        ${p.optional ? '<button class="btn sm" style="margin-left:12px" data-a="record" data-id="">不记录</button>' : ''}</div>
-        <div class="hand">${p.options.map(id => cardHTML(d.cards[id], { act: 'record' })).join('')}</div>`;
-    }
-    const focus = waiting ? s.selection : (S.sel && pack.includes(S.sel) ? S.sel : (S.peekId && pack.includes(S.peekId) ? S.peekId : null));
+    const focus = pack.includes(S.peekId) ? S.peekId : null;
     const fc = focus && d.cards[focus];
-    const canPick = !waiting && S.sel && legal.includes(S.sel);
-    let action = '';
-    if (waiting) action = `<div class="row"><span class="muted">已抓，等其他人…</span><span class="sp"></span><button class="btn sm" data-a="unpick">改选</button></div>`;
-    else if (fc && !legal.includes(focus)) action = `<div class="muted small">上一抓拿了★，这一抓不能主动拿★卡。</div>`;
-    else if (fc) action = `<button class="btn pri" data-a="confirmPick" ${canPick ? '' : 'disabled'}>抓取这张 <span class="kbd">Enter</span></button>`;
-    return head + `${locked && !waiting ? '<div class="notice">上一抓拿了★，这一抓不能主动拿★卡。</div>' : ''}
+    const current = s.selection && d.cards[s.selection];
+    const pending = s.pending?.[0];
+    const dir = d.config.passMode === 'alternate' ? (d.pickNo % 2 === 1 ? '下一位' : '上一位') : (d.config.passMode === 'right' ? '上一位' : '下一位');
+    const sound = `<button class="btn sm ghost" data-a="draftSound" aria-pressed="${soundEnabled()}">提示音 ${soundEnabled() ? '开' : '关'}</button>`;
+    const head = draftHead(d, `第${cn(d.pickNo)}抓`, `共${cn(d.config.picks)}抓`, `这包还剩 <b>${pack.length}</b> 张，抓完传给${dir} ${timerHTML(d)} ${sound}`);
+    const status = current ? `<div class="notice"><b>本轮已抓【${esc(current.name)}】</b>　${pending ? '还需要处理记录。' : '等待其他玩家。'} 可以继续查看，确认换抓时才会替换。</div>` : '';
+    const recordPrompt = pending ? `<div class="notice"><b>${pending.via === 'longArm' ? '长臂' : '夜天之书'}：[记录]一项</b>　点卡查看后确认记录。${pending.optional ? ' <button class="btn sm" data-a="record" data-id="">不记录</button>' : ''}</div>` : '';
+    const pickAction = !fc || focus === s.selection ? '' : legal.includes(focus)
+      ? `<button class="btn pri" data-a="confirmPick">${current ? '换抓为这张' : '抓取这张'} <span class="kbd">Enter</span></button>`
+      : '<div class="muted small">上一抓拿了★，这一抓不能主动拿★卡。</div>';
+    const recordAction = pending?.options.includes(focus) ? `<button class="btn" data-a="record" data-id="${esc(focus)}">记录这张</button>` : '';
+    return head + status + recordPrompt + `
       <div class="split">
-        <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: waiting ? '' : 'selCard', sel: id === (waiting ? s.selection : S.sel), illegal: !waiting && !legal.includes(id) })).join('')}</div>
-        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true })}` : '<div class="hint">点一张卡看全文</div>'}${action}</div><div class="desk">${myPicksPanel(d, me)}</div></aside>
+        <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'selCard', sel: id === (s.selection || focus), reading: !!s.selection && id === focus && id !== s.selection, illegal: !legal.includes(id) })).join('')}</div>
+        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(focus)}">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true })}` : '<div class="hint">点一张卡看全文</div>'}${recordAction}${pickAction}</div><div class="desk">${myPicksPanel(d, me)}</div></aside>
       </div>
       <div class="mob">${myPicksPanel(d, me)}</div>
       ${!isOnline() ? peekPanel(d) : ''}`;
@@ -5636,12 +5951,12 @@ body[data-tab=game] main{max-width:1800px}
         `<div class="hand">${s.kept.map(id => cardHTML(d.cards[id], { act: 'peekCard' })).join('')}</div>`;
     }
     const sel = S.keepSel.filter(id => s.picks.includes(id));
-    return draftHead(d, `留${cn(k)}项`, `已选 ${sel.length}`, `从抓到的 ${s.picks.length} 项里留 ${k} 项组成幻身卡，其余丢入场内 ${timerHTML(d)}`) + `
+    return draftHead(d, `留${cn(k)}项`, `已选 ${sel.length}`, `从抓到的 ${s.picks.length} 项里留 ${k} 项组成幻身卡，其余丢入场内 ${s.build?.clsFixed ? ` · 你的职阶 <b>${esc(s.build.cls)}</b>` : ''} ${timerHTML(d)}`) + `
       <div class="split">
         <div class="hand">${s.picks.map(id => cardHTML(d.cards[id], { act: 'keepCard', sel: sel.includes(id), check: true })).join('')}</div>
-        <aside class="reader"><div class="rcard has">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true })}` : '<div class="hint">点卡片选中或取消，<br>右边会显示全文</div>'}
-          <div class="row"><button class="btn" data-a="keepAuto">AI 推荐</button><span class="sp"></span><button class="btn pri" data-a="keepGo" ${sel.length === Math.min(k, s.picks.length) ? '' : 'disabled'}>保留这${cn(k)}项</button></div>
-        </div></aside>
+        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(fc?.id)}">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true })}` : '<div class="hint">点卡片选中或取消，<br>右边会显示全文</div>'}</div>
+          <div class="row" style="margin-top:12px"><button class="btn" data-a="keepAuto">AI 推荐</button><span class="sp"></span><button class="btn pri" data-a="keepGo" ${sel.length === Math.min(k, s.picks.length) ? '' : 'disabled'}>保留这${cn(k)}项</button></div>
+        </aside>
       </div>`;
   }
   function renderLobby(d) {
@@ -5661,7 +5976,7 @@ body[data-tab=game] main{max-width:1800px}
       <div class="small muted" style="margin-top:10px">邀请：让大家打开 <b>${esc(link)}</b> → 「联机」→ 在房间 ${esc(d.id)} 点「进入房间」。</div></div>`;
   }
   function renderGMBoard(d) {
-    return `<div class="banner"><div><div class="big">GM 视角 · ${d.phase === 'drafting' ? `第 ${d.pickNo}/${d.config.picks} 抓` : '保留阶段'}</div><div class="muted small">你能看到所有人的包和抓取；玩家只看得到自己的。</div></div>${timerHTML(d)}</div>
+    return `<div class="banner"><div><div class="big">GM 视角 · ${d.phase === 'drafting' ? `第 ${d.pickNo}/${d.config.picks} 抓` : d.phase === 'wishes' ? '职阶志愿' : '保留阶段'}</div><div class="muted small">${d.phase === 'wishes' ? '等每人提交职阶志愿，全员交完后自动分配职阶。' : d.phase === 'keeping' ? '职阶已分配，等每人选出保留的技能。' : '你能看到所有人的包和抓取；玩家只看得到自己的。'}</div></div>${timerHTML(d)}</div>
       <div style="margin-bottom:16px">${seatRing(d)}</div>
       <div class="grid2">${d.seats.map((s, i) => {
         const pk = d.packs[d.holder[i]] || [];
@@ -5669,17 +5984,28 @@ body[data-tab=game] main{max-width:1800px}
           ${E.seatReady(d, i) ? '<span class="ok small">✓ 已完成</span>' : `<button class="btn sm" data-a="gmAuto" data-i="${i}">AI代这一手</button>`}
           <button class="btn sm ghost" data-a="gmBot" data-i="${i}" data-v="${s.bot ? 0 : 1}">${s.bot ? '改真人' : '改AI'}</button></div>
           <div class="small" style="margin-top:6px"><span class="muted">已抓：</span>${s.picks.map(id => (d.cards[id].hr ? '★' : '') + esc(d.cards[id].name)).join('、') || '—'}</div>
+          ${d.phase === 'wishes' ? `<div class="small" style="margin-top:4px"><span class="muted">志愿：</span>${(s.build?.wishes || []).map((w, j) => `${j + 1}.${esc(w)}`).join(' ') || '<span class="dim">未提交</span>'}</div>` : ''}
+          ${d.phase === 'keeping' && s.build?.cls ? `<div class="small" style="margin-top:4px"><span class="muted">职阶：</span><b>${esc(s.build.cls)}</b>${s.build.clsWish ? ` <span class="dim">第${s.build.clsWish}志愿</span>` : ''}</div>` : ''}
           ${d.phase === 'drafting' ? `<div class="small" style="margin-top:4px"><span class="muted">手里的包（${pk.length}）：</span>${pk.map(id => `<span class="${id === s.selection ? 'ok' : ''}">${d.cards[id].hr ? '★' : ''}${esc(d.cards[id].name)}</span>`).join('、')}</div>` : ''}
           ${s.records.length ? `<div class="small muted">记录：${s.records.map(r => esc(r.snapshot.name)).join('、')}</div>` : ''}</div>`;
       }).join('')}</div>`;
   }
   function renderDraftSummary(d) {
     const fieldIds = Array.isArray(d.field) ? d.field : [];
-    return `<div class="banner"><div><div class="big">轮抓已完成</div><div class="muted small">${fieldIds.length || d.field} 项丢入场内。下一步去「幻身建卡」。</div></div><span class="sp"></span>
-      <button class="btn pri" data-a="tab" data-k="build">去建卡</button>
+    const me = mySeat();
+    const nBuilt = d.seats.filter(s => s.build ? s.build.submitted : s.built).length;
+    const nUs = (d.usurperSent || []).length;
+    // GM：一眼看到建卡/篡者卡的进度，按顺序给下一步按钮
+    const gmRoom = roomFlow() && S.online.gm ? `<div class="panel" style="margin-bottom:22px"><div class="row"><h3 style="margin:0">同房间对局</h3><span class="sp"></span>
+        ${d.game ? `<button class="btn pri" data-a="roomGameGo">GM进入对局</button>` : `<button class="btn pri" data-a="roomGame">用这个房间开对局</button>`}</div>
+        <div class="small muted" style="margin:6px 0 10px">${d.game ? (d.gameStarted ? '对局已开始，房间里入座的人会自动进入自己那一组。' : '对局已建好（未开始）：玩家现在可以提交篡者卡。到齐后进入对局点「开始」。') : d.phase === 'done' ? '幻身卡已交齐：用这个房间开对局，玩家随后提交篡者卡，到齐后进入对局点「开始」。' : '先等大家提交幻身卡，再用这个房间开对局；开对局后玩家才能提交篡者卡。'}</div>
+        <div class="list">${d.seats.map((s, i) => `<div class="li"><span class="no">${i + 1}</span><span class="t">${esc(s.name)}${s.bot ? ' <span class="dim small">AI</span>' : ''}</span>
+          <span class="pill ${(s.build ? s.build.submitted : s.built) ? 'open' : ''}">幻身${(s.build ? s.build.submitted : s.built) ? '✓' : '…'}</span>
+          ${d.game && !s.bot ? `<span class="pill ${(d.usurperSent || []).includes(i) ? 'open' : ''}">篡者${(d.usurperSent || []).includes(i) ? '✓' : '…'}</span>` : ''}</div>`).join('')}</div>
+        <div class="small dim" style="margin-top:8px">幻身卡 ${nBuilt}/${d.seats.length}${d.game ? ` · 篡者卡 ${nUs}/${d.seats.filter(s => !s.bot).length}（没交的用默认篡者）` : ''}</div></div>` : '';
+    return `<div class="banner"><div><div class="big">轮抓已完成</div><div class="muted small">${fieldIds.length || d.field} 项丢入场内。${me == null ? `幻身卡已提交 ${nBuilt}/${d.seats.length}。` : ''}</div></div><span class="sp"></span>
       ${!isOnline() || S.online.solo ? '<button class="btn danger" data-a="soloReset">重新开一局</button>' : ''}</div>
-      ${isOnline() && !S.online.solo ? `<div class="banner roomgame"><div><div class="big" style="font-size:18px">同房间对局</div><div class="muted small">${d.game ? `对局 ${esc(d.game)} ${d.gameStarted ? '已开始' : '等待 GM 开始'}。` : '大家建完卡后由GM开局，房间里入座的人会自动进入自己那一组（幻身和篡者都能操作，队友可以在「对局」页加入同一组接手其中一个角色）。'}</div></div><span class="sp"></span>
-        ${S.online.gm ? (d.game ? `<button class="btn pri" data-a="roomGameGo">GM进入对局</button>` : `<button class="btn pri" data-a="roomGame">用这个房间开对局</button>`) : (d.gameStarted && d.gameSeat ? `<button class="btn pri" data-a="roomGameGo">进入对局</button>` : d.game && !d.gameStarted ? '<button class="btn" data-a="roomSubmitUsurper">提交篡者卡</button><span class="muted">等待 GM 开始…</span>' : '<span class="muted">等待 GM 开始…</span>')}</div>` : ''}
+      ${nextStepHTML(d)}${gmRoom}
       ${fieldIds.length ? `<div class="row" style="margin-bottom:10px"><h3 style="margin:0">丢入场内（${fieldIds.length}）</h3><span class="sp"></span><button class="btn sm" data-a="exportField">复制场内池文本</button></div>
       <div class="hand">${fieldIds.map(id => cardHTML(d.cards[id], { act: 'peekCard' })).join('')}</div>` : ''}`;
   }
@@ -5695,14 +6021,39 @@ body[data-tab=game] main{max-width:1800px}
     if (seat.build && seat.build.clsFixed && (dr.cls !== seat.build.cls || !dr.clsFixed)) { Object.assign(dr, { cls: seat.build.cls, clsFixed: true, clsWish: seat.build.clsWish, saberBonus: seat.build.saberBonus }); saveBD(); }
     return dr;
   }
+  function classPickerIcon(id, cls = 'clsi') {
+    const src = window.SGClassIcon?.(id);
+    return src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy">` : `<span class="${cls}"></span>`;
+  }
+  function renderWishes(d) {
+    const me = mySeat(), seat = d.seats[me], b = bd(d, me);
+    const ready = E.seatReady(d, me);
+    const same = ready && b.wishes.join('|') === seat.build.wishes.join('|');
+    const cls = R.classes.find(c => c.id === b.peek);
+    return draftHead(d, '职阶志愿', '轮抓完成', `全员提交后分配职阶，再选保留技能。 ${timerHTML(d)}`) + `
+      <div class="split">
+        <div class="panel">${wishPicker(b, false)}
+          <div class="row" style="margin-top:14px">${ready ? '<span class="ok">已提交，等待其他玩家</span>' : ''}
+            <span class="sp"></span><button class="btn pri" data-a="submitWishes" ${same || b.wishes.length !== E.wishCount() ? 'disabled' : ''}>${ready ? '更新志愿' : '提交志愿'}</button></div>
+        </div>
+        <div class="col">${cls ? `<div class="panel"><h3>${esc(cls.id)} · 职阶能力</h3>${cls.abilities.map(a => `<div style="margin-bottom:8px"><b>【${esc(a.name)}】</b><div class="small ondark" style="white-space:pre-wrap">${fmtBody(a.text)}</div></div>`).join('')}</div>` : ''}${myPicksPanel(d, me)}</div>
+      </div>`;
+  }
+  function wishPicker(b, submitted) {
+    const NW = E.wishCount(), icon = classPickerIcon;
+    return `<div class="row"><h3 style="margin:0">职介志愿</h3><span class="sp"></span><span class="${b.wishes.length === NW ? 'ok' : 'warn'}">${b.wishes.length} / ${NW}</span>${b.wishes.length && !submitted ? '<button class="btn sm ghost" data-a="wishClear">清空</button>' : ''}</div>
+            <div class="small dim" style="margin:4px 0 8px">按想要的顺序点 ${NW} 个职介；再点一次取消。撞车时 roll 点，没中的顺延到下一志愿。</div>
+            <div class="wishes">${Array.from({ length: NW }, (_, i) => { const w = b.wishes[i]; return w ? `<div class="wish on" title="${esc(w)}"><i>${i + 1}</i>${icon(w, 'wishi')}<b>${esc(w)}</b>${submitted ? '' : `<span class="wbtn">${i ? `<button data-a="wishUp" data-k="${i}" title="提前">↑</button>` : ''}<button data-a="pickCls" data-k="${esc(w)}" title="移除">×</button></span>`}</div>` : `<div class="wish"><i>${i + 1}</i><span class="dim small">未填</span></div>`; }).join('')}</div>
+            <div class="cls-grid" style="margin-top:10px">${R.classes.map(c => { const wi = b.wishes.indexOf(c.id); return `<div class="cls ${wi >= 0 ? 'on' : ''} ${b.wishes.length >= NW && wi < 0 ? 'taken' : ''}" data-a="${submitted ? '' : 'pickCls'}" data-k="${esc(c.id)}">${icon(c.id)}<div class="clst"><b>${esc(c.id)}</b><span>${esc(c.zh)}</span></div>${wi >= 0 ? `<em class="wno">${wi + 1}</em>` : ''}</div>`; }).join('')}</div>`;
+  }
   function renderBuild() {
     const d = cur();
-    if (!d || !['building', 'done'].includes(d.phase)) return `<div class="empty">要先完成轮抓才能建卡。<br><br><button class="btn pri" data-a="tab" data-k="draft">去轮抓</button></div>`;
+    if (!d || !['building', 'done'].includes(d.phase)) return (d ? flowBar(d) : '') + `<div class="empty">${d ? '轮抓、职阶志愿、保留都完成后才能建卡。' : '要先完成轮抓才能建卡。'}<br><br><button class="btn pri" data-a="tab" data-k="draft">${d ? '回轮抓' : '去轮抓'}</button></div>`;
     const me = mySeat();
     const done = d.phase === 'done';
     const allSheets = (done || me == null) ? `<hr class="sep"><div class="row" style="margin-bottom:10px"><h2>全部幻身卡</h2><span class="sp"></span><button class="btn" data-a="exportAll">全部合成一个txt</button><button class="btn" data-a="exportEach">每人一个txt</button><button class="btn" data-a="exportField">复制场内池</button></div>
       <div class="grid2">${d.seats.map((s, i) => s.kept ? `<div class="panel"><div class="row"><b>${i + 1}. ${esc(s.name)}</b><span class="pill">${esc((s.build && s.build.cls) || '未建卡')}</span><span class="sp"></span><button class="btn sm" data-a="viewSheet" data-i="${i}">看卡面</button><button class="btn sm" data-a="copySheet" data-i="${i}">复制</button><button class="btn sm" data-a="txtSheet" data-i="${i}">导出txt</button></div><pre class="out" style="max-height:300px">${esc(E.exportServant(d, i))}</pre></div>` : `<div class="panel"><b>${i + 1}. ${esc(s.name)}</b> <span class="muted">${s.cls ? esc(s.cls) + ' · 已提交' : s.built ? '已提交' : '建卡中…'}</span></div>`).join('')}</div>` : '';
-    if (me == null) return `<div class="banner"><div class="big">GM 视角 · ${done ? '全部完成' : '等待玩家建卡'}</div><span class="sp"></span><div>${seatRing(d)}</div></div>${allSheets}`;
+    if (me == null) return flowBar(d) + `<div class="banner"><div class="big">GM 视角 · ${done ? '全部完成' : '等待玩家建卡'}</div><span class="sp"></span><div>${seatRing(d)}</div></div>${allSheets}`;
     const s = d.seats[me];
     const b = bd(d, me);
     const submitted = s.build && s.build.submitted;
@@ -5713,25 +6064,21 @@ body[data-tab=game] main{max-width:1800px}
     const tot = t.r + t.g + t.b;
     const chars = Array.from(new Set(kept.map(c => c.character)));
     const cls = R.classes.find(c => c.id === (b.clsFixed ? b.cls : (b.peek || b.wishes[b.wishes.length - 1])));
-    const NW = E.wishCount();
-    const icon = (id, c2) => window.SGClassIcon && window.SGClassIcon(id) ? `<img class="${c2 || 'clsi'}" src="${window.SGClassIcon(id)}" alt="" loading="lazy">` : `<span class="${c2 || 'clsi'}"></span>`;
+    const icon = classPickerIcon;
     const wishWhy = b.clsWish ? `第${b.clsWish}志愿` : '志愿都没中，随机分配';
     const errs = submitted ? [] : E.validateBuild({ seats: d.seats, cards: d.cards }, me, b);
-    const lostMsg = b.clsFixed && b.cls === 'Saber' && b.saberBonus && !submitted ? `<div class="notice"><b>你分到了 Saber</b>　【七骑之首】额外 +2 属性点：分配完再提交一次。</div>` : '';
-    return `
+    const lostMsg = b.clsFixed && b.cls === 'Saber' && b.saberBonus && !submitted ? `<div class="notice"><b>你分到了 Saber</b>　【七骑之首】额外 +2 属性点。</div>` : '';
+    return flowBar(d) + (submitted ? nextStepHTML(d) : '') + `
       <div class="row" style="margin-bottom:6px"><h2>幻身建卡</h2><span class="sp"></span>
         ${submitted ? '<span class="ok">✓ 已提交</span><button class="btn" data-a="buildEdit">修改</button>' : `<button class="btn pri" data-a="buildSubmit" ${errs.length ? 'disabled' : ''}>提交建卡</button>`}
         <button class="btn" data-a="copySheet" data-i="${me}">复制卡面文本</button></div>
-      <div class="sub">保留的 ${kept.length} 项能力已锁定。在这里填职介志愿、分配 ${pts} 点属性、设置 24 张战术分布、选真名。全员提交后按志愿顺序分配职介：同一职介多人报名就 roll 点，大的拿走，没中的顺延到下一志愿。${errs.length ? `<br><span class="warn">还差：${errs.map(esc).join('；')}</span>` : ''}</div>
+      <div class="sub">保留的 ${kept.length} 项能力已锁定。在这里分配 ${pts} 点属性、设置 24 张战术分布、选真名。${b.clsFixed ? '' : '此房间沿用旧流程，全员建卡后分配职阶。'}${errs.length ? `<br><span class="warn">还差：${errs.map(esc).join('；')}</span>` : ''}</div>
       ${lostMsg}
       <div class="split">
         <div class="col">
           <div class="panel">
             ${b.clsFixed ? `<div class="clsres">${icon(b.cls, 'clsbig')}<div><div class="muted small">你的职介（${wishWhy}）</div><div class="clsname">${esc(b.cls)}</div><div class="small muted">${esc((R.classes.find(c => c.id === b.cls) || {}).zh || '')}</div></div></div>`
-              : `<div class="row"><h3 style="margin:0">职介志愿</h3><span class="sp"></span><span class="${b.wishes.length === NW ? 'ok' : 'warn'}">${b.wishes.length} / ${NW}</span>${b.wishes.length && !submitted ? '<button class="btn sm ghost" data-a="wishClear">清空</button>' : ''}</div>
-            <div class="small dim" style="margin:4px 0 8px">按想要的顺序点 ${NW} 个职介；再点一次取消。撞车时 roll 点，没中的顺延到下一志愿。</div>
-            <div class="wishes">${Array.from({ length: NW }, (_, i) => { const w = b.wishes[i]; return w ? `<div class="wish on" title="${esc(w)}"><i>${i + 1}</i>${icon(w, 'wishi')}<b>${esc(w)}</b>${submitted ? '' : `<span class="wbtn">${i ? `<button data-a="wishUp" data-k="${i}" title="提前">↑</button>` : ''}<button data-a="pickCls" data-k="${esc(w)}" title="移除">×</button></span>`}</div>` : `<div class="wish"><i>${i + 1}</i><span class="dim small">未填</span></div>`; }).join('')}</div>
-            <div class="cls-grid" style="margin-top:10px">${R.classes.map(c => { const wi = b.wishes.indexOf(c.id); return `<div class="cls ${wi >= 0 ? 'on' : ''} ${b.wishes.length >= NW && wi < 0 ? 'taken' : ''}" data-a="${submitted ? '' : 'pickCls'}" data-k="${esc(c.id)}">${icon(c.id)}<div class="clst"><b>${esc(c.id)}</b><span>${esc(c.zh)}</span></div>${wi >= 0 ? `<em class="wno">${wi + 1}</em>` : ''}</div>`; }).join('')}</div>`}
+              : wishPicker(b, submitted)}
             ${cls ? `<hr class="sep">${b.clsFixed ? '' : `<div class="small muted" style="margin-bottom:6px">${esc(cls.id)} 的职介能力</div>`}${cls.abilities.map(a => `<div style="margin-bottom:8px"><b>【${esc(a.name)}】</b><div class="small ondark" style="white-space:pre-wrap">${fmtBody(a.text)}</div></div>`).join('')}` : ''}
             ${(b.clsFixed ? b.cls === 'Berserker' : b.wishes.includes('Berserker')) ? `<div class="row"><span class="muted small">${b.clsFixed ? '' : '若分到Berserker：'}狂化颜色</span>${['r', 'g', 'b'].map(k => `<label class="chk"><input type="radio" name="bz" data-on="bf" data-k="berserkColor" value="${k}" ${b.berserkColor === k ? 'checked' : ''} ${submitted ? 'disabled' : ''}> ${{ r: '红', g: '绿', b: '蓝' }[k]}</label>`).join('')}</div>` : ''}
             ${(b.clsFixed ? b.cls === 'Caster' : b.wishes.includes('Caster')) ? `<div class="row"><span class="muted small">${b.clsFixed ? '' : '若分到Caster：'}阵地作成</span>${['1', '2'].map(k => `<label class="chk"><input type="radio" name="cz" data-on="bf" data-k="casterOpt" value="${k}" ${b.casterOpt === k ? 'checked' : ''} ${submitted ? 'disabled' : ''}> 选项${k === '1' ? '①' : '②'}</label>`).join('')}</div>` : ''}
@@ -5862,8 +6209,9 @@ body[data-tab=game] main{max-width:1800px}
     const rainbow = u.arch === '法师' || (u.arch === '人造物' && (u.artPick || []).includes(4));
     const slotList = [];
     for (const k in sl) for (let i = 0; i < sl[k]; i++) slotList.push({ k, i, id: k + i });
-    return `<div class="row" style="margin-bottom:6px"><h2>篡者建卡</h2><span class="sp"></span><button class="btn pri" data-a="usTxt">导出 txt</button><button class="btn danger" data-a="usReset">清空</button></div>
-      <div class="sub">篡者不参加轮抓。属性由GM动态调整，这里填的是申请值；槽位按范型自动计算。内容只保存在这台设备的浏览器里。</div>
+    const dd = cur(); const usTop = dd && ['building', 'done'].includes(dd.phase) ? flowBar(dd) + nextStepHTML(dd) : '';
+    return usTop + `<div class="row" style="margin-bottom:6px"><h2>篡者建卡</h2><span class="sp"></span><button class="btn pri" data-a="usTxt">导出 txt</button><button class="btn danger" data-a="usReset">清空</button></div>
+      <div class="sub">篡者不参加轮抓。属性由GM动态调整，这里填的是申请值；槽位按范型自动计算。${roomFlow() ? '填好后提交给这个房间的对局（GM开对局后才能提交）；' : '开单人对局时会带上这里填的篡者；'}草稿只保存在这台设备的浏览器里。</div>
       <div class="split"><div class="col">
         <div class="panel col"><h3 style="margin:0">人设资料</h3>
           <div class="grid2">
@@ -5913,7 +6261,7 @@ body[data-tab=game] main{max-width:1800px}
     return `<div class="row" style="margin-bottom:6px"><h2>联机</h2><span class="sp"></span><button class="btn" data-a="refreshRooms">刷新</button>${isOnline() ? '<button class="btn danger" data-a="leave">退出房间</button>' : ''}</div>
       <div class="sub">服务器已连接。玩家在房间上点「进入房间」就自动入座，等GM开始轮抓；GM 用密码登录后可以管理素材库和创建房间。</div>
       <div class="split"><div class="col">
-        ${rooms.length ? rooms.map(r => `<div class="panel"><div class="row"><b>${esc(r.name)}</b><span class="pill">${esc(r.id)}</span><span class="pill">${{ lobby: '等待开始', drafting: '轮抓中', keeping: '保留中', building: '建卡中', done: '已完成' }[r.phase] || r.phase}</span><span class="sp"></span>
+        ${rooms.length ? rooms.map(r => `<div class="panel"><div class="row"><b>${esc(r.name)}</b><span class="pill">${esc(r.id)}</span><span class="pill">${{ lobby: '等待开始', drafting: '轮抓中', wishes: '填志愿中', keeping: '保留中', building: '建卡中', done: '已完成' }[r.phase] || r.phase}</span><span class="sp"></span>
           ${r.phase === 'lobby' && !(S.online && S.online.room === r.id && !S.online.gm) ? `<button class="btn sm pri" data-a="enterRoom" data-k="${esc(r.id)}">进入房间</button>` : ''}
           ${S.gmKey ? `<button class="btn sm" data-a="gmWatch" data-k="${esc(r.id)}">GM进入</button><button class="btn sm danger" data-a="gmDelete" data-k="${esc(r.id)}">删除</button>` : ''}</div>
           <div class="list" style="margin-top:8px">${r.seats.map((s, i) => `<div class="li"><span class="no">${i + 1}</span><span class="t">${!s.bot && !s.taken && r.phase === 'lobby' ? '<span class="muted">空位</span>' : esc(s.name)}</span>${s.bot ? '<span class="pill">AI</span>' : s.taken ? '<span class="pill open">已进入</span>' : r.phase === 'lobby' ? '<span class="pill">等人</span>' : `<button class="btn sm pri" data-a="join" data-k="${esc(r.id)}" data-i="${i}">坐这里</button>`}
@@ -5925,7 +6273,7 @@ body[data-tab=game] main{max-width:1800px}
       </div></div>`;
   }
   // 账号：登录后入座/加入对局自动用账号名，换设备登录同一个账号就能回到自己的房间和对局
-  const PH = { lobby: '等待开始', drafting: '轮抓中', keeping: '保留中', building: '建卡中', done: '已完成' };
+  const PH = { lobby: '等待开始', drafting: '轮抓中', wishes: '填志愿中', keeping: '保留中', building: '建卡中', done: '已完成' };
   async function loadAccount() {
     if (!LS.get('session', null)) { S.account = null; return; }
     try { S.account = await api('/api/account/me', {}); }
@@ -5978,6 +6326,18 @@ body[data-tab=game] main{max-width:1800px}
   const A = {
     tab(t) { S.tab = t.dataset.k; LS.set('tab', S.tab); if (S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0); },
     importOpen() { importModal(); },
+    newPack() { if (S.gmKey) createPackModal(); },
+    editPack() { if (S.gmKey && setupPack()) createPackModal(setupPack()); },
+    async deletePack() {
+      const pack = setupPack();
+      if (!S.gmKey || !pack) return;
+      if (!(await ask(`删除「${pack}」及其中全部素材？已创建的房间仍使用建房时的素材。`, { danger: true, yes: '删除卡包' }))) return;
+      try {
+        const result = await api('/api/library/pack/delete', { key: S.gmKey, pack });
+        applyPackLibrary(result.library, null);
+        toast(`已删除「${pack}」`);
+      } catch (e) { toast(e.message, 1); }
+    },
     libEdit(t) { editModal(t.dataset.id); },
     libToggle(t) { const k = t.dataset.k; S.libOpen[k] = S.libOpen[k] === false; render(); },
     libExport() { exportText('时缝之战素材库.json', JSON.stringify(S.lib, null, 1)); },
@@ -6017,11 +6377,31 @@ body[data-tab=game] main{max-width:1800px}
         A.leave(); S.tab = 'draft'; render(); return;
       }
       if (await ask('结束当前单机轮抓，回到设置页？', { danger: true, yes: '结束' })) { S.draft = null; LS.del('solo'); Object.keys(S.buildDraft).filter(k => k.startsWith('solo:')).forEach(k => delete S.buildDraft[k]); LS.set('buildDraft', S.buildDraft); S.tab = 'draft'; render(); } },
-    selCard(t) { const d = cur(); const s = d.seats[mySeat()]; if (s.selection) return; const id = t.dataset.id; S.peekId = id; if (t.classList.contains('illegal')) S.sel = null; else S.sel = id; render(); },
-    confirmPick() { if (S.sel) dispatch({ type: 'pick', card: S.sel }); },
-    unpick() { dispatch({ type: 'unpick' }); },
+    selCard(t) {
+      const id = t.dataset.id;
+      S.peekId = id;
+      S.sel = t.classList.contains('illegal') ? null : id;
+      render();
+    },
+    async confirmPick() {
+      const d = cur(), seat = mySeat();
+      if (!d || d.phase !== 'drafting' || seat == null || !S.sel || S.sendingPick) return;
+      const previous = d.seats[seat].selection;
+      if (previous === S.sel) return;
+      S.sendingPick = true;
+      try { await dispatch({ type: previous ? 'repick' : 'pick', card: S.sel, pickNo: d.pickNo, previous }); }
+      finally { S.sendingPick = false; }
+    },
+    draftSound() {
+      LS.set('draftSound', !soundEnabled());
+      if (soundEnabled()) armDraftAudio();
+      render();
+    },
     closeReader() { S.peekId = null; const d = cur(); if (d && d.phase === 'drafting') S.sel = null; render(); },
-    record(t) { dispatch({ type: 'record', card: t.dataset.id || null }); },
+    record(t) {
+      const d = cur();
+      dispatch({ type: 'record', pickNo: d.pickNo, previous: d.seats[mySeat()].selection, card: t.dataset.id || null });
+    },
     peekCard(t) { const d = cur(); const c = (d && d.cards[t.dataset.id]) || S.lib.cards[t.dataset.id]; if (c) modal(`<div style="max-width:560px;margin:0 auto">${cardHTML(c, { full: true })}</div><div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-close>关闭</button></div>`); },
     keepCard(t) { const id = t.dataset.id; S.peekId = id; const k = cur().config.keep; if (S.keepSel.includes(id)) S.keepSel = S.keepSel.filter(x => x !== id); else if (S.keepSel.length < k) S.keepSel.push(id); else toast(`最多保留${k}项`); render(); },
     keepAuto() {
@@ -6030,6 +6410,7 @@ body[data-tab=game] main{max-width:1800px}
       S.keepSel = sc.slice(0, d.config.keep).map(x => x.id); render();
     },
     keepGo() { dispatch({ type: 'keep', cards: S.keepSel }); },
+    submitWishes() { dispatch({ type: 'wishes', wishes: bd(cur(), mySeat()).wishes }); },
     // 职介志愿：点一下加到末尾，再点一下移除
     pickCls(t) {
       const b = bd(cur(), mySeat()); const k = t.dataset.k; const w = b.wishes;
@@ -6068,7 +6449,7 @@ body[data-tab=game] main{max-width:1800px}
     async usReset() { if (await ask('清空篡者卡？', { danger: true, yes: '清空' })) { S.usurper = { name: '', arch: '武术家', attrs: { str: 1, end: 1, mag: 1, act: 1 }, style: 'r', choice: {}, abil: {}, artPick: [], artRoll: [] }; saveUs(); render(); } },
     // 联机
     refreshRooms() { refreshRooms(); },
-    async gmLogin() { const k = $('#gmk').value.trim(); try { await api('/api/gm/login', { key: k }); S.gmKey = k; LS.set('gmKey', k); const lib = await api('/api/library?key=' + encodeURIComponent(k)); if (Object.keys(lib.cards || {}).length) { S.lib = lib; LS.set('lib', lib); } toast('GM登录成功'); render(); } catch (e) { toast(e.message, 1); } },
+    async gmLogin() { const k = $('#gmk').value.trim(); try { await api('/api/gm/login', { key: k }); S.gmKey = k; LS.set('gmKey', k); const lib = await api('/api/library?key=' + encodeURIComponent(k)); if (lib.cards) { S.lib = lib; LS.set('lib', lib); } toast('GM登录成功'); render(); } catch (e) { toast(e.message, 1); } },
     gmLogout() { S.gmKey = ''; LS.del('gmKey'); render(); },
     async createRoom() {
       const st = S.setup;
@@ -6089,6 +6470,14 @@ body[data-tab=game] main{max-width:1800px}
     enterRoom(t) { joinSeat(t.dataset.k, null, false); },
     gmBot(t) { dispatch({ type: 'setSeat', seat: +t.dataset.i, bot: t.dataset.v === '1' }); },
     gmKick(t) { dispatch({ type: 'kick', seat: +t.dataset.i }); },
+    startDraftCapture() { return dispatch({ type: 'startDraftCapture' }); },
+    async downloadDraftCapture() {
+      const room = S.online.room;
+      try {
+        const data = await api('/api/room/draft-capture', { room, key: S.gmKey });
+        download(`轮抓样本-${room}.json`, JSON.stringify(data, null, 2), 'application/json');
+      } catch (e) { toast(e.message, 1); }
+    },
     gmAuto(t) { dispatch({ type: 'auto', seat: +t.dataset.i }); },
     copyLink() { copy(`来轮抓！打开 ${location.origin}${location.pathname} → 「联机」→ 房间 ${S.online.room} → 点「进入房间」。`); },
     join(t) { joinSeat(t.dataset.k, +t.dataset.i, false); },
@@ -6191,7 +6580,7 @@ body[data-tab=game] main{max-width:1800px}
   document.addEventListener('input', e => { const el = e.target.closest('[data-on]'); if (el && !ON[el.dataset.on] && ONX(el.dataset.on) && el.tagName !== 'SELECT' && !['checkbox', 'radio', 'file'].includes(el.type)) return ONX(el.dataset.on)(el, e); if (el && ON[el.dataset.on] && el.tagName !== 'SELECT' && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'file' && el.type !== 'number') ON[el.dataset.on](el, e); });
   document.addEventListener('change', e => { const el = e.target.closest('[data-on]'); if (el && !ON[el.dataset.on] && ONX(el.dataset.on) && (el.tagName === 'SELECT' || ['checkbox', 'radio', 'file'].includes(el.type))) return ONX(el.dataset.on)(el, e); if (el && ON[el.dataset.on] && (el.tagName === 'SELECT' || ['checkbox', 'radio', 'file', 'number'].includes(el.type))) ON[el.dataset.on](el, e); });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && S.tab === 'draft' && S.sel && !document.querySelector('.modal') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) A.confirmPick();
+    if (e.key === 'Enter' && S.tab === 'draft' && S.sel && !document.querySelector('.modal') && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) A.confirmPick();
   });
 
   // 给对局模块用的公共工具
@@ -6204,7 +6593,7 @@ body[data-tab=game] main{max-width:1800px}
         const j = await api('/api/info');
         if (j.online) {
           S.server = true; S.rooms = j.rooms;
-          if (S.gmKey) { try { const lib = await api('/api/library?key=' + encodeURIComponent(S.gmKey)); if (Object.keys(lib.cards || {}).length) { S.lib = lib; } } catch (e) { S.gmKey = ''; LS.del('gmKey'); } }
+          if (S.gmKey) { try { const lib = await api('/api/library?key=' + encodeURIComponent(S.gmKey)); if (lib.cards) { S.lib = lib; } } catch (e) { S.gmKey = ''; LS.del('gmKey'); } }
           if (isOnline()) { if (S.online.solo || j.rooms.some(r => r.id === S.online.room)) connect(); else A.leave(); }
           render();
         }

@@ -145,6 +145,100 @@ function accountView(acc) {
 const cidCache = new Map();
 setInterval(() => { const now = Date.now(); for (const [k, v] of cidCache) if (now - v.t > LIMITS.cidTtl) cidCache.delete(k); for (const [k, v] of loginFails) if (now - v.t > 10 * 60e3) loginFails.delete(k); }, 60e3).unref();
 
+function libraryPacks() {
+  return new Set([...(library.packs || []), ...Object.values(library.cards).map(E.cardPack)]);
+}
+function cleanPackFiles(files) {
+  if (!Array.isArray(files)) return [];
+  return files.filter(file => file && ['open', 'dark', 'prize'].includes(file.group) && typeof file.name === 'string' && typeof file.pack === 'string')
+    .map(file => ({ pack: str(file.pack, 40), group: file.group, name: str(file.name, 255),
+      ...(typeof file.id === 'string' && Array.isArray(file.cards) ? { id: str(file.id, 40), cards: file.cards.filter(id => typeof id === 'string').slice(0, 3000) } : {}) }));
+}
+function packFileGroup(card) {
+  return card.location ? 'prize' : card.pool === 'open' ? 'open' : 'dark';
+}
+function removePackFiles(next, pack, requests) {
+  if (!Array.isArray(requests) || !requests.length) return;
+  const matches = file => requests.some(r => r && (file.id ? r.id === file.id : !r.id && r.group === file.group && r.name === file.name));
+  const files = next.packFiles.filter(file => file.pack === pack);
+  const removed = files.filter(matches);
+  const remaining = files.filter(file => !matches(file));
+  next.packFiles = next.packFiles.filter(file => file.pack !== pack || !matches(file));
+  const poolOf = file => file.group === 'open' ? 'open' : 'dark';
+  for (const card of Object.values(next.cards)) {
+    if (E.cardPack(card) !== pack) continue;
+    const source = { group: packFileGroup(card), name: card.file };
+    const references = file => file.cards ? file.cards.includes(card.id) : file.group === source.group && file.name === source.name;
+    const deleted = removed.filter(references);
+    // Older imports only retained the filename on each card.
+    const legacy = card.file && !files.some(file => file.group === source.group && file.name === source.name && references(file));
+    if (legacy && matches(source)) deleted.push(source);
+    if (!deleted.length) continue;
+    const kept = remaining.filter(references);
+    if (legacy && !matches(source)) kept.push(source);
+    if (!card.file) continue;
+    const removedPools = new Set(deleted.map(poolOf));
+    const pools = new Set((card.pools || [card.pool]).filter(pool => !removedPools.has(pool)));
+    kept.forEach(file => pools.add(poolOf(file)));
+    if (!pools.size) { delete next.cards[card.id]; continue; }
+    card.pools = [...pools];
+    if (!pools.has(card.pool)) card.pool = card.pools[0];
+    if (deleted.some(file => file.name === card.file && file.group === source.group)) {
+      card.file = (kept.find(file => poolOf(file) === card.pool) || kept[0])?.name || '';
+    }
+  }
+}
+function persistLibrary(next) {
+  store.put('library', 'main', next);
+  library = next;
+}
+function saveCardPack(b) {
+  const pack = typeof b.pack === 'string' ? b.pack.trim() : '';
+  if (!pack || pack.length > 40) fail(400, '卡包名称须为 1～40 字');
+  const original = b.original;
+  const packs = libraryPacks();
+  if (original != null && !packs.has(original)) fail(404, '卡包不存在');
+  const normalize = name => name.replace(/\s+/g, '').toLowerCase();
+  if ([...packs].some(name => name !== original && normalize(name) === normalize(pack))) fail(409, '已有同名卡包');
+  if (original == null && packs.size >= 50) fail(400, '最多保存 50 个卡包');
+  if (!Array.isArray(b.entries) || (original == null && !b.entries.length)) fail(400, '没有可导入的条目');
+  if (b.entries.some(e => !e || !['open', 'dark'].includes(e.pool) || typeof e.name !== 'string' || !e.name.trim())) fail(400, '素材条目格式不对');
+  const entries = cleanCards(b.entries.map(e => ({ ...e, id: 'import', pack })));
+  const next = clone(library);
+  next.packFiles ||= [];
+  if (original != null) {
+    removePackFiles(next, original, b.removeFiles);
+    for (const card of Object.values(next.cards)) {
+      if (E.cardPack(card) === original) card.pack = pack;
+    }
+    for (const file of next.packFiles) {
+      if (file.pack === original) file.pack = pack;
+    }
+  }
+  const { added, merged } = E.mergeLibrary(next, entries, true);
+  if (Array.isArray(b.files)) {
+    const keyFor = card => JSON.stringify([E.cardKey(card), card.location || '']);
+    const cardsByKey = new Map(Object.values(next.cards).map(card => [keyFor(card), card.id]));
+    const byUpload = new Map();
+    for (const [index, entry] of entries.entries()) {
+      const upload = b.entries[index].upload;
+      if (!Number.isInteger(upload) || upload < 0 || upload >= b.files.length) continue;
+      if (!byUpload.has(upload)) byUpload.set(upload, new Set());
+      byUpload.get(upload).add(cardsByKey.get(keyFor(entry)));
+    }
+    b.files.forEach((file, index) => {
+      const [record] = cleanPackFiles([{ ...file, pack }]);
+      if (!record) return;
+      const ids = byUpload.get(index);
+      next.packFiles.push(ids ? { ...record, id: token(), cards: [...ids] } : record);
+    });
+  }
+  if (Object.keys(next.cards).length > 3000) fail(400, '素材库最多保存 3000 条');
+  next.packs = original == null ? [...packs, pack] : [...packs].map(name => name === original ? pack : name);
+  persistLibrary(next);
+  return { library, added, merged };
+}
+
 // ---------------- 推送（SSE） ----------------
 const subs = new Map(); // 'room:id' / 'game:id' → Set<sub>
 let pushSeq = 0;
@@ -185,6 +279,8 @@ setInterval(() => { for (const set of subs.values()) for (const sub of set) sseW
 function roomView(room, seat, gm) {
   const st = room.state;
   const v = gm ? Object.assign({}, E.viewFor(st, null, true)) : E.viewFor(st, seat, false);
+  delete v.draftCapture;
+  if (gm && st.draftCapture) v.draftCaptureInfo = { count: st.draftCapture.picks.length };
   v.serverNow = Date.now();
   v.seats = v.seats.map((s, i) => Object.assign({}, s, { taken: !!room.taken[i] }));
   v.room = { id: room.id, name: room.name };
@@ -193,6 +289,9 @@ function roomView(room, seat, gm) {
   if (v.game) {
     v.gameStarted = games.get(v.game).state.phase !== 'lobby';
     if (v.gameStarted && seat != null && room.gameSeats?.[seat]) v.gameSeat = room.gameSeats[seat];
+    // 谁已经交了篡者卡：GM看全部，玩家只看自己
+    const sent = Object.keys(room.usurperSent || {}).map(Number);
+    v.usurperSent = gm ? sent : sent.filter(i => i === seat);
   }
   return v;
 }
@@ -203,33 +302,65 @@ function roomAuth(room, body) {
   return { gm: false, seat };
 }
 function touchRoom(room) { room.touched = Date.now(); syncTimer(room); markDirty('room', room.id); broadcast('room:' + room.id); }
-function deleteRoom(room) { rooms.delete(room.id); markDirty('room', room.id); closeAll('room:' + room.id, '房间已被删除'); }
+function deleteRoom(room) {
+  if (room.state.draftCapture) store.put('draftCapture', room.id, draftCaptureExport(room.state));
+  rooms.delete(room.id);
+  markDirty('room', room.id);
+  closeAll('room:' + room.id, '房间已被删除');
+}
 
 // 倒计时：每到新的一抓/新阶段重新计时，由服务器负责超时代抓（不依赖任何人的浏览器开着）
 function syncTimer(room) {
   const st = room.state; const t = +st.config.timer || 0;
   const key = st.phase + ':' + st.pickNo;
-  if (!t || !['drafting', 'keeping'].includes(st.phase)) { room.timerKey = key; return; }
+  if (!t || !['drafting', 'wishes', 'keeping'].includes(st.phase)) { room.timerKey = key; return; }
   if (room.timerKey !== key) { room.timerKey = key; st.pickStartedAt = Date.now(); }
 }
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
     const st = room.state; const t = +st.config.timer || 0;
-    if (!t || !['drafting', 'keeping'].includes(st.phase) || !st.pickStartedAt) continue;
+    if (!t || !['drafting', 'wishes', 'keeping'].includes(st.phase) || !st.pickStartedAt) continue;
     if (now < st.pickStartedAt + t * 1000) continue;
     try {
-      st.seats.forEach((s, i) => { if (!E.seatReady(st, i)) E.autoForSeat(st, i); });
+      const phase = st.phase, pickNo = st.pickNo;
+      st.seats.forEach((s, i) => {
+        if (st.phase === phase && st.pickNo === pickNo && !E.seatReady(st, i)) E.autoForSeat(st, i);
+      });
     } catch (e) { console.error('超时代抓失败', room.id, errMsg(e)); st.pickStartedAt = now; }
     touchRoom(room);
   }
 }, 1000).unref();
+
+function draftCaptureExport(st) {
+  const capture = st.draftCapture;
+  const ids = new Set(capture.picks.flatMap(p => p.offered));
+  const seats = st.seats.map((s, i) => ({
+    seat: i + 1,
+    kept: s.kept ? s.kept.slice() : null,
+    class: s.build?.clsFixed ? s.build.cls : null
+  }));
+  for (const seat of seats) for (const id of seat.kept || []) ids.add(id);
+  const cards = Object.fromEntries(Array.from(ids, id => {
+    const { name, character, type, hr, body } = st.cards[id];
+    return [id, { name, character, type, hr, body }];
+  }));
+  const { picks, keep, hrRule, passMode } = st.config;
+  return {
+    schemaVersion: 1, sampleId: capture.id, startedAt: capture.startedAt, phase: st.phase,
+    rules: { picks, keep, hrRule, passMode }, cards, seats, picks: capture.picks
+  };
+}
 
 function roomAct(room, who, action) {
   const st = room.state;
   if (!action || typeof action.type !== 'string') fail(400, '缺少操作');
   if (who.gm) {
     switch (action.type) {
+      case 'startDraftCapture':
+        if (!st.draftCapture && st.phase !== 'lobby') fail(409, '请在轮抓开始前开启样本采集');
+        st.draftCapture ||= { id: token(), startedAt: new Date().toISOString(), picks: [], sources: {} };
+        break;
       case 'delete': deleteRoom(room); return { deleted: true };
       case 'start': {
         // 开始时还空着的真人座位由AI补上
@@ -262,7 +393,7 @@ function roomAct(room, who, action) {
         const s = st.seats[+action.seat]; if (s && st.phase === 'lobby' && !s.bot) s.name = '空位' + (+action.seat + 1);
         break;
       }
-      case 'auto': E.autoForSeat(st, +action.seat); break;
+      case 'auto': E.autoForSeat(st, +action.seat, 'gm_auto'); break;
       default: fail(400, 'GM 不能做这个操作：' + action.type);
     }
   } else {
@@ -275,6 +406,7 @@ function roomAct(room, who, action) {
       const group = room.gameSeats?.[who.seat]?.group;
       if (!game || !group || game.state.phase !== 'lobby') fail(409, '当前无法提交篡者卡');
       gameAct(game, { group, role: 'u' }, { type: 'setUsurper', usurper: cleanUsurper(action.usurper) });
+      (room.usurperSent = room.usurperSent || {})[who.seat] = Date.now();
     } else E.act(st, who.seat, action);
   }
   touchRoom(room);
@@ -375,7 +507,7 @@ function cleanCards(list) {
     id: str(c.id, 40), name: str(c.name, 80), hr: !!c.hr, character: str(c.character, 80), source: str(c.source, 120),
     type: c.type === 'noble' ? 'noble' : 'skill', code: str(c.code, 20), location: str(c.location, 40), pool: str(c.pool, 20),
     pools: Array.isArray(c.pools) ? c.pools.map(x => str(x, 20)).slice(0, 10) : [], body: str(c.body, 20000),
-    kind: Array.isArray(c.kind) ? c.kind.map(x => str(x, 20)).slice(0, 30) : [], file: str(c.file, 120),
+    kind: Array.isArray(c.kind) ? c.kind.map(x => str(x, 20)).slice(0, 30) : [], file: str(c.file, 255),
     pack: str(c.pack, 40) || '魔法少女', fx: str(c.fx, 4000),
   })).filter(c => c.id && c.name);
 }
@@ -403,10 +535,28 @@ const routes = {
   'POST /api/library': (b) => {
     if (!isGM(b.key)) fail(403, '需要GM密码');
     if (!b.library || typeof b.library.cards !== 'object') fail(400, '素材库格式不对');
-    library = { version: Math.max(+b.library.version || 0, seed.version || 0), packs: Array.isArray(b.library.packs) ? b.library.packs.map(x => str(x, 40)).filter(Boolean).slice(0, 50) : [], cards: {} };
+    library = { version: Math.max(+b.library.version || 0, seed.version || 0), packFiles: cleanPackFiles(b.library.packFiles), packs: Array.isArray(b.library.packs) ? b.library.packs.map(x => str(x, 40)).filter(Boolean).slice(0, 50) : [], cards: {} };
     for (const c of cleanCards(Object.values(b.library.cards))) library.cards[c.id] = c;
     markDirty('library', 'main');
     return { ok: true, count: Object.keys(library.cards).length };
+  },
+
+  'POST /api/library/pack': (b) => {
+    if (!isGM(b.key)) fail(403, '需要GM密码');
+    return saveCardPack(b);
+  },
+  'POST /api/library/pack/delete': (b) => {
+    if (!isGM(b.key)) fail(403, '需要GM密码');
+    const packs = libraryPacks();
+    if (!packs.has(b.pack)) fail(404, '卡包不存在');
+    const next = clone(library);
+    next.packs = [...packs].filter(name => name !== b.pack);
+    next.packFiles = (next.packFiles || []).filter(file => file.pack !== b.pack);
+    for (const [id, card] of Object.entries(next.cards)) {
+      if (E.cardPack(card) === b.pack) delete next.cards[id];
+    }
+    persistLibrary(next);
+    return { library };
   },
 
   // --- 账号 ---
@@ -505,6 +655,14 @@ const routes = {
     if (r.deleted) return { ok: true, deleted: true };
     return { ok: true, view: roomView(room, who.seat, who.gm) };
   },
+  'POST /api/room/draft-capture': (b) => {
+    if (!isGM(b.key)) fail(403, '只有 GM 可以下载轮抓样本');
+    if (typeof b.room !== 'string' || !/^[A-Z2-9]{6,7}$/.test(b.room)) fail(400, '房间号无效');
+    const state = rooms.get(b.room)?.state;
+    const data = state ? (state.draftCapture && draftCaptureExport(state)) : store.get('draftCapture', b.room);
+    if (!data) fail(404, '该房间没有开启样本采集');
+    return data;
+  },
   'GET /api/room/state': (q) => {
     const room = rooms.get(q.room); if (!room) fail(410, '房间不存在或已被删除');
     const who = roomAuth(room, q);
@@ -573,7 +731,7 @@ const routes = {
     const game = { id: g.id, name: g.name, private: false, owner: null, room: room.id, state: g, tokens: {}, players: {}, solo: null, createdAt: Date.now() };
     // 房间里入座的人自动分到自己抓的那一组（幻身和篡者都能操作；队友可以之后用「加入对局」接手其中一个角色）
     const keptSeats = d.seats.map((s, i) => i).filter(i => d.seats[i].kept);
-    room.gameSeats = {};
+    room.gameSeats = {}; room.usurperSent = {};
     keptSeats.forEach((seat, gi) => {
       const tk = room.taken[seat]; const grp = g.groups[gi];
       if (!tk || !grp) return;

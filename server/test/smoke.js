@@ -12,6 +12,8 @@ const PORT = 18000 + Math.floor(Math.random() * 1000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-smoke-'));
 const GM = 'gm-test-key';
+const { E: draftEngine, R: draftRules } = require('../engines').loadEngines(path.join(__dirname, '..', '..', 'index.html'));
+const wishes = draftRules.classes.slice(0, draftEngine.wishCount()).map(c => c.id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let srv;
 
@@ -76,6 +78,12 @@ async function playDraftSeat(room, tok, seat) {
   if (v.phase === 'drafting') {
     if (s.pending && s.pending.length) { const p = s.pending[0]; await post('/api/room/act', { room, token: tok, action: { type: 'record', card: p.optional ? null : p.options[0] } }); return true; }
     if (!s.selection) { const l = legal(v, seat); await post('/api/room/act', { room, token: tok, action: { type: 'pick', card: l[0] } }); return true; }
+  }
+  if (v.phase === 'wishes' && !s.build?.wishes?.length) {
+    const body = { room, token: tok };
+    await post('/api/room/act', { ...body, action: { type: 'keep', cards: s.picks.slice(0, v.config.keep) } }, { expect: 400 });
+    await post('/api/room/act', { ...body, action: { type: 'wishes', wishes } });
+    return true;
   }
   if (v.phase === 'keeping' && !s.kept) { await post('/api/room/act', { room, token: tok, action: { type: 'keep', cards: s.picks.slice(0, v.config.keep) } }); return true; }
   return false;
@@ -142,6 +150,12 @@ async function playGame(game, tok, role) {
     }
     const info = await get('/api/info'); assert.ok(info.rooms.some(r => r.id === room));
 
+    const captureAction = { type: 'startDraftCapture' };
+    const readCapture = () => post('/api/room/draft-capture', { room, key: GM });
+    await post('/api/room/draft-capture', { room, key: GM }, { expect: 404 });
+    await post('/api/room/act', { room, token: toks[0], action: captureAction }, { expect: 400 });
+    await post('/api/room/act', { room, key: GM, action: captureAction });
+    assert.equal((await readCapture()).picks.length, 0);
     const stream = sse(`/api/room/events?room=${room}&token=${toks[1]}`);
     await sleep(300); assert.ok(stream.msgs.length >= 1, 'SSE 没有收到初始状态');
     await post('/api/room/act', { room, token: toks[0], action: { type: 'start' } }, { expect: 400 }).catch(() => {});
@@ -149,6 +163,17 @@ async function playGame(game, tok, role) {
     // 信息隐藏：玩家1看不到别人的包
     const v1 = await get(`/api/room/state?room=${room}&token=${toks[1]}`);
     assert.equal(v1.phase, 'drafting');
+    const [first, replacement] = legal(v1, 1);
+    const act1 = action => post('/api/room/act', { room, token: toks[1], action });
+    await act1({ type: 'pick', card: first, pickNo: 1 });
+    const swapped = await act1({ type: 'repick', card: replacement, previous: first, pickNo: 1 });
+    assert.equal(swapped.view.seats[1].selection, replacement);
+    assert.equal(swapped.view.pickNo, 1);
+    assert.ok(swapped.view.cards[first] && swapped.view.cards[replacement]);
+    assert.equal(v1.draftCaptureInfo, undefined);
+    assert.equal(v1.draftCapture, undefined);
+    await post('/api/room/draft-capture', { room, token: toks[0] }, { expect: 403 });
+    await post('/api/room/act', { room, key: GM, action: { type: 'auto', seat: 0 } });
     assert.ok(v1.packs.filter(p => Array.isArray(p)).length === 1, '玩家看到了别人的包');
     assert.equal(v1.rngSeed, 0, '随机种子泄露给了玩家');
     assert.ok(Object.keys(v1.cards).length < ids.length, '玩家拿到了全部卡牌正文');
@@ -157,20 +182,36 @@ async function playGame(game, tok, role) {
     let guard = 0;
     for (;;) {
       const st = await get(`/api/room/state?room=${room}&key=${GM}`);
-      if (!['drafting', 'keeping'].includes(st.phase)) break;
+      if (!['drafting', 'wishes', 'keeping'].includes(st.phase)) break;
+      if (st.phase === 'keeping') assert.ok(st.seats.every(s => s.build?.clsFixed));
       let any = false;
       for (let i = 0; i < 3; i++) any = (await playDraftSeat(room, toks[i], i)) || any;
       assert.ok(any || ++guard < 5, '轮抓卡住了');
     }
     let st = await get(`/api/room/state?room=${room}&key=${GM}`);
     assert.equal(st.phase, 'building'); assert.ok(st.seats.every(s => s.kept && s.kept.length === 7));
+    await post('/api/room/act', { room, token: toks[1], action: { type: 'repick', card: first, previous: replacement, pickNo: 1 } }, { expect: 400 });
     await sleep(200);
     assert.ok(stream.msgs.filter(m => m.ev === 'message').length > 10, 'SSE 推送太少：' + stream.msgs.length);
     stream.close();
-    step(`10 抓 + 保留完成，SSE 推送了 ${stream.msgs.length} 次`);
+    step(`10 抓、职阶志愿和保留完成，SSE 推送了 ${stream.msgs.length} 次`);
     for (let i = 0; i < 3; i++) await post('/api/room/act', { room, key: GM, action: { type: 'setSeat', seat: i, bot: true } });
     st = await get(`/api/room/state?room=${room}&key=${GM}`);
     assert.equal(st.phase, 'done'); step('建卡完成（真人座位交给AI自动建卡）');
+    const samples = await readCapture();
+    assert.equal(samples.picks.length, 70);
+    assert.equal(samples.picks[0].source, 'gm_auto');
+    assert.equal(samples.picks.find(p => p.pick === 1 && p.seat === 2).selected, replacement);
+
+    assert.equal(samples.picks.filter(p => p.source === 'human').length, 29);
+    assert.equal(samples.picks.filter(p => p.source === 'bot').length, 40);
+    assert.ok(samples.picks.every(p => p.legal.includes(p.selected) && p.offered.includes(p.selected) && samples.cards[p.selected] && p.priorPicks.length === p.pick - 1));
+    assert.ok(samples.seats.every(s => s.kept.length === 7));
+    assert.equal(st.draftCapture, undefined);
+    assert.equal(st.draftCaptureInfo.count, 70);
+    await post('/api/room/act', { room, key: GM, action: captureAction });
+    assert.deepEqual(await readCapture(), samples);
+    step('GM 样本导出：选项、实际选牌、来源及最终保留');
     // 把座位改回真人（对局里由真人操作 g0、g1）
     for (let i = 0; i < 3; i++) await post('/api/room/act', { room, key: GM, action: { type: 'setSeat', seat: i, bot: false } });
     const rt = (await post('/api/room/join', { room, seat: 2, name: '房间玩家' })).token;
@@ -183,6 +224,10 @@ async function playGame(game, tok, role) {
     assert.equal(waiting.game, game);
     assert.equal(waiting.gameStarted, false);
     assert.equal(waiting.gameSeat, undefined);
+    assert.deepEqual(waiting.usurperSent, []);
+    await post('/api/room/act', { room, token: rt, action: { type: 'setUsurper', usurper: { name: '房间篡者', attrs: {}, style: 'r', arch: '武术家', abilities: [] } } });
+    assert.deepEqual((await get(`/api/room/state?room=${room}&token=${rt}`)).usurperSent, [2], '玩家应看到自己已交篡者卡');
+    assert.deepEqual((await get(`/api/room/state?room=${room}&key=${GM}`)).usurperSent, [2], 'GM应看到谁交了篡者卡');
     await post('/api/game/join', { game, group: 'g2', name: '提前进入' }, { expect: 409 });
     const startStream = sse(`/api/room/events?room=${room}&token=${rt}`);
     await sleep(200);
@@ -267,7 +312,10 @@ async function playGame(game, tok, role) {
     await get(`/api/room/state?room=${room}&token=${toks[0]}`, 403); // 座位改成AI时旧令牌作废
     const gv2 = await get(`/api/game/state?game=${game}&token=${pS}&role=s`); assert.ok(gv2.round >= 1);
     const sgv = await get(`/api/game/state?game=${sg.id}&token=${sg.token}&role=s`); assert.ok(sgv.round >= before.round, `重启前第${before.round}回合，重启后第${sgv.round}回合`);
-    step('服务器重启后房间、对局、单人对战都还在');
+    assert.deepEqual(await readCapture(), samples);
+    await post('/api/room/act', { room, key: GM, action: { type: 'delete' } });
+    assert.deepEqual(await readCapture(), samples);
+    step('服务器重启后房间、对局、单人对战都还在，删除房间后仍可导出样本');
 
     // ---- 删除后：推送收到 gone，轮询收到 410 ----
     const s3 = sse(`/api/game/events?game=${sg.id}&token=${sg.token}&role=s`);
@@ -278,6 +326,74 @@ async function playGame(game, tok, role) {
     await get(`/api/game/state?game=${sg.id}&token=${sg.token}`, 410);
     s3.close();
     step('删除单人对局：在线页面收到通知，轮询返回 410');
+
+    const entries = [
+      { name: '同名', pool: 'open', body: '明池正文' },
+      { name: '暗池技能', pool: 'dark', body: '暗池正文' },
+      { name: '同名', pool: 'dark', location: '深渊', body: '大奖正文' },
+      { name: '同名', pool: 'dark', location: '医院', body: '另一地点' },
+    ];
+    const pack = '测试批量卡包';
+    await post('/api/library/pack', { pack, entries }, { expect: 403 });
+    const files = [
+      { group: 'open', name: '明池一.txt' }, { group: 'open', name: '明池二.txt' },
+      { group: 'dark', name: '暗池.txt' }, { group: 'prize', name: '大奖.txt' }
+    ];
+    const imported = await post('/api/library/pack', { key: GM, pack, entries: entries.map((entry, index) => { const upload = [0, 2, 3, 3][index]; return { ...entry, upload, file: files[upload].name }; }), files });
+    assert.deepEqual(imported.library.packFiles.filter(f => f.pack === pack).map(({ group, name }) => ({ group, name })), files);
+    assert.equal(imported.added, 4);
+    await post('/api/library/pack', { key: GM, pack, entries }, { expect: 409 });
+    const packCards = Object.values((await get('/api/library?key=' + GM)).cards).filter(c => c.pack === pack);
+    assert.equal(packCards.length, 4);
+    assert.deepEqual(packCards.filter(c => c.location).map(c => c.location).sort(), ['医院', '深渊']);
+    assert.deepEqual(packCards.filter(c => !c.location).map(c => c.pool).sort(), ['dark', 'open']);
+    const renamed = '编辑后的卡包';
+    const updated = await post('/api/library/pack', {
+      key: GM, original: pack, pack: renamed,
+      entries: [{ name: '追加条目', pool: 'dark' }],
+      files: [{ group: 'dark', name: '追加.txt' }]
+    });
+    assert.ok(!updated.library.packs.includes(pack));
+    assert.ok(updated.library.packs.includes(renamed));
+    assert.ok(packCards.every(c => updated.library.cards[c.id].pack === renamed));
+    assert.equal(updated.library.packFiles.filter(f => f.pack === renamed).length, 5);
+    const shared = packCards.find(c => c.name === '同名' && !c.location);
+    const extra = await post('/api/library/pack', {
+      key: GM, original: renamed, pack: renamed,
+      entries: [{ name: shared.name, pool: 'dark', file: '共享.txt', upload: 0 }],
+      files: [{ group: 'dark', name: '共享.txt' }]
+    });
+    const openFile = extra.library.packFiles.find(f => f.pack === renamed && f.name === '明池一.txt');
+    const result = await post('/api/library/pack', {
+      key: GM, original: renamed, pack: renamed, entries: [],
+      removeFiles: [{ id: openFile.id }, { group: 'dark', name: '暗池.txt' }]
+    });
+    assert.deepEqual(result.library.cards[shared.id].pools, ['dark']);
+    assert.equal(result.library.cards[shared.id].file, '共享.txt');
+    assert.ok(!result.library.packFiles.some(f => f.id === openFile.id));
+    const legacySingle = await post('/api/library/pack', {
+      key: GM, original: renamed, pack: renamed,
+      entries: [{ name: '旧格式条目', pool: 'dark', file: '旧格式.txt' }]
+    });
+    const legacyId = Object.values(legacySingle.library.cards).find(c => c.name === '旧格式条目').id;
+    const afterLegacy = await post('/api/library/pack', {
+      key: GM, original: renamed, pack: renamed, entries: [],
+      removeFiles: [{ group: 'dark', name: '旧格式.txt' }]
+    });
+    assert.equal(afterLegacy.library.cards[legacyId], undefined);
+    const darkFile = afterLegacy.library.packFiles.find(f => f.pack === renamed && f.name === '暗池.txt');
+    const afterDark = await post('/api/library/pack', {
+      key: GM, original: renamed, pack: renamed, entries: [],
+      removeFiles: [{ id: darkFile.id }]
+    });
+    assert.equal(afterDark.library.cards[packCards.find(c => c.name === '暗池技能').id], undefined);
+    await post('/api/library/pack/delete', { pack: renamed }, { expect: 403 });
+    const removed = await post('/api/library/pack/delete', { key: GM, pack: renamed });
+    assert.ok(!removed.library.packs.includes(renamed));
+    assert.ok(!removed.library.packFiles.some(f => f.pack === renamed));
+    assert.ok(!Object.values(removed.library.cards).some(c => c.pack === renamed));
+    assert.ok(ids.every(id => removed.library.cards[id]));
+    step('GM 可新建、重命名、追加及删除卡包；文件名逐个保存');
 
     console.log('\n全部通过');
     await stop(); process.exit(0);
