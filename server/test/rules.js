@@ -410,18 +410,23 @@ function nextRound(g) {
   console.log('✓ 残灵吸收：被宣战打断后进度留下、可被其他组接手');
 }
 {
-  // 卡包：内置素材是「魔法少女」包（15角色×6 + 1 = 91 条），地点大奖也属于这个包；不同卡包的同名条目不合并
+  // 卡包：内置素材 = 「魔法少女」包（15角色×6 + 1 = 91 条 + 地点大奖）+ 时缝杯 73 个卡包；
+  // 不同卡包的同名条目不合并
   const { seed, E } = loadEngines(path.join(__dirname, '..', '..', 'index.html'));
   const cs = Object.values(seed.cards);
-  assert.ok(seed.version >= 2 && seed.packs.includes('魔法少女'));
-  const normal = cs.filter(c => !c.location), prizes = cs.filter(c => c.location);
+  assert.ok(seed.version >= 3 && seed.packs.includes('魔法少女'));
+  const mg = cs.filter(c => E.cardPack(c) === '魔法少女');
+  const normal = mg.filter(c => !c.location), prizes = mg.filter(c => c.location);
   assert.strictEqual(normal.length, 91); assert.strictEqual(new Set(normal.map(c => c.character)).size, 16);
-  assert.ok(cs.every(c => E.cardPack(c) === '魔法少女'), '全部属于魔法少女包');
   assert.ok(prizes.length >= 20, '地点大奖绑定在魔法少女包');
   assert.ok(normal.some(c => c.name === '杀气改造' && c.hr && c.character === '魂'), '解析出角色和高稀有度');
+  assert.ok(seed.packs.length >= 74, `内置 73 个时缝杯卡包（现有 ${seed.packs.length}）`);
+  const ming = cs.filter(c => E.cardPack(c) === '072-魔女杯·明池');
+  assert.ok(ming.length >= 24 && ming.every(c => c.pool === 'open'), '明池包进明池');
+  assert.ok(cs.filter(c => E.cardPack(c) === '073-魔女杯·暗池').every(c => c.pool === 'dark'), '暗池包进暗池');
   const lib = JSON.parse(JSON.stringify(seed));
   const r = E.mergeLibrary(lib, [{ name: '杀气改造', character: '魂', body: 'x', pack: '别的包' }]);
   assert.strictEqual(r.added, 1, '另一个卡包里的同名条目单独保存');
-  console.log('✓ 卡包：魔法少女包 91 条 + 地点大奖，卡包之间互不合并');
+  console.log('✓ 卡包：魔法少女 91 条 + 地点大奖 + 时缝杯 73 包，卡包之间互不合并');
 }
 console.log('全部通过');
