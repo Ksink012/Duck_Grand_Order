@@ -46,4 +46,5 @@ node server/server.js --gm 你的GM密码 --port 8080
 | `index.html` | 整个前端，也是规则引擎的唯一来源（服务器启动时从这里加载同一份引擎） |
 | `server/server.js` | 服务器：接口、推送、AI、存档 |
 | `server/test/smoke.js` | 端到端测试：`node server/test/smoke.js` |
+| `server/test/gmtools.js` | 轮抓记录 / 手动结算 / GM 指定抓 / 观战视角：`node server/test/gmtools.js` |
 | `deploy/` | 部署脚本、nginx 和 systemd 配置 |

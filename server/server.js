@@ -231,7 +231,7 @@ function saveCardPack(b) {
   if (original != null && !packs.has(original)) fail(404, '卡包不存在');
   const normalize = name => name.replace(/\s+/g, '').toLowerCase();
   if ([...packs].some(name => name !== original && normalize(name) === normalize(pack))) fail(409, '已有同名卡包');
-  if (original == null && packs.size >= 50) fail(400, '最多保存 50 个卡包');
+  if (original == null && packs.size >= 120) fail(400, '最多保存 120 个卡包');
   if (!Array.isArray(b.entries) || (original == null && !b.entries.length)) fail(400, '没有可导入的条目');
   if (b.entries.some(e => !e || !['open', 'dark'].includes(e.pool) || typeof e.name !== 'string' || !e.name.trim())) fail(400, '素材条目格式不对');
   const entries = cleanCards(b.entries.map(e => ({ ...e, id: 'import', pack })));
@@ -321,12 +321,21 @@ setInterval(() => { for (const set of subs.values()) for (const sub of set) sseW
 // ---------------- 轮抓房间 ----------------
 function roomView(room, seat, gm, watch = false) {
   const st = room.state;
-  if (watch) return {
-    id: st.id, name: room.name, phase: st.phase, pickNo: st.pickNo, config: { picks: st.config.picks },
-    room: { id: room.id, name: room.name, mode: roomMode(room) }, updatedAt: st.updatedAt,
-    seats: st.seats.map((s, i) => ({ name: s.name, bot: s.bot, taken: !!room.taken[i], ready: E.seatReady(st, i), pickCount: s.picks.length })),
-    game: room.game && games.has(room.game) ? room.game : null,
-  };
+  if (watch) {
+    // 观战：不选座位时只给瘦视图；指定了视角就照那个座位裁剪到一模一样，但不能操作
+    const v = seat != null ? E.viewFor(st, seat, false) : {
+      id: st.id, name: room.name, phase: st.phase, pickNo: st.pickNo, config: { picks: st.config.picks },
+      seats: st.seats.map((s, i) => ({ name: s.name, bot: s.bot, taken: !!room.taken[i], ready: E.seatReady(st, i), pickCount: s.picks.length })),
+      updatedAt: st.updatedAt,
+    };
+    delete v.draftCapture;
+    v.watch = true; v.watchSeat = seat;
+    v.serverNow = Date.now();
+    v.seats = v.seats.map((s, i) => Object.assign({}, s, { taken: !!room.taken[i] }));
+    v.room = { id: room.id, name: room.name, mode: roomMode(room) };
+    v.game = room.game && games.has(room.game) ? room.game : null;
+    return v;
+  }
   const v = gm ? Object.assign({}, E.viewFor(st, null, true)) : E.viewFor(st, seat, false);
   delete v.draftCapture;
   if (gm && st.draftCapture) v.draftCaptureInfo = { count: st.draftCapture.picks.length };
@@ -347,7 +356,11 @@ function roomView(room, seat, gm, watch = false) {
 function roomAuth(room, body, readOnly = false) {
   const gm = gmIdentity(body.key);
   if (canHost(gm, room)) return { gm: true, canDelete: canDeleteHosted(gm, room), seat: null };
-  if (readOnly && body.watch === '1' && !room.private) return { watch: true, seat: null };
+  if (readOnly && body.watch === '1' && !room.private) {
+    const as = body.as == null || body.as === '' ? null : +body.as;
+    const ok = Number.isInteger(as) && as >= 0 && as < room.state.seats.length;
+    return { watch: true, seat: ok ? as : null };
+  }
   expireSeats(room);
   const seat = Object.hasOwn(room.tokens, body.token) ? room.tokens[body.token] : undefined;
   if (seat == null) fail(403, '你不在这个房间里（可能被GM清空了座位），请重新入座');
@@ -533,6 +546,23 @@ function roomAct(room, who, action) {
         break;
       }
       case 'auto': E.autoForSeat(st, +action.seat, 'gm_auto'); break;
+      case 'pickFor': {
+        // GM 替某个座位指定抓 / 改抓 / 撤销（走引擎自己的合法性与高稀有度校验）
+        const seat = +action.seat;
+        const s = st.seats[seat]; if (!s) fail(400, '没有这个座位');
+        if (st.phase !== 'drafting') fail(409, '现在不是轮抓阶段');
+        if (action.card == null) { try { E.act(st, seat, { type: 'unpick', by: 'gm' }); } catch (e) { fail(400, errMsg(e)); } break; }
+        const prev = s.selection;
+        if (prev === action.card) break;
+        try {
+          E.act(st, seat, { type: prev ? 'repick' : 'pick', card: action.card, pickNo: st.pickNo, previous: prev || undefined, by: 'gm' });
+        } catch (e) { fail(400, errMsg(e)); }
+        break;
+      }
+      case 'nextRound': {
+        try { E.nextRound(st); } catch (e) { fail(400, errMsg(e)); }
+        break;
+      }
       default: fail(400, 'GM 不能做这个操作：' + action.type);
     }
   } else {
@@ -760,7 +790,7 @@ const routes = {
   'POST /api/library': (b) => {
     if (!isGM(b.key)) fail(403, '需要GM密码');
     if (!b.library || typeof b.library.cards !== 'object') fail(400, '素材库格式不对');
-    library = { version: Math.max(+b.library.version || 0, seed.version || 0), packFiles: cleanPackFiles(b.library.packFiles), packs: Array.isArray(b.library.packs) ? b.library.packs.map(x => str(x, 40)).filter(Boolean).slice(0, 50) : [], cards: {} };
+    library = { version: Math.max(+b.library.version || 0, seed.version || 0), packFiles: cleanPackFiles(b.library.packFiles), packs: Array.isArray(b.library.packs) ? b.library.packs.map(x => str(x, 40)).filter(Boolean).slice(0, 120) : [], cards: {} };
     for (const c of cleanCards(Object.values(b.library.cards))) library.cards[c.id] = c;
     markDirty('library', 'main');
     return { ok: true, count: Object.keys(library.cards).length };
