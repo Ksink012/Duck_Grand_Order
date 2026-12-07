@@ -6,6 +6,7 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 
 const PORT = 18000 + Math.floor(Math.random() * 1000);
@@ -14,11 +15,18 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-smoke-'));
 const GM = 'gm-test-key';
 const { E: draftEngine, R: draftRules } = require('../engines').loadEngines(path.join(__dirname, '..', '..', 'index.html'));
 const wishes = draftRules.classes.slice(0, draftEngine.wishCount()).map(c => c.id);
+const HOST_PASSWORD = 'host-pass-test';
+const HOSTS = ['gm1', 'gm2'].map(name => {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return { name, salt, hash: crypto.scryptSync(HOST_PASSWORD, salt, 32).toString('hex') };
+});
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let srv;
 
 function start() {
-  srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), '--gm', GM, '--port', String(PORT), '--host', '127.0.0.1', '--data', DATA], { stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), '--gm', GM, '--port', String(PORT), '--host', '127.0.0.1', '--data', DATA], {
+    stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GM_HOSTS_JSON: JSON.stringify(HOSTS), GM_HOST_SHARED_ROOMS: '' },
+  });
   srv.stderr.on('data', d => process.stderr.write('[server] ' + d));
   return new Promise((res, rej) => {
     srv.stdout.on('data', d => { if (String(d).includes(String(PORT))) res(); });
@@ -29,7 +37,9 @@ function stop() { return new Promise(r => { srv.removeAllListeners('exit'); srv.
 
 let cidN = 0;
 async function post(p, body, opt = {}) {
-  const r = await fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ cid: opt.cid || ('t' + (++cidN)) }, body)) });
+  const headers = { 'Content-Type': 'application/json' };
+  if (opt.cookie) headers.Cookie = opt.cookie;
+  const r = await fetch(BASE + p, { method: 'POST', headers, body: JSON.stringify(Object.assign({ cid: opt.cid || ('t' + (++cidN)) }, body)) });
   const j = await r.json();
   if (opt.expect) { assert.equal(r.status, opt.expect, `${p} 期望 ${opt.expect}，实际 ${r.status} ${JSON.stringify(j)}`); return j; }
   if (!r.ok) throw new Error(`${p} ${r.status} ${j.error}`);
@@ -122,6 +132,26 @@ async function playGame(game, tok, role) {
     await post('/api/gm/login', { key: GM }); step('GM 登录（错误密码被拒）');
     const lib = await get('/api/library?key=' + GM);
     const ids = Object.keys(lib.cards); assert.ok(ids.length >= 70, '内置素材不足'); step(`素材库 ${ids.length} 张`);
+    {
+      await post('/api/gm/login', { name: 'gm1', key: 'wrong' }, { expect: 403 });
+      const one = await post('/api/gm/login', { name: 'gm1', key: HOST_PASSWORD });
+      const two = await post('/api/gm/login', { name: 'gm2', key: HOST_PASSWORD });
+      assert.deepEqual(one.gm, { role: 'host', name: 'gm1' });
+      assert.notEqual(one.key, HOST_PASSWORD);
+      assert.notEqual(one.key, two.key);
+      assert.equal((await post('/api/gm/me', { key: one.key })).gm.name, 'gm1');
+      await post('/api/gm/me', { key: one.key + 'x' }, { expect: 403 });
+      assert.equal(Object.keys((await get('/api/library?key=' + one.key)).cards).length, ids.length);
+      await post('/api/library', { key: one.key, library: lib }, { expect: 403 });
+      const { id } = await post('/api/room/create', { key: one.key, mode: 'draft', cardIds: ids, config: { seats: 2, picks: 2, keep: 1 } });
+      assert.equal((await get('/api/info')).rooms.find(r => r.id === id).host, 'gm1');
+      await get('/api/room/state?room=' + id + '&key=' + two.key, 403);
+      await post('/api/room/act', { room: id, key: two.key, action: { type: 'start' } }, { expect: 403 });
+      await post('/api/room/act', { room: id, key: one.key, action: { type: 'start' } });
+      assert.equal((await get('/api/room/state?room=' + id + '&key=' + one.key)).phase, 'done');
+      await post('/api/room/act', { room: id, key: one.key, action: { type: 'delete' } });
+      step('群友 GM 账号单独登录、可控自己的房间、不能访问其他主持人的房间或改共享素材库');
+    }
 
     // ---- 多人轮抓 ----
     const seats = Array.from({ length: 7 }, (_, i) => ({ name: '座' + (i + 1), bot: i >= 3 }));
@@ -149,6 +179,26 @@ async function playGame(game, tok, role) {
       step('先建房再进人：进入房间自动入座、开始时空位由AI补上');
     }
     const info = await get('/api/info'); assert.ok(info.rooms.some(r => r.id === room));
+    {
+      const lobby = await fetch(BASE + '/api/info');
+      const cookie = lobby.headers.get('set-cookie').split(';')[0]; await lobby.json();
+      const { id } = await post('/api/room/create', { key: GM, mode: 'draft', cardIds: ids, config: { seats: 3, picks: 3, keep: 2 }, seats: [{}, {}, {}] });
+      const seat = await post('/api/room/join', { room: id, displayName: '只靠 Cookie 回房' }, { cookie });
+      const resume = await post('/api/room/resume', { room: id }, { cookie });
+      assert.deepEqual([resume.token, resume.seat, resume.name], [seat.token, 0, seat.name]);
+      const observer = await get(`/api/room/state?room=${id}&watch=1`);
+      assert.equal(observer.seats.filter(s => s.taken).length, 1);
+      for (const k of ['cards', 'packs', 'rngSeed', 'gameSeat']) assert.equal(observer[k], undefined);
+      await post('/api/room/act', { room: id, watch: '1', action: { type: 'auto' } }, { expect: 403 });
+      await post('/api/room/leave', { room: id, token: seat.token }, { cookie });
+      await post('/api/room/resume', { room: id }, { cookie, expect: 403 });
+      await post('/api/room/act', { room: id, key: GM, action: { type: 'start' } });
+      const done = await get(`/api/room/state?room=${id}&key=${GM}`);
+      assert.equal(done.phase, 'done'); assert.ok(done.seats.every(s => s.kept.length === 2));
+      await post('/api/game/create', { key: GM, fromRoom: id }, { expect: 409 });
+      await post('/api/room/act', { room: id, key: GM, action: { type: 'delete' } });
+      step('Cookie 恢复入座，观战只读，仅轮抓模式在保留后结算');
+    }
 
     const captureAction = { type: 'startDraftCapture' };
     const readCapture = () => post('/api/room/draft-capture', { room, key: GM });
@@ -239,6 +289,9 @@ async function playGame(game, tok, role) {
     assert.equal(rv.game, game); assert.equal(rv.gameSeat.group, 'g2');
     const rgv = await get(`/api/game/state?game=${game}&token=${rv.gameSeat.token}&role=u`);
     assert.equal(rgv.me, 'g2'); assert.equal(rgv.role, 'u');
+    const publicGame = await get(`/api/game/state?game=${game}&watch=1`);
+    assert.equal(publicGame.cards, undefined); assert.ok(publicGame.groups.every(g => !g.units));
+    await post('/api/game/act', { game, watch: '1', action: { type: 'start' } }, { expect: 403 });
     assert.ok(!(await get(`/api/room/state?room=${room}&key=${GM}`)).gameSeat, 'GM视图不该带玩家凭证');
     await post('/api/game/create', { key: GM, fromRoom: room }, { expect: 409 });
     step('同房间开对局：入座玩家自动分到自己的组（两个角色都能操作），不能重复开局');
