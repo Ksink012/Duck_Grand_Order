@@ -710,13 +710,25 @@ function joinRoom(room, b, ctx, resumeOnly) {
   if (!name) fail(400, '请填名字');
   const current = previous ? room.tokens[previous.token] : undefined;
   let seat = current ?? (b.seat == null || b.seat === '' ? previous?.seat : +b.seat);
-  const direct = b.seat != null && b.seat !== '' && current == null && !resumeOnly;
+  const late = st.phase !== 'lobby' && current == null;
+  const direct = b.seat != null && b.seat !== '' && current == null && !resumeOnly && !late;
   const available = i => st.seats[i] && !room.taken[i] && (!st.seats[i].bot || room.autoSeats?.[i] === 'vacant');
+  // 轮抓开始后不再接新人：只有原来坐过的人能回到自己那个座位；
+  // 例外是 GM 开始后手动改回「真人」的空座位（没有 autoSeats 标记），那是 GM 主动开放的
+  if (late) {
+    const own = previous?.seat;
+    const back = own != null && st.seats[own] && !room.taken[own] && (!st.seats[own].bot || room.autoSeats?.[own]);
+    const opened = i => st.seats[i] && !st.seats[i].bot && !room.taken[i] && !room.autoSeats?.[i];
+    const want = b.seat == null || b.seat === '' ? null : +b.seat;
+    if (!back && want != null && room.taken[want]) fail(b.reclaim ? 403 : 409, '这个座位已经有人了');
+    seat = back ? own : want == null ? st.seats.findIndex((s, i) => opened(i)) : opened(want) ? want : -1;
+    if (seat < 0) fail(400, '轮抓已经开始，只有原来的玩家能回到自己的座位，你可以观战');
+  }
   if (direct && !st.seats[seat]) fail(400, '没有这个座位');
   if (direct && st.seats[seat].bot && !available(seat)) fail(400, '这是AI座位');
   if (direct && room.taken[seat]) fail(b.reclaim ? 403 : 409, '这个座位已经有人了');
-  if (current == null && !available(seat)) seat = st.seats.findIndex((s, i) => available(i));
-  if (seat < 0 && resumeOnly) seat = st.seats.findIndex((s, i) => s.bot && room.autoSeats?.[i] === 'fill' && !room.taken[i]);
+  if (current == null && !late && !available(seat)) seat = st.seats.findIndex((s, i) => available(i));
+  if (seat < 0 && resumeOnly && !late) seat = st.seats.findIndex((s, i) => s.bot && room.autoSeats?.[i] === 'fill' && !room.taken[i]);
   if (seat < 0 && st.phase === 'lobby' && st.seats.length < 12 && !resumeOnly) {
     seat = st.seats.length;
     st.seats.push(E.emptySeat(seat, '', false)); st.config.seats = st.seats.length;

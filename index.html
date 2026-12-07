@@ -20,6 +20,7 @@
 }
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--table);color:var(--text);font:14px/1.65 var(--sans)}
+html{scrollbar-gutter:stable} /* 滚动条出现/消失时页面宽度不变，卡片不会跳尺寸 */
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--text)}
 ::selection{background:rgba(184,53,42,.5)}
@@ -33,6 +34,37 @@ a{color:var(--text)}
 .tab{background:none;border:0;padding:0 0 13px;color:var(--muted);cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent;font-size:14px}
 .tab:hover{color:var(--text)}
 .tab.on{color:var(--text);border-bottom-color:var(--seal)}
+/* 流程步骤：圆圈序号，做完打勾，当前高亮，未到的变暗 */
+.tabs .steps{display:flex;align-items:baseline;gap:10px;margin:0 auto}
+.tabs .sar{color:var(--line2);font-size:13px}
+.tab.step i{font-style:normal;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid currentColor;font-size:10.5px;margin-right:6px;vertical-align:1px;opacity:.8}
+.tab.step small{font-size:12px;color:var(--gilt);margin-left:5px}
+.tab.step.done i{border-color:var(--ok);color:var(--ok);opacity:1}
+.tab.step.cur{color:var(--text)}
+.tab.step.cur i{background:var(--gilt);border-color:var(--gilt);color:#111;opacity:1}
+.tab.step.later{color:var(--dim)}
+.tab.step:disabled{cursor:not-allowed;opacity:.55;background:none;box-shadow:none}
+.tab.step:disabled:hover{color:var(--dim)}
+.tab.side{font-size:13px}
+/* 右上角账号 */
+.acc{position:relative;align-self:center;margin-bottom:12px}
+.accbtn{display:inline-flex;align-items:center;gap:8px;background:none;border:1px solid var(--line2);color:var(--text);border-radius:999px;padding:5px 14px;font-size:13px;cursor:pointer;min-height:32px;white-space:nowrap}
+.accbtn:hover{border-color:var(--gilt)}
+.accbtn.on{padding:3px 12px 3px 3px}
+.accbtn .av{width:26px;height:26px;border-radius:50%;background:var(--seal);color:#fff;display:grid;place-items:center;font:700 13px var(--serif)}
+.accbtn .an{max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.accpop{position:absolute;right:0;top:calc(100% + 10px);width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;z-index:60;background:var(--table2);border:1px solid var(--line2);border-radius:8px;box-shadow:0 22px 60px rgba(0,0,0,.6);animation:peekIn .16s ease}
+.accpop>.panel{margin:0;border:0;background:none;padding:18px 18px 16px}
+@media(max-width:700px){.acc{order:2;margin-left:auto;margin-bottom:0}.accbtn .an{max-width:80px}}
+/* 折叠区：次要内容默认收起 */
+.fold{border-top:1px solid var(--line);margin-top:26px}
+.fold>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:12px;padding:16px 0;min-height:44px;box-sizing:border-box}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::before{content:"›";color:var(--muted);transition:transform .15s;display:inline-block}
+.fold[open]>summary::before{transform:rotate(90deg)}
+.myres{margin:6px 0 10px}.myres .row{margin-bottom:12px}
+.startp{display:flex;flex-direction:column;gap:16px;margin:14px 0 6px}.startp .btn.wide{width:100%;justify-content:center;min-height:46px;font-size:15px}
+.tab.lib{margin-left:auto}
 .conn{font-size:12px;color:var(--dim);white-space:nowrap;padding-bottom:14px}
 .conn i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--dim);margin-right:7px;vertical-align:2px}
 .conn.on i{background:var(--ok)}
@@ -182,6 +214,23 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 .modal-bg{position:fixed;inset:0;background:rgba(10,7,8,.72);display:grid;place-items:center;z-index:100;padding:20px}
 .modal{background:var(--table2);border:1px solid var(--line2);border-radius:6px;padding:26px 28px;width:min(860px,100%);max-height:90vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.6)}
 .modal h2{margin-bottom:4px}
+/* 看牌：背景变暗加虚化，只留卡片本身 */
+.modal-bg.peek{background:rgba(10,7,8,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:peekBg .18s ease}
+.modal-bg.peek .modal{background:none;border:0;box-shadow:none;padding:0;width:min(560px,100%);overflow:visible;max-height:none}
+.modal-bg.peek .card{max-height:82vh;overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.55);animation:peekIn .2s ease}
+/* 建卡右栏：提交按钮和保留的能力一起固定，往下拉不会跑 */
+.bside{position:sticky;top:var(--topH,76px);max-height:calc(100vh - var(--topH,76px) - 16px);overflow:auto;scrollbar-width:thin}
+.bsubmit{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 14px;border-bottom:1px solid var(--line)}
+.bsubmit .btn.pri{flex:1;justify-content:center;min-height:42px}
+@media(max-width:1000px){
+  .bside{position:static;max-height:none;overflow:visible}
+  .bsubmit{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--table2);padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line2);box-shadow:0 -10px 28px rgba(0,0,0,.5)}
+  .bsubmit .warn{display:none}
+  body[data-tab=build] main{padding-bottom:96px}
+}
+.peekhint{text-align:center;color:rgba(236,228,214,.55);font-size:12px;margin-top:12px}
+@keyframes peekBg{from{opacity:0}}
+@keyframes peekIn{from{opacity:0;transform:translateY(8px) scale(.98)}}
 .toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:var(--paper);color:var(--pink);padding:10px 20px;border-radius:4px;z-index:200;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:80vw;font-size:13px}
 .toast.e{background:var(--seal);color:#fff4ec}
 
@@ -206,12 +255,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 .cls.taken .clsi{filter:grayscale(1)}
 .cls{position:relative}
 .cls .wno{position:absolute;right:6px;top:6px;font:700 12px/18px var(--serif);font-style:normal;width:18px;text-align:center;border-radius:50%;background:var(--seal);color:#fff}
-.wishes{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:4px}
+.wishes{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;max-width:420px}
 .wish{display:flex;align-items:center;gap:6px;padding:5px 8px;background:var(--table2);border:1px dashed var(--line2);min-height:38px}
 .wish.on{border-style:solid;border-color:var(--seal)}
 .wish>i{font:700 12px var(--serif);font-style:normal;color:var(--gilt);width:14px}
 .wish .wishi{width:26px;height:26px;object-fit:contain;flex:none}
-.wish b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.wish b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.wish b small{font-weight:400;color:var(--muted);margin-left:6px;font-size:12px}
 .wish .wbtn{display:flex;gap:2px}
 .wish .wbtn button{background:none;border:0;color:var(--muted);cursor:pointer;padding:0 3px;font-size:13px}
 .wish .wbtn button:hover{color:var(--text)}
@@ -282,7 +332,7 @@ pre.out{white-space:pre-wrap;background:var(--table2);padding:14px 16px;font-fam
 .lrow .lx{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lrow .lm{color:var(--dim);font-size:12px;text-align:right;white-space:nowrap}
 @media(max-width:800px){.lrow{grid-template-columns:4px minmax(0,1fr) 40px}.lrow .lx,.lrow .lm{display:none}}
-@media(max-width:700px){.top{flex-wrap:wrap;row-gap:8px}.tabs{order:3;flex-basis:100%;gap:20px}.conn{display:none}.brand{padding-bottom:0}.pickno b{font-size:44px}.hand{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.tab.step:not(.on):not(.cur) .lbl,.tab.step small{display:none}.tab.step i{margin-right:0}.tab.step.on i,.tab.step.cur i{margin-right:6px}.tabs .steps{gap:6px;margin:0}.tab.lib{margin-left:0}.top{flex-wrap:wrap;row-gap:8px}.tabs{order:3;flex-basis:100%;gap:14px}.conn{display:none}.brand{padding-bottom:0}.pickno b{font-size:44px}.hand{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .card .chk~.ct{padding-right:24px}
 .card .chk~.ct .star{font-size:0}.card .chk~.ct .star::before{content:"★";font-size:12px}
 
@@ -5502,11 +5552,16 @@ body[data-tab=game] main{max-width:1800px}
     document.body.appendChild(t);
     setTimeout(() => t.remove(), err ? 4200 : 2400);
   }
-  function modal(html, onMount) {
+  function modal(html, onMount, cls) {
     const bg = document.createElement('div');
-    bg.className = 'modal-bg';
+    bg.className = 'modal-bg' + (cls ? ' ' + cls : '');
     bg.innerHTML = `<div class="modal">${html}</div>`;
-    bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+    // 看牌弹窗：没有外框，点卡片以外的任何地方都关闭；Esc 也能关
+    const peek = cls === 'peek';
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+    if (peek) document.addEventListener('keydown', onKey);
+    bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]') || (peek && !e.target.closest('.card'))) close(); });
     document.body.appendChild(bg);
     if (onMount) onMount(bg);
     return bg;
@@ -5543,15 +5598,30 @@ body[data-tab=game] main{max-width:1800px}
   }
 
   // ---------------- 顶栏 ----------------
-  const TABS = [['online', '房间'], ['draft', '轮抓'], ['build', '幻身建卡'], ['usurper', '篡者建卡'], ['game', '对局'], ['lib', '素材库']];
   function renderTop() {
     const d = cur();
     const ph = d ? { lobby: '等待开始', leftover: '分配余数卡', drafting: `第 ${d.pickNo}/${d.config.picks} 抓`, wishes: '职阶志愿', keeping: '保留阶段', building: '建卡阶段', done: '已完成' }[d.phase] : '';
     document.body.classList.toggle('ingame', S.tab === 'game' && !!(window.SGGameUI && SGGameUI.hasGame && SGGameUI.hasGame()));
+    // 账号面板里正在输入时顶栏会重画：记下焦点，画完放回去
+    const ae = document.activeElement;
+    const keepId = ae && ae.id && ae.closest && ae.closest('#top') ? ae.id : null;
+    const sel = keepId ? [ae.selectionStart, ae.selectionEnd] : null;
     $('#top').innerHTML = `
       <div class="brand"><b>时缝之战</b><span>圣杯杀</span></div>
-      <nav class="tabs" aria-label="主导航">${TABS.filter(([k]) => !S.online?.watch || ['online', 'draft', 'game'].includes(k)).map(([k, n]) => `<button class="tab ${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''} data-a="tab" data-k="${k}">${n}</button>`).join('')}</nav>
-      <div class="conn ${isOnline() && S.connected ? 'on' : ''}"><i></i>${isOnline() ? `${S.online.solo ? '单人（服务器运算）' : `联机 · 房间 ${esc(S.online.room)}`}${S.online.gm ? ' · GM' : ''}${S.connected ? '' : ' · 重连中…'}` : (S.server ? '联机大厅' : '单机模式')}${ph ? ' · ' + ph : ''}</div>`;
+      <nav class="tabs" aria-label="主导航">${navHTML(d)}</nav>
+      <div class="conn ${isOnline() && S.connected ? 'on' : ''}"><i></i>${isOnline() ? `${S.online.solo ? '单人（服务器运算）' : `联机 · 房间 ${esc(S.online.room)}`}${S.online.gm ? ' · GM' : ''}${S.connected ? '' : ' · 重连中…'}` : (S.server ? '联机大厅' : '单机模式')}${ph ? ' · ' + ph : ''}</div>
+      ${accountCorner()}`;
+    if (keepId) { const el = $('#' + keepId); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* */ } } }
+  }
+  // 右上角账号：没登录显示「登录」，登录后显示名字；点开是一个小面板（登录/注册表单，或我的对局、改密码、退出）
+  function accountCorner() {
+    if (!S.server) return '';
+    if (S.account === undefined && LS.get('session', null)) { S.account = null; loadAccount(); }
+    const a = S.account;
+    const btn = a
+      ? `<button class="accbtn on" data-a="accToggle" aria-expanded="${!!S.accOpen}" title="账号"><span class="av">${esc([...a.name][0] || '?')}</span><span class="an">${esc(a.name)}</span></button>`
+      : `<button class="accbtn" data-a="accToggle" aria-expanded="${!!S.accOpen}">登录</button>`;
+    return `<div class="acc">${btn}${S.accOpen ? `<div class="accpop" role="dialog" aria-label="账号">${accountPanel()}</div>` : ''}</div>`;
   }
 
   // ---------- 职介分配动画：撞车的职介逐个roll骰子，最后自己的职介大图标飞出 ----------
@@ -6054,16 +6124,39 @@ body[data-tab=game] main{max-width:1800px}
     if (roomFlow()) return usurperSent(d) ? 'game' : 'us';
     return usurperFilled() ? 'game' : 'us';
   }
-  function flowBar(d) {
-    const steps = [['room', '进房间', 'online'], ['draft', '轮抓', 'draft'], ['wish', '职阶志愿', 'draft'], ['keep', '保留', 'draft'], ['build', '幻身建卡', 'build'], ['us', '篡者卡', 'usurper'], ['game', '对局', 'game']].filter(x => x[0] !== 'room' || roomFlow());
-    const at = steps.findIndex(x => x[0] === flowStep(d));
+  // 进度已经合进顶部导航，页面里不再重复显示一条
+  function flowBar() { return ''; }
+  // 顶部导航 = 流程：① 轮抓 → ② 幻身建卡 → ③ 篡者建卡 → ④ 对局。
+  // 做完的打勾、当前的高亮、还没轮到的变暗不能点（悬停说明原因）。大厅和素材库放在两边，不算步骤。
+  const FLOW = [['draft', '轮抓', ['draft', 'wish', 'keep']], ['build', '幻身建卡', ['build']], ['usurper', '篡者建卡', ['us']], ['game', '对局', ['game']]];
+  const SUBSTEP = { wish: '职阶志愿', keep: '保留' };
+  function navHTML(d) {
+    const watch = S.online?.watch;
+    const gm = !!S.online?.gm;
+    const showLobby = S.server || isOnline();
+    const showLib = !roomFlow() || S.online?.gm || !!S.gmIdentity;
+    const tab = (k, inner, cls = '', title = '') => `<button class="tab ${cls} ${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''} data-a="tab" data-k="${k}" ${title ? `title="${esc(title)}"` : ''}>${inner}</button>`;
+    const lobby = showLobby ? tab('online', roomFlow() ? '房间' : '大厅', 'side') : '';
+    const lib = showLib && !watch ? tab('lib', '素材库', 'side lib') : '';
+    // 没有进行中的轮抓：各页都能自由去（单机测试、对局大厅等）
+    const live = d && d.phase !== 'lobby' && d.phase !== 'leftover' && !(d.config.draftOnly && d.phase === 'done');
+    const step = live ? flowStep(d) : null;
+    const at = live ? FLOW.findIndex(f => f[2].includes(step)) : -1;
     const built = d && ['building', 'done'].includes(d.phase);
-    return `<div class="flow">${steps.map(([k, n, tab], i) => {
-      const st = i < at ? 'done' : i === at ? 'cur' : '';
-      // 能去的页面才可点：轮抓结束后建卡/篡者页随时可以回去改
-      const go = tab !== S.tab && (i <= at || (built && (tab === 'build' || tab === 'usurper')) || tab === 'usurper') && !(tab === 'game' && i > at);
-      return `<span class="st ${st}" ${go ? `data-a="tab" data-k="${tab}"` : ''}><i>${i < at ? '✓' : i + 1}</i>${n}</span>`;
-    }).join('<span class="ar">›</span>')}</div>`;
+    const steps = FLOW.filter(([k]) => !watch || ['draft', 'game'].includes(k)).map(([k, n], i) => {
+      const idx = FLOW.findIndex(f => f[0] === k);
+      if (!live) return tab(k, `<i>${idx + 1}</i><span class="lbl">${n}</span>`, 'step');
+      const st = idx < at ? 'done' : idx === at ? 'cur' : 'later';
+      // 轮抓结束后建卡/篡者页随时能回去改；篡者卡不依赖轮抓，什么时候都能先填
+      // 单人：建完幻身就能去对局（篡者不填就用默认的）；联机要等交完篡者卡
+      const open = idx <= at || (built && k === 'build') || k === 'usurper' || (k === 'game' && !roomFlow() && at >= 2);
+      const why = { build: '轮抓、职阶志愿、保留都完成后才能建卡', game: watch ? '对局开始后可以观战' : gm ? '先等大家交完卡' : '交完幻身卡和篡者卡后才能进对局' }[k] || '';
+      const sub = idx === at && SUBSTEP[step] ? `<small>· ${SUBSTEP[step]}</small>` : '';
+      const mark = st === 'done' ? '✓' : idx + 1;
+      if (!open) return `<button class="tab step later" disabled title="${esc(why)}"><i>${mark}</i><span class="lbl">${n}</span></button>`;
+      return tab(k, `<i>${mark}</i><span class="lbl">${n}</span>${sub}`, 'step ' + st);
+    });
+    return lobby + `<span class="steps">${steps.join('<span class="sar" aria-hidden="true">›</span>')}</span>` + lib;
   }
   // 「下一步」提示：根据现在的位置给一个按钮
   function nextStepHTML(d) {
@@ -6338,9 +6431,19 @@ body[data-tab=game] main{max-width:1800px}
         <div class="small dim" style="margin-top:8px">幻身卡 ${nBuilt}/${d.seats.length}${d.game ? ` · 篡者卡 ${nUs}/${d.seats.filter(s => !s.bot).length}（没交的用默认篡者）` : ''}</div></div>` : '';
     return `<div class="banner"><div><div class="big">轮抓已完成</div><div class="muted small">${fieldIds.length || d.field} 项丢入场内。${me == null ? `幻身卡已提交 ${nBuilt}/${d.seats.length}。` : ''}</div></div><span class="sp"></span>
       ${!isOnline() || S.online.solo ? '<button class="btn danger" data-a="soloReset">重新开一局</button>' : ''}</div>
-      ${nextStepHTML(d)}${gmRoom}
-      ${fieldIds.length ? `<div class="row" style="margin-bottom:10px"><h3 style="margin:0">丢入场内（${fieldIds.length}）</h3><span class="sp"></span><button class="btn sm" data-a="exportField">复制场内池文本</button></div>
-      <div class="hand">${fieldIds.map(id => cardHTML(d.cards[id], { act: 'peekCard' })).join('')}</div>` : ''}`;
+      ${nextStepHTML(d)}${gmRoom}${me != null ? myResultHTML(d, me) : ''}
+      ${fieldIds.length ? `<details class="fold"><summary><b>丢入场内的能力</b><span class="muted small">${fieldIds.length} 项，对局里在地图上能捡到 · 点开查看</span></summary>
+      <div class="row" style="margin:12px 0 10px"><span class="sp"></span><button class="btn sm" data-a="exportField">复制场内池文本</button></div>
+      <div class="hand">${fieldIds.map(id => cardHTML(d.cards[id], { act: 'peekCard' })).join('')}</div></details>` : ''}`;
+  }
+  // 轮抓结束后先给玩家看自己的结果：职介 + 保留的能力
+  function myResultHTML(d, me) {
+    const s = d.seats[me], b = bd(d, me);
+    const kept = (s.kept || []).map(id => d.cards[id]).filter(Boolean);
+    if (!kept.length) return '';
+    const cls = b.clsFixed ? b.cls : (s.build && s.build.cls);
+    return `<section class="myres"><div class="row"><h3 style="margin:0">你的结果</h3>${cls ? `<span class="pill">${esc(cls)}</span>` : ''}<span class="sp"></span><span class="muted small">保留 ${kept.length} 项</span></div>
+      <div class="hand">${kept.map(c => cardHTML(c, { act: 'peekCard' })).join('')}</div></section>`;
   }
 
   // ---------------- 建卡 ----------------
@@ -6376,7 +6479,7 @@ body[data-tab=game] main{max-width:1800px}
     const NW = E.wishCount(), icon = classPickerIcon;
     return `<div class="row"><h3 style="margin:0">职介志愿</h3><span class="sp"></span><span class="${b.wishes.length === NW ? 'ok' : 'warn'}">${b.wishes.length} / ${NW}</span>${b.wishes.length && !submitted ? '<button class="btn sm ghost" data-a="wishClear">清空</button>' : ''}</div>
             <div class="small dim" style="margin:4px 0 8px">按想要的顺序点 ${NW} 个职介；再点一次取消。撞车时 roll 点，没中的顺延到下一志愿。</div>
-            <div class="wishes">${Array.from({ length: NW }, (_, i) => { const w = b.wishes[i]; return w ? `<div class="wish on" title="${esc(w)}"><i>${i + 1}</i>${icon(w, 'wishi')}<b>${esc(w)}</b>${submitted ? '' : `<span class="wbtn">${i ? `<button data-a="wishUp" data-k="${i}" title="提前">↑</button>` : ''}<button data-a="pickCls" data-k="${esc(w)}" title="移除">×</button></span>`}</div>` : `<div class="wish"><i>${i + 1}</i><span class="dim small">未填</span></div>`; }).join('')}</div>
+            <div class="wishes">${Array.from({ length: NW }, (_, i) => { const w = b.wishes[i]; return w ? `<div class="wish on" title="${esc(w)}"><i>${i + 1}</i>${icon(w, 'wishi')}<b>${esc(w)}<small>${esc((R.classes.find(c => c.id === w) || {}).zh || '')}</small></b>${submitted ? '' : `<span class="wbtn">${i ? `<button data-a="wishUp" data-k="${i}" title="提前">↑</button>` : ''}<button data-a="pickCls" data-k="${esc(w)}" title="移除">×</button></span>`}</div>` : `<div class="wish"><i>${i + 1}</i><span class="dim small">未填</span></div>`; }).join('')}</div>
             <div class="cls-grid" style="margin-top:10px">${R.classes.map(c => { const wi = b.wishes.indexOf(c.id); return `<div class="cls ${wi >= 0 ? 'on' : ''} ${b.wishes.length >= NW && wi < 0 ? 'taken' : ''}" data-a="${submitted ? '' : 'pickCls'}" data-k="${esc(c.id)}">${icon(c.id)}<div class="clst"><b>${esc(c.id)}</b><span>${esc(c.zh)}</span></div>${wi >= 0 ? `<em class="wno">${wi + 1}</em>` : ''}</div>`; }).join('')}</div>`;
   }
   function renderBuild() {
@@ -6403,9 +6506,7 @@ body[data-tab=game] main{max-width:1800px}
     const errs = submitted ? [] : E.validateBuild({ seats: d.seats, cards: d.cards }, me, b);
     const lostMsg = b.clsFixed && b.cls === 'Saber' && b.saberBonus && !submitted ? `<div class="notice"><b>你分到了 Saber</b>　【七骑之首】额外 +2 属性点。</div>` : '';
     return flowBar(d) + (submitted ? nextStepHTML(d) : '') + `
-      <div class="row" style="margin-bottom:6px"><h2>幻身建卡</h2><span class="sp"></span>
-        ${submitted ? '<span class="ok">✓ 已提交</span><button class="btn" data-a="buildEdit">修改</button>' : `<button class="btn pri" data-a="buildSubmit" ${errs.length ? 'disabled' : ''}>提交建卡</button>`}
-        <button class="btn" data-a="copySheet" data-i="${me}">复制卡面文本</button></div>
+      <div class="row" style="margin-bottom:6px"><h2>幻身建卡</h2></div>
       <div class="sub">保留的 ${kept.length} 项能力已锁定。在这里分配 ${pts} 点属性、设置 24 张战术分布、选真名。${b.clsFixed ? '' : '此房间沿用旧流程，全员建卡后分配职阶。'}${errs.length ? `<br><span class="warn">还差：${errs.map(esc).join('；')}</span>` : ''}</div>
       ${lostMsg}
       <div class="split">
@@ -6440,7 +6541,10 @@ body[data-tab=game] main{max-width:1800px}
             <label class="f">备注（会写在卡的最后）<input type="text" data-on="bf" data-k="notes" value="${esc(b.notes || '')}"></label>
           </div>
         </div>
-        <div class="col" style="position:sticky;top:76px">
+        <div class="col bside">
+          <div class="bsubmit">${submitted ? '<span class="ok">✓ 已提交</span><span class="sp"></span><button class="btn" data-a="buildEdit">修改</button>' : `<button class="btn pri" data-a="buildSubmit" ${errs.length ? 'disabled' : ''}>提交建卡</button>`}
+            <button class="btn" data-a="copySheet" data-i="${me}">复制卡面文本</button>
+            ${!submitted && errs.length ? `<div class="small warn" style="flex-basis:100%">还差：${errs.map(esc).join('；')}</div>` : ''}</div>
           <div class="panel"><h3>保留的能力</h3><div class="list">${kept.map(c => `<div class="li ${c.hr ? 'hrl' : ''}" data-a="peekCard" data-id="${c.id}" style="cursor:pointer"><span class="t">${c.hr ? '★' : ''}${esc(c.name)} <span class="muted small">${esc(c.character)}</span></span><span class="pill ${c.type}">${c.type === 'noble' ? '宝具' : '技能'}</span></div>`).join('')}</div>
             ${s.records && s.records.filter(r => r.active !== false).length ? `<hr class="sep"><h3>生效的[记录]</h3><div class="small">${s.records.filter(r => r.active !== false).map(r => esc(r.snapshot.name)).join('、')}</div>` : ''}
             ${s.grimoireBonus ? '<div class="small hr" style="color:var(--hr);margin-top:6px">【无主的魔导书】被丢入场内，你获得其效果</div>' : ''}</div>
@@ -6600,7 +6704,7 @@ body[data-tab=game] main{max-width:1800px}
       const phase = r.gamePhase ? `${window.SGGame.PHASE_NAME[r.gamePhase] || r.gamePhase}${r.gameRound ? ` · 第 ${r.gameRound} 回合` : ''}` : ROOM_PHASES[r.phase];
       const join = current ? `<button class="btn pri" data-a="tab" data-k="draft">继续房间</button>` :
         retry ? `<button class="btn pri" data-a="retryRoom" data-k="${esc(r.id)}">恢复入座</button>` :
-        canJoin ? `<button class="btn pri" data-a="enterRoom" data-k="${esc(r.id)}" ${S.joining ? 'disabled' : ''}>加入</button>` : '';
+        canJoin ? `<button class="btn pri" data-a="enterRoom" data-k="${esc(r.id)}" ${S.joining ? 'disabled' : ''}>${r.phase === 'lobby' || r.seats.some(s => !s.bot && !s.taken && !s.vacant) ? '加入' : '回到我的座位'}</button>` : '';
       return `<article class="room-row"><div><h2>${esc(r.name)}</h2><p class="muted">${r.mode === 'draft' ? '仅轮抓' : '完整对局'} · ${esc(phase)} · ${players}/${r.seats.length} 人入座</p></div>
         <div class="room-actions">${join}<button class="btn" data-a="${r.game ? 'gameSpectate' : 'spectateRoom'}" data-k="${esc(r.game || r.id)}">观战</button>
         ${gmCanManage(r) ? `<button class="btn" data-a="gmWatch" data-k="${esc(r.id)}">GM 进入</button>` : ''}${gmCanDelete(r) ? `<button class="btn danger" data-a="gmDelete" data-k="${esc(r.id)}">删除</button>` : ''}</div></article>`;
@@ -6612,7 +6716,7 @@ body[data-tab=game] main{max-width:1800px}
       ${S.server ? `<label class="room-name">你的昵称<input id="roomName" data-on="roomName" type="text" autocomplete="nickname" maxlength="20" value="${esc(name)}" placeholder="输入昵称后加入"></label>` : ''}
       ${S.roomError ? `<div class="notice room-status" role="status">${esc(S.roomError)}</div>` : ''}
       <section class="room-list" aria-label="房间列表">${entries || `<p class="muted" role="status">${S.loadingServer ? '正在查找房间…' : S.server ? '暂时没有公开房间。' : '这个地址未连接联机服务器。'}</p>`}</section>
-      ${S.server ? `<details class="room-settings" ${settingsOpen ? 'open' : ''}><summary>账号与主持设置</summary><div class="split"><div>${accountPanel()}</div>
+      ${S.server ? `<details class="room-settings" ${settingsOpen ? 'open' : ''}><summary>主持人设置</summary><div class="split"><div class="small muted">玩家账号在右上角登录。这里是 GM / 主持人登录，用来创建和管理房间。</div>
         <div class="panel col"><h3>主持人</h3>${S.gmIdentity ? `<div class="muted">${S.gmIdentity.role === 'admin' ? '管理员' : esc(S.gmIdentity.name)}</div><button class="btn" data-a="gmLogout">退出 GM</button>` : `<form class="col accf" onsubmit="return false">
           ${flField({ id: 'gmname', on: 'accF', k: 'gmname', value: (S.accF || {}).gmname, label: 'GM 账号（管理员可留空）', ac: 'username' })}
           ${flField({ id: 'gmk', on: 'accF', k: 'gm', value: (S.accF || {}).gm, label: 'GM 密码', type: 'password', ac: 'current-password' })}<button type="submit" class="btn pri" data-a="gmLogin">GM 登录</button></form>`}</div></div></details>` : ''}</div>`;
@@ -6623,6 +6727,7 @@ body[data-tab=game] main{max-width:1800px}
     if (!LS.get('session', null)) { S.account = null; return; }
     try { S.account = await api('/api/account/me', {}); }
     catch (e) { if (e.status === 401) { LS.del('session'); S.account = null; } }
+    renderTop();
     if (S.tab === 'online') render();
   }
   function accountPanel() {
@@ -6662,7 +6767,7 @@ body[data-tab=game] main{max-width:1800px}
     if (reg && password !== p2) return bad('accP2', '两次密码不一样');
     try {
       const j = await api(path, { name, password, session: undefined });
-      LS.set('session', j.session); S.account = j.account; S.accF = {}; S.accMode = 'login'; toast(reg ? '注册成功，已登录' : '登录成功'); render();
+      LS.set('session', j.session); S.account = j.account; S.accF = {}; S.accMode = 'login'; S.accOpen = false; toast(reg ? '注册成功，已登录' : '登录成功'); render();
     } catch (e) { toast(e.message, 1); }
   }
   async function refreshRooms(force = false) {
@@ -6774,7 +6879,7 @@ body[data-tab=game] main{max-width:1800px}
       const d = cur();
       dispatch({ type: 'record', pickNo: d.pickNo, previous: d.seats[mySeat()].selection, card: t.dataset.id || null });
     },
-    peekCard(t) { const d = cur(); const c = (d && d.cards[t.dataset.id]) || S.lib.cards[t.dataset.id]; if (c) modal(`<div style="max-width:560px;margin:0 auto">${cardHTML(c, { full: true })}</div><div class="row" style="margin-top:10px"><span class="sp"></span><button class="btn" data-close>关闭</button></div>`); },
+    peekCard(t) { const d = cur(); const c = (d && d.cards[t.dataset.id]) || S.lib.cards[t.dataset.id]; if (c) modal(`${cardHTML(c, { full: true })}<div class="peekhint">点空白处或按 Esc 关闭</div>`, null, 'peek'); },
     keepCard(t) { const id = t.dataset.id; S.peekId = id; const k = cur().config.keep; if (S.keepSel.includes(id)) S.keepSel = S.keepSel.filter(x => x !== id); else if (S.keepSel.length < k) S.keepSel.push(id); else toast(`最多保留${k}项`); render(); },
     keepAuto() {
       const d = cur(); const s = d.seats[mySeat()];
@@ -6959,18 +7064,24 @@ body[data-tab=game] main{max-width:1800px}
       const n = $('#accN'); if (n) (n.value ? $('#accP') : n).focus();
     },
     accRefresh() { loadAccount(); },
-    async accLogout() { try { await api('/api/account/logout', {}); } catch (e) { /* */ } LS.del('session'); S.account = null; render(); },
+    async accLogout() { try { await api('/api/account/logout', {}); } catch (e) { /* */ } LS.del('session'); S.account = null; S.accOpen = false; render(); toast('已退出登录'); },
+    accToggle() {
+      S.accOpen = !S.accOpen; renderTop();
+      if (S.accOpen) { const n = $('#accN'); if (n) (n.value ? $('#accP') : n).focus(); }
+    },
     async accPw() {
       const old = await ask('原密码', { title: '改密码', input: '', yes: '下一步' }); if (!old) return;
       const pw = await ask('新密码（至少6位）。改完后其他设备会退出登录。', { title: '改密码', input: '', yes: '修改' }); if (!pw) return;
       try { const j = await api('/api/account/password', { old, password: pw }); LS.set('session', j.session); toast('密码已修改'); } catch (e) { toast(e.message, 1); }
     },
     accRoom(t) {
+      S.accOpen = false;
       const x = (S.account.rooms || []).find(r => r.id === t.dataset.k); if (!x) return;
       if (x.solo) enterRoomView({ room: x.id, token: x.token, seat: x.seat, solo: true });
       else resumeRoom(x.id, S.online).catch(e => toast(e.message, 1));
     },
     accGame(t) {
+      S.accOpen = false;
       const x = (S.account.games || []).find(g => g.id === t.dataset.k); if (!x) return;
       const o = { game: x.id, token: x.token, group: x.group, role: x.role };
       if (x.solo) o.solo = { roles: x.roles };
@@ -7051,6 +7162,9 @@ body[data-tab=game] main{max-width:1800px}
   const ONX = name => ON[name] || (window.SGGameUI && SGGameUI.ON[name]);
   document.addEventListener('input', e => { const el = e.target.closest('[data-on]'); if (el && !ON[el.dataset.on] && ONX(el.dataset.on) && el.tagName !== 'SELECT' && !['checkbox', 'radio', 'file'].includes(el.type)) return ONX(el.dataset.on)(el, e); if (el && ON[el.dataset.on] && el.tagName !== 'SELECT' && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'file' && el.type !== 'number') ON[el.dataset.on](el, e); });
   document.addEventListener('change', e => { const el = e.target.closest('[data-on]'); if (el && !ON[el.dataset.on] && ONX(el.dataset.on) && (el.tagName === 'SELECT' || ['checkbox', 'radio', 'file'].includes(el.type))) return ONX(el.dataset.on)(el, e); if (el && ON[el.dataset.on] && (el.tagName === 'SELECT' || ['checkbox', 'radio', 'file', 'number'].includes(el.type))) ON[el.dataset.on](el, e); });
+  // 账号面板：点面板外面或按 Esc 收起
+  document.addEventListener('pointerdown', e => { if (S.accOpen && !e.target.closest('.acc') && !e.target.closest('.modal-bg')) { S.accOpen = false; renderTop(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.accOpen) { S.accOpen = false; renderTop(); } });
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && S.tab === 'draft' && S.sel && !document.querySelector('.modal') && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) A.confirmPick();
   });
@@ -7912,8 +8026,25 @@ body[data-tab=game] main{max-width:1800px}
             <span class="small muted">篡者：${esc(who('u') || '空')}</span><button class="btn sm pri" ${gm.phase === 'lobby' ? 'disabled title="等待 GM 开始"' : ''} data-a="gjoin" data-k="${esc(gm.id)}|${esc(g.id)}|u">当篡者</button></div>`; }).join('')}</div></div>`).join('') || '<div class="muted">还没有对局。</div>'}
         ${S.gmIdentity ? `<h3 style="margin-top:20px">GM：从轮抓房间开新对局</h3><div class="row">${(S.rooms || []).filter(r => X.gmCanManage(r) && r.mode !== 'draft' && ['building', 'done'].includes(r.phase)).map(r => `<button class="btn" data-a="gcreateOnline" data-k="${esc(r.id)}">${esc(r.name)}</button>`).join('') || '<span class="muted small">没有已完成建卡的轮抓房间</span>'}</div>` : ''}`;
     }
+    // 建完卡的人：开始单人对战放最前面；本地测试、联机列表收进「其他开局方式」
+    const localTest = `<h3>本地测试（一个人扮演所有组）</h3>
+      <div class="sub" style="margin-top:0">一个人同时扮演GM和所有组，在顶部切换视角，适合测规则。</div>
+      ${localOk ? `<div class="row"><label class="f">地图<select id="gmap">${maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
+        <label class="f">参与组数<select id="gcount">${[2, 3, 4, 5, 6, 7].map(n => `<option ${n === 4 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <button class="btn pri" data-a="gcreateLocal" style="align-self:flex-end">开一局本地测试</button></div>` : '<div class="notice">先完成一轮单机轮抓和幻身建卡。</div>'}`;
+    if (draftOk) return `<div class="row"><h2>开始对局</h2></div>
+      <div class="sub">你的幻身已经建好。选好设置就能开打，其他组全部由 AI 操作。篡者用「篡者建卡」页填好的那张，没填就用默认篡者。${serverDraft() ? '对局在服务器上运算，关掉网页再打开可以接着打。' : ''}</div>
+      <div class="panel startp"><div class="row">
+        <label class="f">你的组<select id="sgroup">${d.seats.map((x, i) => x.kept ? `<option value="${i}">${esc((x.build && x.build.cls) || ('第' + (i + 1) + '组'))}${x.build && x.build.trueName ? '　' + esc(x.build.trueName) : ''}${i === 0 ? '（你抓的）' : ''}</option>` : '').join('')}</select></label>
+        <label class="f">你操作<select id="srole"><option value="su">幻身和篡者</option><option value="s">只操作幻身</option><option value="u">只操作篡者</option></select></label>
+        <label class="f">对手组数<select id="scount">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n + 1}" ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="f">地图<select id="smap">${maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div>
+        <button class="btn pri wide" data-a="gcreateSolo">开始单人对战</button></div>
+      <details class="fold"><summary><b>其他开局方式</b><span class="muted small">本地测试${S.server ? '、加入联机对局' : ''}</span></summary>${localTest}${online}</details>`;
     return `<div class="row"><h2>对局</h2></div>
       <div class="sub">完整的一局：回合与阶段、行动点同时提交、地图移动与侦查、据点、遭遇与宣战、战斗。规则硬性部分由系统结算；技能效果由玩家点「使用」扣消耗、进CD，GM手动结算。</div>
+      ${S.server ? online.replace('<hr class="sep">', '') : ''}
+      <details class="fold" ${S.server ? '' : 'open'}><summary><b>单机开局</b><span class="muted small">单人对战 AI、本地测试</span></summary>
       <h3>单人对战 AI</h3>
       <div class="sub" style="margin-top:0">选一组当你的角色，其他组全部由AI操作。你可以只操作幻身（篡者交给AI）、只操作篡者，或者两个都自己来。篡者卡用「篡者建卡」页填好的那张。${serverDraft() ? '<br>对局在服务器上运算，AI 也由服务器操作；关掉网页再打开可以接着打。' : ''}</div>
       ${draftOk ? `<div class="row">
@@ -7921,14 +8052,8 @@ body[data-tab=game] main{max-width:1800px}
         <label class="f">你操作<select id="srole"><option value="su">幻身和篡者</option><option value="s">只操作幻身</option><option value="u">只操作篡者</option></select></label>
         <label class="f">对手组数<select id="scount">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n + 1}" ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="f">地图<select id="smap">${maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
-        <button class="btn pri" data-a="gcreateSolo" style="align-self:flex-end">开始单人对战</button></div>` : '<div class="notice">先去「轮抓」页单机抓一轮，并在「幻身建卡」页完成建卡。</div>'}
-      <hr class="sep">
-      <h3>本地测试（一个人扮演所有组）</h3>
-      <div class="sub" style="margin-top:0">一个人同时扮演GM和所有组，在顶部切换视角，适合测规则。</div>
-      ${localOk ? `<div class="row"><label class="f">地图<select id="gmap">${maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
-        <label class="f">参与组数<select id="gcount">${[2, 3, 4, 5, 6, 7].map(n => `<option ${n === 4 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        <button class="btn pri" data-a="gcreateLocal" style="align-self:flex-end">开一局本地测试</button></div>` : '<div class="notice">先去「轮抓」页单机抓一轮，并在「幻身建卡」页完成建卡。</div>'}
-      ${online}`;
+        <button class="btn pri" data-a="gcreateSolo" style="align-self:flex-end">开始单人对战</button></div>` : '<div class="notice next"><span>单人对战要先完成一轮单机轮抓和幻身建卡。</span><span class="sp"></span><button class="btn" data-a="tab" data-k="draft">去轮抓</button></div>'}
+      <hr class="sep">${localTest}</details>`;
   }
   async function loadList() { try { const j = await api('/api/game/list'); GS.list = j.games; } catch (e) { GS.list = []; } if (S.tab === 'game') rerender(); }
 

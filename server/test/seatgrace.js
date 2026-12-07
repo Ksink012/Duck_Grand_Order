@@ -50,6 +50,21 @@ function listen(p) { const ctl = new AbortController(); (async () => { try { con
     await sleep(GRACE * 2.5);
     assert.equal((await get('/api/room/state?room=' + room + '&key=' + GM)).seats[0].taken, false, '断开推送后到时没有释放');
     console.log('✓ 断开推送后，过了保留时间才释放');
+
+    // 轮抓开始后：空出来的座位不接新人，只有原来的人能回去
+    const { id: r2 } = await post('/api/room/create', { key: GM, name: '中途加入测试', config: { seats: 3, picks: 2, keep: 1 }, cardIds: ids, seats: [{}, {}, {}] });
+    const p0 = await post('/api/room/join', { room: r2, seat: 0, name: '原玩家' });
+    const p1 = await post('/api/room/join', { room: r2, seat: 1, name: '一直在' });
+    const stop2 = listen(`/api/room/events?room=${r2}&token=${p1.token}`);
+    await post('/api/room/act', { room: r2, key: GM, action: { type: 'start' } });
+    await sleep(GRACE * 2.5);
+    assert.equal((await get('/api/room/state?room=' + r2 + '&key=' + GM)).seats[0].taken, false, '离线的原玩家没被释放');
+    await assert.rejects(post('/api/room/join', { room: r2, name: '路人' }), /只有原来的玩家/, '新人能坐进开始后的空座位');
+    await assert.rejects(post('/api/room/join', { room: r2, seat: 2, name: '路人' }), /只有原来的玩家/, '新人能指定座位加入');
+    const back = await post('/api/room/join', { room: r2, token: p0.token, name: '原玩家' });
+    assert.equal(back.seat, 0, '原玩家没回到自己的座位');
+    stop2();
+    console.log('✓ 轮抓开始后新人只能观战，原玩家能回到自己的座位');
     console.log('全部通过');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { await new Promise(r => { srv.once('exit', r); srv.kill('SIGKILL'); }); try { fs.rmSync(DATA, { recursive: true, force: true }); } catch (e) { /* */ } }
