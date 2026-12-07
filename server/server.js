@@ -563,6 +563,10 @@ function roomAct(room, who, action) {
         try { E.nextRound(st); } catch (e) { fail(400, errMsg(e)); }
         break;
       }
+      case 'assignLeftover': {
+        try { E.assignLeftover(st, action.mapping || []); } catch (e) { fail(400, errMsg(e)); }
+        break;
+      }
       default: fail(400, 'GM 不能做这个操作：' + action.type);
     }
   } else {

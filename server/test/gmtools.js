@@ -129,6 +129,32 @@ const ok = t => console.log('✓ ' + t);
     assert.equal(a.pickNo, 2, '没勾手动结算就该自动进下一抓');
     assert.equal(a.awaitGM, false);
     ok('默认全员选完自动进下一抓');
+    // ---- 余数卡：不进地图池，GM 逐张决定塞包 / 丢掉 ----
+    const { id: lr } = await post('/api/room/create', {
+      key: GM, name: '余数卡房', cardIds: CARD_IDS,
+      seats: [{ name: '空位1' }, { name: '空位2' }, { name: '空位3' }],
+      config: { seats: 3, picks: 3, keep: 2, leftover: 'assign' },
+    });
+    await post('/api/room/join', { room: lr, displayName: '人3' });
+    await gmAct(lr, { type: 'start' });
+    let l = await gmState(lr);
+    const poolN = Object.values(l.cards).filter(c => !c.location).length;
+    assert.equal(l.phase, 'leftover');
+    assert.ok(l.leftover.length > 0, '凑不齐一包时应该等 GM 分配');
+    assert.equal(l.leftover.length, poolN - l.packs.flat().length, '余数 = 轮抓池 − 已发包');
+    assert.equal(l.overflow.length, 0, '分配前不该进地图池');
+    const baseLen = l.packs[1].length;
+    const [keepCard, dropCard] = l.leftover;
+    await gmAct(lr, { type: 'assignLeftover', mapping: [{ card: keepCard, seat: 0 }, { card: dropCard, seat: null }] });
+    l = await gmState(lr);
+    assert.equal(l.phase, 'drafting');
+    assert.equal(l.leftover.length, 0);
+    assert.equal(l.packs[0].length, baseLen + 1, '留下的那张塞进 0 号包');
+    assert.ok(l.packs[0].includes(keepCard));
+    assert.equal(l.packs[1].length, baseLen);
+    assert.deepEqual(l.discarded, [dropCard]);
+    assert.equal(l.overflow.length, 0, '丢掉的卡不进地图池');
+    ok('余数卡：GM 逐张塞包 / 丢掉，且不进地图池');
   } finally {
     await stop();
   }

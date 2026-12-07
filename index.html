@@ -1346,15 +1346,51 @@ body[data-tab=game] main{max-width:1800px}
     if (size < cfg.picks) throw new Error(`每包只有${size}条，少于抓取轮数${cfg.picks}`);
     state.config.packSize = size;
     state.packs = packs;
-    state.overflow = overflow;
+    state.overflow = [];
+    state.discarded = [];
+    // 凑不齐一包的余数卡：不进地图池。field=旧规则(进场内池) discard=丢掉 random=随机塞进包 assign=等GM逐张分配
+    const mode = cfg.leftover || 'field';
+    if (mode === 'assign' && overflow.length) {
+      state.leftover = overflow;
+      state.phase = 'leftover';
+      log(state, `有 ${overflow.length} 张凑不齐一包，等 GM 决定塞进包还是丢掉`);
+      return state;
+    }
+    if (mode === 'field') state.overflow = overflow;
+    else if (mode === 'discard') state.discarded = overflow;
+    else if (mode === 'random') {
+      shuffle(state, overflow.slice()).forEach((id, i) => state.packs[i % state.seats.length].push(id));
+    } else state.overflow = overflow;
+    beginDrafting(state);
+    return state;
+  }
+  function beginDrafting(state) {
+    const cfg = state.config;
+    state.leftover = [];
     state.holder = state.seats.map((_, i) => i);
     state.phase = 'drafting';
     state.pickNo = 1;
     state.pickStartedAt = Date.now();
     state.packLog = [];
     recordRound(state);
-    log(state, `轮抓开始：${cfg.seats}人 × 每包${size}条，抓${cfg.picks}轮，保留${cfg.keep}项${cfg.manualRounds ? '；每轮由GM手动结算' : ''}`);
+    log(state, `轮抓开始：${cfg.seats}人 × 每包${cfg.packSize}条，抓${cfg.picks}轮，保留${cfg.keep}项${cfg.manualRounds ? '；每轮由GM手动结算' : ''}${(state.discarded || []).length ? `；${state.discarded.length} 张余数卡丢掉` : ''}`);
     advance(state);
+  }
+  /** 余数卡分配：mapping = [{card, seat|null}]，seat 为 null 表示丢掉。没写到的默认丢掉 */
+  function assignLeftover(state, mapping) {
+    if (state.phase !== 'leftover') throw new Error('现在不需要分配余数卡');
+    const left = state.leftover.slice();
+    const seen = new Set();
+    for (const m of mapping || []) {
+      if (!m || !left.includes(m.card) || seen.has(m.card)) continue;
+      seen.add(m.card);
+      if (m.seat == null) { state.discarded.push(m.card); continue; }
+      const seat = +m.seat;
+      if (!(seat >= 0 && seat < state.seats.length)) throw new Error('没有这个座位');
+      state.packs[seat].push(m.card);
+    }
+    for (const id of left) if (!seen.has(id)) state.discarded.push(id);
+    beginDrafting(state);
     return state;
   }
 
@@ -1821,6 +1857,7 @@ body[data-tab=game] main{max-width:1800px}
     v.packs = v.packs.map((pk, i) => (seat != null && state.holder[seat] === i) ? pk : pk.length);
     // 包记录：只给本人的（GM 直接拿 state，能看到全部）
     v.packLog = (state.packLog || []).map(r => ({ pickNo: r.pickNo, pack: seat != null ? (r.seats[seat] || []).slice() : [] }));
+    v.leftoverCount = (state.leftover || []).length; delete v.leftover;
     if (state.phase !== 'done' && state.phase !== 'building') v.field = state.field.length;
     // 卡牌正文：只给自己能看到的（当前包+自己的+场内），避免抓包看到别人的
     if (!showAll) {
@@ -1969,7 +2006,7 @@ body[data-tab=game] main{max-width:1800px}
     return state.field.map(id => { const c = state.cards[id]; return `【${c.name}】${c.hr ? '{高稀有度}' : ''}——${c.character}${c.source ? '（' + c.source + '）' : ''}\n${c.body}`; }).join('\n\n');
   }
 
-  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, legalPicks, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser };
+  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, assignLeftover, legalPicks, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SGEngine = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -5172,6 +5209,7 @@ body[data-tab=game] main{max-width:1800px}
   if (!S.setup.mode) S.setup.mode = 'packs';
   if (!Array.isArray(S.setup.packs)) S.setup.packs = [];
   if (!S.setup.randomN) S.setup.randomN = 4;
+  if (!S.setup.config.leftover) S.setup.config.leftover = 'assign';
   const saveLib = () => { S.lib.version = Math.max(S.lib.version || 0, SEED.version || 0); LS.set('lib', S.lib); if (S.server && S.gmIdentity?.role === 'admin') api('/api/library', { key: S.gmKey, library: S.lib }).catch(e => toast(e.message, 1)); };
   const saveSolo = () => LS.set('solo', S.draft);
   const gmCanDelete = item => S.gmIdentity?.role === 'admin' || (S.gmIdentity?.role === 'host' && item.host === S.gmIdentity.name);
@@ -5500,7 +5538,7 @@ body[data-tab=game] main{max-width:1800px}
   const TABS = [['online', '房间'], ['draft', '轮抓'], ['build', '幻身建卡'], ['usurper', '篡者建卡'], ['game', '对局'], ['lib', '素材库']];
   function renderTop() {
     const d = cur();
-    const ph = d ? { lobby: '等待开始', drafting: `第 ${d.pickNo}/${d.config.picks} 抓`, wishes: '职阶志愿', keeping: '保留阶段', building: '建卡阶段', done: '已完成' }[d.phase] : '';
+    const ph = d ? { lobby: '等待开始', leftover: '分配余数卡', drafting: `第 ${d.pickNo}/${d.config.picks} 抓`, wishes: '职阶志愿', keeping: '保留阶段', building: '建卡阶段', done: '已完成' }[d.phase] : '';
     document.body.classList.toggle('ingame', S.tab === 'game' && !!(window.SGGameUI && SGGameUI.hasGame && SGGameUI.hasGame()));
     $('#top').innerHTML = `
       <div class="brand"><b>时缝之战</b><span>圣杯杀</span></div>
@@ -5936,7 +5974,7 @@ body[data-tab=game] main{max-width:1800px}
               : setupPacks().map(p => `<span class="pill">${esc(p)}</span>`).join('')}
           </div>
           <div class="stat"><b>${pool.length}</b><span>条进入轮抓池，其中★ ${hr} 条${prizes.length ? `；另有 ${prizes.length} 条地点大奖不参与轮抓（整包 ${all.length} 条）` : ''}</span></div>
-          <div class="notice ${okSize ? '' : 'red'}" style="margin-bottom:22px">${okSize ? `轮抓池 <b>${pool.length}</b> 条 ÷ ${seats} 座 = <b>每包 ${size} 张</b>，一共 ${seats}×${size}=${seats * size} 张发进包；抓 ${cfg.picks} 轮后每包剩 ${size - cfg.picks} 张${pool.length - seats * size > 0 ? `，余下 <b>${pool.length - seats * size}</b> 张凑不齐一包，不开包、开局直接进场内池` : '，正好整除'}` : `<b>条目不够</b>：至少要 ${seats}×${cfg.picks}=${seats * cfg.picks} 条。`}${prizes.length ? `<br>「${esc(packLabel)}」一共 <b>${all.length}</b> 条，其中 <b>${prizes.length}</b> 条是地点大奖：不参与轮抓、开局直接放进各地点的奖池，所以轮抓池是 <b>${pool.length}</b> 条。` : `<br>「${esc(packLabel)}」没有地点大奖，${all.length} 条全部进轮抓池。`}</div>
+          <div class="notice ${okSize ? '' : 'red'}" style="margin-bottom:22px">${okSize ? `轮抓池 <b>${pool.length}</b> 条 ÷ ${seats} 座 = <b>每包 ${size} 张</b>，一共 ${seats}×${size}=${seats * size} 张发进包；抓 ${cfg.picks} 轮后每包剩 ${size - cfg.picks} 张${pool.length - seats * size > 0 ? `，余下 <b>${pool.length - seats * size}</b> 张凑不齐一包：${{ assign: '开局后由 GM 逐张决定塞进哪个包还是丢掉（不进地图池）', random: '随机塞进各包（不进地图池）', discard: '直接丢掉，不进任何池', field: '开局直接进场内池（旧规则）' }[cfg.leftover || 'assign']}` : '，正好整除'}` : `<b>条目不够</b>：至少要 ${seats}×${cfg.picks}=${seats * cfg.picks} 条。`}${prizes.length ? `<br>「${esc(packLabel)}」一共 <b>${all.length}</b> 条，其中 <b>${prizes.length}</b> 条是地点大奖：不参与轮抓、开局直接放进各地点的奖池，所以轮抓池是 <b>${pool.length}</b> 条。` : `<br>「${esc(packLabel)}」没有地点大奖，${all.length} 条全部进轮抓池。`}</div>
           <div class="small muted" style="margin-bottom:8px">按角色勾选（v3.5 的标准配置是 15 个角色×6 + 1 条独立高稀有 = 91 条 = 7包×13）</div>
           <div class="list">${names.map(n => {
             const g = groups[n];
@@ -5956,6 +5994,7 @@ body[data-tab=game] main{max-width:1800px}
               <label class="f">抓取轮数<input type="number" min="1" max="30" value="${cfg.picks}" data-on="cfg" data-k="picks"></label>
               <label class="f">最终保留<input type="number" min="1" max="30" value="${cfg.keep}" data-on="cfg" data-k="keep"></label>
               <label class="f">每包条数（0=自动）<input type="number" min="0" max="40" value="${cfg.packSize}" data-on="cfg" data-k="packSize"></label>
+              <label class="f">凑不齐一包的余数卡<select data-on="cfg" data-k="leftover">${[['assign', '手动分配（GM 逐张：塞进包 / 丢掉）'], ['random', '随机塞进包'], ['discard', '丢掉，不进任何池'], ['field', '进场内池（旧规则）']].map(([k, n]) => `<option value="${k}" ${(cfg.leftover || 'assign') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
               <label class="f">传包方向<select data-on="cfg" data-k="passMode">${[['left', '始终传给下一位'], ['right', '始终传给上一位'], ['alternate', '每轮交替']].map(([k, n]) => `<option value="${k}" ${cfg.passMode === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
               ${forOnline ? `<label class="f">每抓限时（秒，0=不限）<input type="number" min="0" max="600" value="${cfg.timer}" data-on="cfg" data-k="timer"></label>` : '<span></span>'}
             </div>
@@ -5996,6 +6035,7 @@ body[data-tab=game] main{max-width:1800px}
   function flowStep(d) {
     if (!d) return 'draft';
     if (d.phase === 'lobby') return 'room';
+    if (d.phase === 'leftover') return 'room';
     if (d.phase === 'drafting') return 'draft';
     if (d.phase === 'wishes') return 'wish';
     if (d.phase === 'keeping') return 'keep';
@@ -6063,6 +6103,7 @@ body[data-tab=game] main{max-width:1800px}
     } else if (!d) {
       return renderSetup(false);
     }
+    if (d && d.phase === 'leftover') return (!isOnline() || mySeat() == null) ? renderLeftover(d) : renderLeftoverWait(d);
     if (d.phase === 'drafting') return (mySeat() == null ? renderGMBoard(d) : renderPick(d));
     if (d.phase === 'wishes') return mySeat() == null ? renderGMBoard(d) : renderWishes(d);
     if (d.phase === 'keeping') return (mySeat() == null ? renderGMBoard(d) : renderKeep(d));
@@ -6215,10 +6256,11 @@ body[data-tab=game] main{max-width:1800px}
     const body = log.slice().reverse().map(r => {
       const pk = pkOf(r);
       const now = d.phase === 'drafting' && r.pickNo === d.pickNo;
-      return `<div class="panel" style="margin-bottom:10px"><div class="row"><b>第 ${r.pickNo} 抓</b>${now ? ' <span class="pill open">当前这包</span>' : ''}<span class="sp"></span><span class="muted small">${pk.length} 张</span></div>
+      return `<details class="panel" style="margin-bottom:10px" ${now ? 'open' : ''}>
+        <summary style="cursor:pointer;padding:2px 0"><b>第 ${r.pickNo} 抓</b>${now ? ' <span class="pill open">当前这包</span>' : ''} <span class="muted small">${pk.length} 张 · 点这里展开/收起</span></summary>
         <div class="list" style="margin-top:8px">${pk.map(id => packCardRow(d, id, editable && now
           ? `<button class="btn sm ${sel === id ? 'pri' : 'ghost'}" data-a="pickForCard" data-i="${seat}" data-k="${esc(id)}">${sel === id ? '已抓这张' : '抓这张'}</button>`
-          : '')).join('') || '<div class="li"><span class="dim small">空</span></div>'}</div></div>`;
+          : '')).join('') || '<div class="li"><span class="dim small">空</span></div>'}</div></details>`;
     }).join('');
     const mine = mySeat() === seat;
     const title = editable ? `${seat + 1}. ${esc(d.seats[seat].name)} · 包详情` : mine ? '我的包记录' : `${seat + 1}. ${esc(d.seats[seat].name)} · 包记录`;
@@ -6226,6 +6268,26 @@ body[data-tab=game] main{max-width:1800px}
       <div class="small muted" style="margin-bottom:12px">${editable ? '每张都展开正文；当前这一包右边点「抓这张」就替他抓/换抓。撤销用面板上的「撤销这一抓」。' : '每一抓拿到的包都留在这里，技能正文直接展开，随时回来看。'}</div>
       ${body || '<div class="empty">还没有记录，轮抓开始后会出现。</div>'}`);
     const box = bg.querySelector('.modal'); if (box) { box.style.maxWidth = '860px'; box.style.width = 'min(860px, 94vw)'; }
+  }
+  // 发牌前：GM 决定余数卡塞进哪个包，或者丢掉（不进地图池）
+  function renderLeftover(d) {
+    const ids = d.leftover || [];
+    const sel = S.leftoverSel = S.leftoverSel || {};
+    const pickOf = id => (sel[id] === '' || sel[id] == null) ? null : +sel[id];
+    const add = d.seats.map(() => 0);
+    ids.forEach(id => { const s = pickOf(id); if (s != null) add[s]++; });
+    const sizes = d.seats.map((s, i) => {
+      const pk = d.packs[i];
+      return `第${i + 1}包 ${(Array.isArray(pk) ? pk.length : 0) + add[i]} 张`;
+    });
+    return `<div class="banner"><div><div class="big">发牌前：${ids.length} 张凑不齐一包</div><div class="muted small">这些卡不进地图池。想留就选塞进哪个包（那包会多一张），不想要就丢掉。分配完就开始抓。</div></div><span class="sp"></span>
+      <button class="btn" data-a="leftoverRandom">随机塞进包</button><button class="btn" data-a="leftoverDrop">全部丢掉</button><button class="btn pri" data-a="leftoverGo">按这个分配，开始抓</button></div>
+      <div class="panel"><div class="small muted" style="margin-bottom:8px">${sizes.join('　')}</div>
+        <div class="list">${ids.map(id => packCardRow(d, id, `<select data-on="leftoverPick" data-k="${esc(id)}" style="padding:4px 8px">
+          <option value="">丢掉</option>${d.seats.map((s, i) => `<option value="${i}" ${String(sel[id]) === String(i) ? 'selected' : ''}>塞进 ${i + 1} 号包（${esc(s.name)}）</option>`).join('')}</select>`)).join('')}</div></div>`;
+  }
+  function renderLeftoverWait(d) {
+    return `<div class="banner"><div><div class="big">等待 GM 分配 ${d.leftoverCount ?? 0} 张余数卡</div><div class="muted small">这些卡不会进地图池；GM 决定塞进哪个包或丢掉，分配完就开始抓。</div></div></div>`;
   }
   function renderGMBoard(d) {
     const waiting = d.phase === 'drafting' ? d.seats.filter((s, i) => !E.seatReady(d, i)).length : 0;
@@ -6641,8 +6703,11 @@ body[data-tab=game] main{max-width:1800px}
     groupDetail(t) { groupDetail(t.dataset.k); },
     async soloStart() {
       const st = S.setup;
-      // 单人没有 GM，手动结算会卡死，这里直接关掉
-      const config = Object.assign({}, st.config, { draftOnly: st.soloMode === 'draft', manualRounds: false });
+      // 单人没有 GM：手动结算关掉；余数卡也不会有人逐张分配，改成随机塞包
+      const config = Object.assign({}, st.config, {
+        draftOnly: st.soloMode === 'draft', manualRounds: false,
+        leftover: st.config.leftover === 'assign' ? 'random' : (st.config.leftover || 'random'),
+      });
       const cards = setupPool();
       if (S.server) { // 有服务器时，单人轮抓也在服务器上算（AI代抓、配包都在服务器）
         try {
@@ -6818,6 +6883,30 @@ body[data-tab=game] main{max-width:1800px}
       } catch (e) { toast(e.message, 1); }
     },
     watchSeat(t) { enterRoomView(Object.assign({}, S.online, { as: +t.dataset.i, watch: true })); },
+    leftoverRandom() {
+      const d = cur(); if (!d) return;
+      const sel = S.leftoverSel = S.leftoverSel || {};
+      (d.leftover || []).forEach(id => { sel[id] = String(Math.floor(Math.random() * d.seats.length)); });
+      render();
+    },
+    leftoverDrop() {
+      const d = cur(); if (!d) return;
+      const sel = S.leftoverSel = S.leftoverSel || {};
+      (d.leftover || []).forEach(id => { sel[id] = ''; });
+      render();
+    },
+    async leftoverGo() {
+      const d = cur(); if (!d) return;
+      const sel = S.leftoverSel || {};
+      const mapping = (d.leftover || []).map(id => ({ card: id, seat: sel[id] === '' || sel[id] == null ? null : +sel[id] }));
+      try {
+        if (isOnline()) {
+          const j = await api('/api/room/act', { room: S.online.room, key: S.gmKey, action: { type: 'assignLeftover', mapping } });
+          if (j.view) applyView(j.view);
+        } else { E.assignLeftover(d, mapping); saveSolo(); render(); }
+        S.leftoverSel = {};
+      } catch (e) { toast(e.message, 1); }
+    },
     gmKick(t) { dispatch({ type: 'kick', seat: +t.dataset.i }); },
     startDraftCapture() { return dispatch({ type: 'startDraftCapture' }); },
     async downloadDraftCapture() {
@@ -6907,6 +6996,7 @@ body[data-tab=game] main{max-width:1800px}
     },
     randomN(el) { S.setup.randomN = Math.max(1, Math.min(12, +el.value || 4)); LS.set('setup', S.setup); },
     watchAs(el) { enterRoomView(Object.assign({}, S.online, { as: el.value === '' ? null : +el.value, watch: true })); },
+    leftoverPick(el) { (S.leftoverSel = S.leftoverSel || {})[el.dataset.k] = el.value; render(); },
     libType(el) { S.libType = el.value; render(); },
     async libImportJSON(el) { const f = el.files[0]; if (!f) return; try { const j = JSON.parse(await readText(f)); if (!j.cards) throw new Error('不是素材库JSON'); S.lib = j; saveLib(); render(); toast('素材库已导入'); } catch (e) { toast(e.message, 1); } },
     inc(el) { S.setup.include[el.dataset.k] = el.checked; LS.set('setup', S.setup); render(); },
