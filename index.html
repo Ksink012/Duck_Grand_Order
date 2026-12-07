@@ -6218,8 +6218,9 @@ body[data-tab=game] main{max-width:1800px}
     const picker = `<label class="chk">视角 <select data-on="watchAs" style="padding:3px 6px"><option value="">全场总览</option>${seats.map((s, i) => `<option value="${i}" ${d.watchSeat === i ? 'selected' : ''}>${i + 1} · ${esc(s.name)}${s.bot ? '（AI）' : ''}</option>`).join('')}</select></label>`;
     const head = `<div class="banner"><div><h2>${esc(d.room?.name || d.name || '观战')}</h2><div class="muted">${draftProgress(d)}${d.watchSeat != null ? ` · 只读看 ${d.watchSeat + 1} 号位` : ''}</div></div><span class="sp"></span>${picker}
       ${d.game ? `<button class="btn" data-a="gameSpectate" data-k="${esc(d.game)}">观战对局</button>` : ''}</div>`;
-    if (d.watchSeat != null && seats[d.watchSeat]) return head + renderWatchSeat(d, d.watchSeat);
-    return head + `<div class="list watch-rows">${seats.map((s, i) => `<div class="li"><span class="no">${i + 1}</span><span class="t">${esc(s.name)}</span><span class="muted">${d.phase === 'lobby' ? (s.bot ? 'AI' : s.taken ? '已入座' : '空位') : `${s.pickCount} 项 · ${s.ready ? '已完成' : '操作中'}`}</span>${d.phase === 'lobby' ? '' : `<button class="btn sm ghost" data-a="watchSeat" data-i="${i}">看这一家</button>`}</div>`).join('')}</div>`;
+    const tabs = `<div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 12px">${`<button class="btn sm ${d.watchSeat == null ? 'pri' : 'ghost'}" data-a="watchOverview">全场总览</button>` + seats.map((s, i) => `<button class="btn sm ${d.watchSeat === i ? 'pri' : 'ghost'}" data-a="watchSeat" data-i="${i}">${i + 1} · ${esc(s.name)}</button>`).join('')}</div>`;
+    if (d.watchSeat != null && seats[d.watchSeat]) return head + tabs + renderWatchSeat(d, d.watchSeat);
+    return head + tabs + `<div class="list watch-rows">${seats.map((s, i) => `<div class="li"><span class="no">${i + 1}</span><span class="t">${esc(s.name)}</span><span class="muted">${d.phase === 'lobby' ? (s.bot ? 'AI' : s.taken ? '已入座' : '空位') : `${s.pickCount} 项 · ${s.ready ? '已完成' : '操作中'}`}</span>${d.phase === 'lobby' ? '' : `<button class="btn sm ghost" data-a="watchSeat" data-i="${i}">看这一家</button>`}</div>`).join('')}</div>`;
   }
   // 指定视角观战：看到的内容和本人完全一样，但不能操作
   function renderWatchSeat(d, seat) {
@@ -6228,7 +6229,7 @@ body[data-tab=game] main{max-width:1800px}
     const sel = s.selection && d.cards[s.selection];
     const head = draftHead(d, d.phase === 'drafting' ? `第${cn(d.pickNo)}抓` : '观战', `${seat + 1} 号位`, `已抓 ${s.picks.length} 项 ${timerHTML(d)}`);
     if (d.phase === 'lobby') return head + `<div class="notice">${seat + 1}. ${esc(s.name)}：还没开局。</div>`;
-    return head + `<div class="notice" style="margin-bottom:14px">你在看 <b>${seat + 1}. ${esc(s.name)}</b> 的视角：内容和本人一样，但<b>不能操作</b>。<button class="btn sm ghost" data-a="myPacks">这一家的包记录</button></div>
+    return head + `<div class="notice" style="margin-bottom:14px">你在看 <b>${seat + 1}. ${esc(s.name)}</b> 的视角：内容和本人一样，但<b>不能操作</b>。要换视角，点上面的座位按钮（或右上角「视角」下拉）。<button class="btn sm ghost" data-a="myPacks">这一家的包记录</button></div>
       ${sel ? `<div class="notice"><b>本轮已抓【${esc(sel.name)}】</b></div>` : ''}
       <div class="split">
         <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'peekCard', sel: id === s.selection })).join('') || '<div class="dim small">这个座位现在手里没有包</div>'}</div>
@@ -6575,7 +6576,7 @@ body[data-tab=game] main{max-width:1800px}
   function usurperText() { return E.usurperText(usurperModel()); }
 
   // ---------------- 联机页 ----------------
-  const ROOM_PHASES = { lobby: '等待开始', drafting: '轮抓中', keeping: '选择保留', building: '建卡中', done: '已完成' };
+  const ROOM_PHASES = { lobby: '等待开始', leftover: '分配余数卡', drafting: '轮抓中', wishes: '职阶志愿', keeping: '选择保留', building: '建卡中', done: '已完成' };
   const draftProgress = d => d.phase === 'drafting' && d.pickNo ? ('第 ' + d.pickNo + ' / ' + d.config.picks + ' 抓') : ROOM_PHASES[d.phase];
   const invitedRoom = new URL(location.href).searchParams.get('room');
   function renderOnline() {
@@ -6883,6 +6884,7 @@ body[data-tab=game] main{max-width:1800px}
       } catch (e) { toast(e.message, 1); }
     },
     watchSeat(t) { enterRoomView(Object.assign({}, S.online, { as: +t.dataset.i, watch: true })); },
+    watchOverview() { enterRoomView({ room: S.online.room, watch: true }); },
     leftoverRandom() {
       const d = cur(); if (!d) return;
       const sel = S.leftoverSel = S.leftoverSel || {};
