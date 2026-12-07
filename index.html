@@ -65,6 +65,15 @@ a{color:var(--text)}
 .myres{margin:6px 0 10px}.myres .row{margin-bottom:12px}
 .startp{display:flex;flex-direction:column;gap:16px;margin:14px 0 6px}.startp .btn.wide{width:100%;justify-content:center;min-height:46px;font-size:15px}
 .tab.lib{margin-left:auto}
+/* 两层导航：上面是模式（房间 / 单人），下面是这个模式里的步骤 */
+.top{flex-wrap:wrap;row-gap:0}
+.tab.mode{font-size:15px;letter-spacing:1px}
+.tab.mode small{font-size:11px;color:var(--dim);margin-left:6px;letter-spacing:0}
+.tab.mode.on small{color:var(--gilt)}
+.tabs.subnav{flex:0 0 calc(100% + 80px);order:9;gap:22px;padding:11px 40px 0;border-top:1px solid var(--line);margin:0 -40px;box-sizing:border-box}
+@media(max-width:760px){.tabs.subnav{flex-basis:calc(100% + 24px);margin:0 -12px;padding-inline:12px}}
+.tabs.subnav .steps{margin:0}
+.tabs.subnav .tab{padding-bottom:11px;font-size:13.5px}
 .conn{font-size:12px;color:var(--dim);white-space:nowrap;padding-bottom:14px}
 .conn i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--dim);margin-right:7px;vertical-align:2px}
 .conn.on i{background:var(--ok)}
@@ -5234,6 +5243,9 @@ body[data-tab=game] main{max-width:1800px}
     lib: (() => { const l = LS.get('lib', null); return l && l.cards && (l.version || 0) >= (SEED.version || 0) ? l : JSON.parse(JSON.stringify(SEED)); })(),
     draft: LS.get('solo', null),      // 单机轮抓状态
     online: LS.get('online', null),   // {room, token, seat}、{room, gm:true} 或 {room, watch:true}
+    // 两种模式各管各的进度：房间 = 联网（S.online/S.view），单人 = 本地（S.draft/本地对局）
+    mode: LS.get('mode', null),        // 'room' | 'solo'
+    modeTab: LS.get('modeTab', {}),    // 每种模式上次停在哪一页，切回来时回到那里
     view: null,                        // 联机视图
     es: null,
     sel: null, keepSel: [], peek: false,
@@ -5265,10 +5277,24 @@ body[data-tab=game] main{max-width:1800px}
   const gmCanDelete = item => S.gmIdentity?.role === 'admin' || (S.gmIdentity?.role === 'host' && item.host === S.gmIdentity.name);
   const gmCanManage = item => gmCanDelete(item) || (S.gmIdentity?.role === 'host' && item.sharedWithHosts);
 
-  const isOnline = () => !!(S.online && S.online.room);
-  const cur = () => isOnline() ? S.view : S.draft;
-  const mySeat = () => isOnline() ? (S.online.seat != null ? S.online.seat : null) : 0;
-  const amGM = () => isOnline() ? !!S.online.gm : true;
+  if (S.mode !== 'room' && S.mode !== 'solo') S.mode = S.online && !S.online.solo ? 'room' : (S.draft || S.online?.solo) ? 'solo' : 'room';
+  // 连着某个房间（不管现在看的是哪个模式）
+  const roomLive = () => !!(S.online && S.online.room);
+  // 当前模式下是不是在看服务器上的房间：房间模式看联网房间；单人模式只有旧版「服务器运算的单人」才算
+  const isOnline = () => roomLive() && (S.online.solo ? S.mode === 'solo' : S.mode === 'room');
+  const cur = () => isOnline() ? S.view : S.mode === 'solo' ? S.draft : null;
+  function setMode(m) {
+    if (m !== 'room' && m !== 'solo') return;
+    if (S.mode !== m) {
+      S.modeTab[S.mode] = S.tab;
+      S.mode = m; S.sel = null; S.peekId = null; S.keepSel = [];
+      S.tab = S.modeTab[m] || (m === 'room' ? 'online' : 'draft');
+    }
+    if (m === 'solo' && S.tab === 'online') S.tab = 'draft';
+    LS.set('mode', m); LS.set('modeTab', S.modeTab); LS.set('tab', S.tab);
+  }
+  const mySeat = () => isOnline() ? (S.online.seat != null ? S.online.seat : null) : S.mode === 'solo' ? 0 : null;
+  const amGM = () => isOnline() ? !!S.online.gm : S.mode === 'solo';
 
   // ---------------- 网络 ----------------
   // 针对国内网络：请求超时自动重试（带同一个操作编号，服务器只执行一次，不会重复出牌）；
@@ -5370,7 +5396,7 @@ body[data-tab=game] main{max-width:1800px}
       if (from) S.recoveredProfile = Object.fromEntries([...E.PROFILE_KEYS, 'wishes', 'tactic'].filter(k => k in from).map(k => [k, from[k]]));
       toast(`原座位已被占用，已换到 ${o.seat + 1} 号位`);
     }
-    S.roomError = ''; S.resumeOffer = ''; S.tab = 'draft'; connect(); render(); window.scrollTo(0, 0);
+    S.roomError = ''; S.resumeOffer = ''; S.mode = o.solo ? 'solo' : 'room'; S.tab = 'draft'; LS.set('mode', S.mode); connect(); render(); window.scrollTo(0, 0);
   }
   async function resumeRoom(room, previous) {
     const o = await api('/api/room/resume', { room, token: previous?.token });
@@ -5387,12 +5413,12 @@ body[data-tab=game] main{max-width:1800px}
     showRoomList(why || '房间已关闭');
   }
   function showRoomList(message, room = '') {
-    setRoom(null); S.tab = 'online'; S.roomError = message; S.resumeOffer = room;
+    setRoom(null); S.mode = 'room'; LS.set('mode', 'room'); S.tab = 'online'; S.roomError = message; S.resumeOffer = room;
     render(); refreshRooms();
   }
   function connect() {
     if (S.es) { S.es.close(); S.es = null; }
-    if (!isOnline()) return;
+    if (!roomLive()) return;
     const o = S.online;
     const q = o.gm ? `key=${encodeURIComponent(S.gmKey)}` : o.watch ? ('watch=1' + (o.as != null ? `&as=${+o.as}` : '')) : `token=${encodeURIComponent(o.token)}`;
     S.es = live(`/api/room/events?room=${encodeURIComponent(o.room)}&${q}`, v => { if (S.online === o) applyView(v); }, setConn, why => connectionLost(o, why));
@@ -5457,13 +5483,13 @@ body[data-tab=game] main{max-width:1800px}
     S.clockSkew = v.serverNow - Date.now();
     nextPick(prev, v);
     if (prev && prev.pickNo !== v.pickNo) S.sel = null;
-    if (prev && prev.phase !== v.phase && !S.online?.watch) onPhaseChange(v.phase);
+    if (prev && prev.phase !== v.phase && !S.online?.watch && isOnline()) onPhaseChange(v.phase);
     // 同一个房间开了对局：入座的玩家自动进入自己那一组
     if (v.gameStarted && v.game && v.gameSeat && window.SGGameUI && !SGGameUI.inGame(v.game, v.gameSeat.token) && isRoomPlayer(S.online) && S.autoGameToken !== v.gameSeat.token) {
       S.autoGame = v.game;
       S.autoGameToken = v.gameSeat.token;
       SGGameUI.enterGame({ game: v.game, token: v.gameSeat.token, group: v.gameSeat.group, role: 's' });
-      S.tab = 'game'; LS.set('tab', 'game'); toast('对局开始了！已进入你们组');
+      setMode('room'); S.tab = 'game'; LS.set('tab', 'game'); toast('对局开始了！已进入你们组');
     }
     render();
   }
@@ -5608,9 +5634,11 @@ body[data-tab=game] main{max-width:1800px}
     const sel = keepId ? [ae.selectionStart, ae.selectionEnd] : null;
     $('#top').innerHTML = `
       <div class="brand"><b>时缝之战</b><span>圣杯杀</span></div>
-      <nav class="tabs" aria-label="主导航">${navHTML(d)}</nav>
-      <div class="conn ${isOnline() && S.connected ? 'on' : ''}"><i></i>${isOnline() ? `${S.online.solo ? '单人（服务器运算）' : `联机 · 房间 ${esc(S.online.room)}`}${S.online.gm ? ' · GM' : ''}${S.connected ? '' : ' · 重连中…'}` : (S.server ? '联机大厅' : '单机模式')}${ph ? ' · ' + ph : ''}</div>
-      ${accountCorner()}`;
+      <nav class="tabs modes" aria-label="模式">${modeHTML()}${libTab()}</nav>
+      <div class="conn ${isOnline() && S.connected ? 'on' : ''}"><i></i>${isOnline() ? `${S.online.solo ? '单人（服务器运算）' : `联机 · 房间 ${esc(S.online.room)}`}${S.online.gm ? ' · GM' : ''}${S.connected ? '' : ' · 重连中…'}` : S.mode === 'room' ? '联机大厅' : '单机 · 本地'}${ph ? ' · ' + ph : ''}</div>
+      ${accountCorner()}
+      ${S.tab === 'lib' ? '' : `<nav class="tabs subnav" aria-label="${S.mode === 'room' ? '房间流程' : '单人流程'}">${navHTML(d)}</nav>`}`;
+    document.documentElement.style.setProperty('--topH', ($('#top').offsetHeight + 12) + 'px');
     if (keepId) { const el = $('#' + keepId); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* */ } } }
   }
   // 右上角账号：没登录显示「登录」，登录后显示名字；点开是一个小面板（登录/注册表单，或我的对局、改密码、退出）
@@ -6130,33 +6158,47 @@ body[data-tab=game] main{max-width:1800px}
   // 做完的打勾、当前的高亮、还没轮到的变暗不能点（悬停说明原因）。大厅和素材库放在两边，不算步骤。
   const FLOW = [['draft', '轮抓', ['draft', 'wish', 'keep']], ['build', '幻身建卡', ['build']], ['usurper', '篡者建卡', ['us']], ['game', '对局', ['game']]];
   const SUBSTEP = { wish: '职阶志愿', keep: '保留' };
-  function navHTML(d) {
-    const watch = S.online?.watch;
-    const gm = !!S.online?.gm;
-    const showLobby = S.server || isOnline();
+  // 顶部第一行：两种模式。房间 = 联网，单人 = 本地，各自有自己的进度
+  function modeHTML() {
+    const showRoom = S.server || roomLive();
+    const m = (k, n, note) => `<button class="tab mode ${S.mode === k && S.tab !== 'lib' ? 'on' : ''}" data-a="mode" data-k="${k}">${n}${note ? `<small>${esc(note)}</small>` : ''}</button>`;
+    const roomNote = roomLive() && !S.online.solo ? S.online.room : '';
+    const soloNote = S.draft && S.draft.phase !== 'done' ? '进行中' : '';
+    return (showRoom ? m('room', '房间', roomNote) : '') + m('solo', '单人', soloNote);
+  }
+  function libTab() {
     const showLib = !roomFlow() || S.online?.gm || !!S.gmIdentity;
+    return showLib && !(isOnline() && S.online?.watch) ? `<button class="tab lib ${S.tab === 'lib' ? 'on' : ''}" data-a="tab" data-k="lib">素材库</button>` : '';
+  }
+  // 第二行：当前模式下的步骤 ① 轮抓 › ② 幻身建卡 › ③ 篡者建卡 › ④ 对局（房间模式前面多一个「大厅」）
+  function navHTML(d) {
+    const watch = isOnline() && S.online?.watch;
+    const gm = isOnline() && !!S.online?.gm;
+    const room = S.mode === 'room';
     const tab = (k, inner, cls = '', title = '') => `<button class="tab ${cls} ${S.tab === k ? 'on' : ''}" ${S.tab === k ? 'aria-current="page"' : ''} data-a="tab" data-k="${k}" ${title ? `title="${esc(title)}"` : ''}>${inner}</button>`;
-    const lobby = showLobby ? tab('online', roomFlow() ? '房间' : '大厅', 'side') : '';
-    const lib = showLib && !watch ? tab('lib', '素材库', 'side lib') : '';
-    // 没有进行中的轮抓：各页都能自由去（单机测试、对局大厅等）
+    const off = (mark, n, why) => `<button class="tab step later" disabled title="${esc(why)}"><i>${mark}</i><span class="lbl">${n}</span></button>`;
+    const lobby = room ? tab('online', '大厅', 'side') : '';
+    const join = list => `<span class="steps">${list.join('<span class="sar" aria-hidden="true">›</span>')}</span>`;
+    // 房间模式还没进房间：步骤都不能点
+    if (room && !isOnline()) return lobby + join(FLOW.map(([k, n], idx) => off(idx + 1, n, '先在大厅加入一个房间')));
+    // 轮抓还没开始（房间等人 / 单人还没开局）也算在第 ① 步
     const live = d && d.phase !== 'lobby' && d.phase !== 'leftover' && !(d.config.draftOnly && d.phase === 'done');
     const step = live ? flowStep(d) : null;
-    const at = live ? FLOW.findIndex(f => f[2].includes(step)) : -1;
+    const at = live ? FLOW.findIndex(f => f[2].includes(step)) : 0;
     const built = d && ['building', 'done'].includes(d.phase);
-    const steps = FLOW.filter(([k]) => !watch || ['draft', 'game'].includes(k)).map(([k, n], i) => {
+    const steps = FLOW.filter(([k]) => !watch || ['draft', 'game'].includes(k)).map(([k, n]) => {
       const idx = FLOW.findIndex(f => f[0] === k);
-      if (!live) return tab(k, `<i>${idx + 1}</i><span class="lbl">${n}</span>`, 'step');
       const st = idx < at ? 'done' : idx === at ? 'cur' : 'later';
       // 轮抓结束后建卡/篡者页随时能回去改；篡者卡不依赖轮抓，什么时候都能先填
-      // 单人：建完幻身就能去对局（篡者不填就用默认的）；联机要等交完篡者卡
-      const open = idx <= at || (built && k === 'build') || k === 'usurper' || (k === 'game' && !roomFlow() && at >= 2);
-      const why = { build: '轮抓、职阶志愿、保留都完成后才能建卡', game: watch ? '对局开始后可以观战' : gm ? '先等大家交完卡' : '交完幻身卡和篡者卡后才能进对局' }[k] || '';
-      const sub = idx === at && SUBSTEP[step] ? `<small>· ${SUBSTEP[step]}</small>` : '';
+      // 单人：建完幻身就能去对局（篡者不填就用默认的）；还没开局时对局页也能进（本地测试、接着打上一局）
+      const open = idx <= at || (built && k === 'build') || k === 'usurper' || (k === 'game' && !room && (at >= 2 || !live));
+      const why = { build: live ? '轮抓、职阶志愿、保留都完成后才能建卡' : '先完成一轮轮抓', game: watch ? '对局开始后可以观战' : gm ? '先等大家交完卡' : '交完幻身卡和篡者卡后才能进对局' }[k] || '';
+      const sub = live && idx === at && SUBSTEP[step] ? `<small>· ${SUBSTEP[step]}</small>` : '';
       const mark = st === 'done' ? '✓' : idx + 1;
-      if (!open) return `<button class="tab step later" disabled title="${esc(why)}"><i>${mark}</i><span class="lbl">${n}</span></button>`;
+      if (!open) return off(mark, n, why);
       return tab(k, `<i>${mark}</i><span class="lbl">${n}</span>${sub}`, 'step ' + st);
     });
-    return lobby + `<span class="steps">${steps.join('<span class="sar" aria-hidden="true">›</span>')}</span>` + lib;
+    return lobby + join(steps);
   }
   // 「下一步」提示：根据现在的位置给一个按钮
   function nextStepHTML(d) {
@@ -6794,9 +6836,10 @@ body[data-tab=game] main{max-width:1800px}
 
   // ---------------- 事件 ----------------
   const A = {
-    tab(t) { S.tab = t.dataset.k; LS.set('tab', S.tab); if (S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0); },
-    practice() { S.setupView = 'solo'; S.tab = 'draft'; render(); window.scrollTo(0, 0); },
-    roomSetup() { S.setupView = 'room'; S.tab = 'draft'; render(); window.scrollTo(0, 0); },
+    mode(t) { setMode(t.dataset.k); if (S.mode === 'room' && S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0); },
+    tab(t) { if (t.dataset.k === 'online') setMode('room'); S.tab = t.dataset.k; LS.set('tab', S.tab); if (S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0); },
+    practice() { setMode('solo'); S.setupView = 'solo'; S.tab = 'draft'; render(); window.scrollTo(0, 0); },
+    roomSetup() { setMode('room'); S.setupView = 'room'; S.tab = 'draft'; render(); window.scrollTo(0, 0); },
     importOpen() { importModal(); },
     newPack() { if (S.gmKey) createPackModal(); },
     editPack() { if (S.gmKey && setupPack()) createPackModal(setupPack()); },
@@ -6824,19 +6867,7 @@ body[data-tab=game] main{max-width:1800px}
         leftover: st.config.leftover === 'assign' ? 'random' : (st.config.leftover || 'random'),
       });
       const cards = setupPool();
-      if (S.server) { // 有服务器时，单人轮抓也在服务器上算（AI代抓、配包都在服务器）
-        try {
-          const j = await api('/api/solo/draft', { cards, config, seats: st.seats.slice(0, st.config.seats).map(s => ({ name: s.name, style: s.style || 'balanced' })) });
-          S.online = { room: j.id, token: j.token, seat: j.seat, solo: true }; LS.set('online', S.online);
-          S.view = null; S.sel = null; connect(); render(); window.scrollTo(0, 0);
-          return;
-        } catch (e) {
-          // 服务器拒绝（有状态码）就提示；完全连不上就退回本机轮抓，单人模式不依赖服务器
-          if (e.status) { toast(e.message, 1); return; }
-          S.server = false; renderTop();
-          toast('服务器连不上，改为在本机轮抓');
-        }
-      }
+      // 单人 = 本地：轮抓、AI代抓都在这台设备上算，不占用房间连接（房间和单人可以同时各有一局）
       const seats = st.seats.slice(0, st.config.seats).map((s, i) => ({ name: s.name, bot: i !== 0 }));
       try {
         const d = E.newDraft({ cards, config, seatsInit: seats });
@@ -7176,6 +7207,8 @@ body[data-tab=game] main{max-width:1800px}
   async function bootConnection() {
     if (S.booting) return;
     S.booting = true;
+    // 上次停在单人模式：重连房间后仍回到单人（房间在后台保持连接）
+    const bootMode = S.mode, bootTab = LS.get('tab', null);
     if (location.protocol.startsWith('http')) {
       try {
         const j = await api('/api/info');
@@ -7203,6 +7236,10 @@ body[data-tab=game] main{max-width:1800px}
         }
       } catch (e) { /* 不是联机服务器 */ }
     }
+    if (!S.server && !roomLive()) S.mode = 'solo';
+    else if (bootMode === 'solo' && !invitedRoom && S.mode !== 'solo') { S.mode = 'solo'; S.tab = bootTab && bootTab !== 'online' ? bootTab : 'draft'; }
+    if (S.mode === 'solo' && S.tab === 'online') S.tab = 'draft';
+    LS.set('mode', S.mode);
     if (!S.server && S.draft) S.tab = 'draft';
     if (S.server && !isOnline() && !invitedRoom && LS.get('tab', null) === 'game' && LS.get('gameOnline', null)) S.tab = 'game';
     S.loadingServer = false; S.booting = false; render();
@@ -7212,7 +7249,8 @@ body[data-tab=game] main{max-width:1800px}
   // 联机GM在“轮抓”页没有房间时显示创建界面
   const _rd = renderDraft;
   renderDraft = function () {
-    if (S.server && S.gmKey && !isOnline() && S.setupView !== 'solo') return renderSetup(true);
+    // 房间模式还没进房间：GM 看到建房界面，其他人回大厅
+    if (S.mode === 'room' && !isOnline()) return S.server && S.gmKey ? renderSetup(true) : renderOnline();
     return _rd();
   };
 })();
@@ -7560,13 +7598,15 @@ body[data-tab=game] main{max-width:1800px}
     showAllLog: false,
   };
   const saveLocal = () => LS.set('game', GS.local);
-  const isOnlineGame = () => !!(GS.online && GS.online.game);
+  // 对局也分模式：房间模式看联网对局，单人模式看本地对局（旧版服务器单人对局也归单人）
+  const isOnlineGame = () => !!(GS.online && GS.online.game) && (GS.online.solo ? S.mode === 'solo' : S.mode === 'room');
+  const localGame = () => S.mode === 'solo' ? GS.local : null;
   const rerender = () => X.render();
 
   // ---------- 数据入口 ----------
   function full() { // 能拿到完整状态时（本地 / 联机GM）
     if (isOnlineGame()) return GS.online.gm && GS.view && GS.view.gm ? GS.view : null;
-    return GS.local;
+    return localGame();
   }
   function viewAs() { // 当前要渲染的视角
     const asg = () => { const [gid, role] = String(GS.as).split(':'); return { gid, role: role || 's' }; };
@@ -7577,7 +7617,7 @@ body[data-tab=game] main{max-width:1800px}
       if (GS.ctl && GS.view.role && GS.ctl !== GS.view.role) return Object.assign({}, GS.view, { role: GS.ctl });
       return GS.view;
     }
-    if (!GS.local) return null;
+    if (!localGame()) return null;
     if (GS.as === 'gm') return Gm.viewFor(GS.local, null);
     const a = asg(); return Gm.viewFor(GS.local, a.gid, a.role);
   }
@@ -7904,7 +7944,7 @@ body[data-tab=game] main{max-width:1800px}
       <section class="panel"><h3>公开动态</h3>${v.log.length ? `<ul>${v.log.slice().reverse().map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : '<p class="muted">暂无公开动态。</p>'}</section></div>`;
     const isGMView = !!v.gm;
     const all = (full() || v).groups;
-    const solo = isOnlineGame() ? (GS.online.solo ? { roles: GS.online.solo.roles } : null) : (GS.local && GS.local.solo);
+    const solo = isOnlineGame() ? (GS.online.solo ? { roles: GS.online.solo.roles } : null) : (localGame() && GS.local.solo);
     if (solo && GS.as === 'gm') GS.as = 'g0:' + solo.roles[0];
     const switcher = solo ? `<div class="gsw"><span class="muted">单人对战　你是 <b style="color:var(--text)">${esc(all[0].name)}</b></span>${solo.roles.length > 1 ? solo.roles.map(r => `<button class="tab2 ${GS.as === 'g0:' + r ? 'on' : ''}" data-a="gas" data-k="g0:${r}">${r === 's' ? '幻身' : '篡者'}</button>`).join('') : `<span class="muted">· ${solo.roles[0] === 's' ? '幻身（篡者由AI操作）' : '篡者（幻身由AI操作）'}</span>`}<span class="sp"></span><span class="muted small">其他 ${all.length - 1} 组由AI操作</span><button class="btn sm danger" data-a="gquit">结束本局</button></div>`
       : amGM() ? `<div class="gsw"><span>视角</span><button class="tab2 ${GS.as === 'gm' ? 'on' : ''}" data-a="gas" data-k="gm">GM</button>${all.map(g => `<span class="gpair ${g.alive ? '' : 'deadu'}"><b>${esc(g.name)}</b><button class="tab2 ${GS.as === g.id + ':s' ? 'on' : ''}" data-a="gas" data-k="${g.id}:s">幻身</button><button class="tab2 ${GS.as === g.id + ':u' ? 'on' : ''}" data-a="gas" data-k="${g.id}:u">篡者</button></span>`).join('')}
@@ -8006,8 +8046,9 @@ body[data-tab=game] main{max-width:1800px}
   }
   // ---------- 没有对局 ----------
   // 单人对战用的轮抓：连着服务器时用服务器上的轮抓房间，否则用本地的
-  const serverDraft = () => (S.server && S.online && S.online.token && S.view) ? S.view : null;
-  const localDraft = () => S.draft || (S.view && S.view.phase === 'done' ? S.view : null);
+  // 旧版「服务器运算的单人轮抓」：只在单人模式下算
+  const serverDraft = () => (S.server && S.mode === 'solo' && S.online && S.online.solo && S.online.token && S.view) ? S.view : null;
+  const localDraft = () => S.draft || (serverDraft() && S.view.phase === 'done' ? S.view : null);
   function renderNoGame() {
     const d = serverDraft() || S.draft;
     const draftOk = d && !d.config.draftOnly && ['building', 'done'].includes(d.phase);
@@ -8024,9 +8065,15 @@ body[data-tab=game] main{max-width:1800px}
           <div class="list">${gm.groups.map(g => { const ps = gm.players[g.id] || []; const who = r => ps.filter(x => x.role === r).map(x => x.name).join('，'); return `<div class="li"><span class="t">${esc(g.name)}${g.alive ? '' : '　<span class="err small">已退场</span>'}</span>
             <span class="small muted">幻身：${esc(who('s') || '空')}</span><button class="btn sm pri" ${gm.phase === 'lobby' ? 'disabled title="等待 GM 开始"' : ''} data-a="gjoin" data-k="${esc(gm.id)}|${esc(g.id)}|s">当幻身</button>
             <span class="small muted">篡者：${esc(who('u') || '空')}</span><button class="btn sm pri" ${gm.phase === 'lobby' ? 'disabled title="等待 GM 开始"' : ''} data-a="gjoin" data-k="${esc(gm.id)}|${esc(g.id)}|u">当篡者</button></div>`; }).join('')}</div></div>`).join('') || '<div class="muted">还没有对局。</div>'}
-        ${S.gmIdentity ? `<h3 style="margin-top:20px">GM：从轮抓房间开新对局</h3><div class="row">${(S.rooms || []).filter(r => X.gmCanManage(r) && r.mode !== 'draft' && ['building', 'done'].includes(r.phase)).map(r => `<button class="btn" data-a="gcreateOnline" data-k="${esc(r.id)}">${esc(r.name)}</button>`).join('') || '<span class="muted small">没有已完成建卡的轮抓房间</span>'}</div>` : ''}`;
+        ${S.gmIdentity && S.mode === 'room' ? `<h3 style="margin-top:20px">GM：从轮抓房间开新对局</h3><div class="row">${(S.rooms || []).filter(r => X.gmCanManage(r) && r.mode !== 'draft' && ['building', 'done'].includes(r.phase)).map(r => `<button class="btn" data-a="gcreateOnline" data-k="${esc(r.id)}">${esc(r.name)}</button>`).join('') || '<span class="muted small">没有已完成建卡的轮抓房间</span>'}</div>` : ''}`;
     }
-    // 建完卡的人：开始单人对战放最前面；本地测试、联机列表收进「其他开局方式」
+    // 房间模式：对局由 GM 用房间开，入座的人自动进自己那一组；这里只放联机对局列表
+    if (S.mode === 'room') {
+      const rd = X.isOnline() ? X.cur() : null;
+      const tip = !rd ? '先在「大厅」加入一个房间。' : rd.gameStarted ? '对局已经开始，正在进入你们组…' : 'GM 用这个房间开局后，你会自动进入自己那一组。';
+      return `<div class="row"><h2>对局</h2></div><div class="notice">${tip}</div>${online}`;
+    }
+    // 单人模式：建完卡就开始单人对战；本地测试收进「其他开局方式」
     const localTest = `<h3>本地测试（一个人扮演所有组）</h3>
       <div class="sub" style="margin-top:0">一个人同时扮演GM和所有组，在顶部切换视角，适合测规则。</div>
       ${localOk ? `<div class="row"><label class="f">地图<select id="gmap">${maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
@@ -8040,11 +8087,10 @@ body[data-tab=game] main{max-width:1800px}
         <label class="f">对手组数<select id="scount">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n + 1}" ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="f">地图<select id="smap">${maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div>
         <button class="btn pri wide" data-a="gcreateSolo">开始单人对战</button></div>
-      <details class="fold"><summary><b>其他开局方式</b><span class="muted small">本地测试${S.server ? '、加入联机对局' : ''}</span></summary>${localTest}${online}</details>`;
+      <details class="fold"><summary><b>其他开局方式</b><span class="muted small">本地测试</span></summary>${localTest}</details>`;
     return `<div class="row"><h2>对局</h2></div>
       <div class="sub">完整的一局：回合与阶段、行动点同时提交、地图移动与侦查、据点、遭遇与宣战、战斗。规则硬性部分由系统结算；技能效果由玩家点「使用」扣消耗、进CD，GM手动结算。</div>
-      ${S.server ? online.replace('<hr class="sep">', '') : ''}
-      <details class="fold" ${S.server ? '' : 'open'}><summary><b>单机开局</b><span class="muted small">单人对战 AI、本地测试</span></summary>
+      <details class="fold" open><summary><b>单机开局</b><span class="muted small">单人对战 AI、本地测试</span></summary>
       <h3>单人对战 AI</h3>
       <div class="sub" style="margin-top:0">选一组当你的角色，其他组全部由AI操作。你可以只操作幻身（篡者交给AI）、只操作篡者，或者两个都自己来。篡者卡用「篡者建卡」页填好的那张。${serverDraft() ? '<br>对局在服务器上运算，AI 也由服务器操作；关掉网页再打开可以接着打。' : ''}</div>
       ${draftOk ? `<div class="row">
@@ -9335,10 +9381,10 @@ body[data-tab=game] main{max-width:1800px}
   // 单人对战：AI一步一步行动，和玩家同场的动作放慢，让动画播完
   let botTimer = null;
   function scheduleBots(delay) {
-    if (botTimer || isOnlineGame() || !GS.local || !GS.local.solo) return;
+    if (botTimer || isOnlineGame() || !localGame() || !GS.local.solo) return;
     botTimer = setTimeout(() => {
       botTimer = null;
-      const g = GS.local; if (!g || !g.solo || S.tab !== 'game') return;
+      const g = localGame(); if (!g || !g.solo || S.tab !== 'game') return;
       let r = null;
       try { r = Gm.botAct(g); } catch (e) { console.error(e); }
       if (r) { saveLocal(); const near = Gm.botTouches(g, r, g.solo.group); rerender(); scheduleBots(near ? (r.type === 'attack' ? 1300 : 900) : 30); return; }
@@ -9482,7 +9528,7 @@ body[data-tab=game] main{max-width:1800px}
     connect(); rerender();
   }
   const inGame = (id, token) => !!(GS.online && GS.online.game === id && (!token || GS.online.token === token));
-  window.SGGameUI = { render, A, ON, fxInfo, fxSummary, enterGame, inGame, usurperFromTab, leaveHostedGame: () => { if (GS.online?.gm) A.gleave(); }, hasGame: () => !!(GS.local || (GS.online && GS.online.game)) };
+  window.SGGameUI = { render, A, ON, fxInfo, fxSummary, enterGame, inGame, usurperFromTab, leaveHostedGame: () => { if (GS.online?.gm) A.gleave(); }, hasGame: () => !!(localGame() || isOnlineGame()) };
   // 联机：页面打开时恢复连接
   setTimeout(() => { if (isOnlineGame() && !S.server && location.protocol === 'file:') { GS.online = null; LS.del('gameOnline'); } }, 1500);
 })();
