@@ -54,10 +54,16 @@ INDEX.etag = '"' + crypto.createHash('sha1').update(INDEX.raw).digest('hex').sli
 
 const rooms = new Map(); // id → {id, name, private, owner, state, taken:{seat:{name, token}}, tokens:{token:seat}, createdAt, touched}
 const games = new Map(); // id → {id, name, private, owner, state, tokens:{token:{group, roles, name}}, players:{gid:[{name, role}]}, ...}
-// 内置素材换代（seed.version 变大）时，服务器上的旧素材库换成新的
+// 内置素材换代（seed.version 变大）时，以服务器现有素材库为底，替换/补入内置卡，保留 GM 额外导入的卡
 let library = store.get('library', 'main');
 const librarySeeded = !library || (library.version || 0) < (seed.version || 0);
-if (librarySeeded) library = clone(seed);
+if (librarySeeded) {
+  const fresh = clone(seed);
+  if (library && library.cards) {
+    for (const id of Object.keys(fresh.cards || {})) library.cards[id] = fresh.cards[id];
+    library.packs = fresh.packs; library.packFiles = fresh.packFiles; library.version = fresh.version;
+  } else library = fresh;
+}
 for (const { id, data } of store.all('room')) {
   rooms.set(id, data);
   if (!data.private) for (const t of Object.keys(data.tokens)) seatActivity.set(t, Date.now());
