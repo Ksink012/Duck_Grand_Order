@@ -326,6 +326,15 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 .tuthud{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:6px 0 12px;font-size:14px}
 .tuthud b{font-variant-numeric:tabular-nums}
 .tutlog{border-top:1px dashed var(--line);margin-top:12px;padding-top:10px;font-size:13px;color:var(--dim);line-height:1.8;max-height:130px;overflow:auto}
+.tutmap{border:1px solid var(--line);border-radius:12px;padding:6px;margin:10px 0;background:rgba(255,255,255,.02);overflow:auto}
+.tutmap svg{display:block}
+.tutmap text{font-size:12px;font-family:inherit}
+.tutpts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.tutatr{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:rgba(255,255,255,.03)}
+.tutlv{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0}
+.tutlv th,.tutlv td{border:1px solid var(--line);padding:3px 6px;text-align:center}
+.tutlv th{color:var(--dim);font-weight:600}
+.tutstep{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 4px}
 /* 素材库：完整数据库表格 */
 .dbwrap{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
 .dbtable{border-collapse:collapse;width:100%;font-size:13px}
@@ -5853,119 +5862,192 @@ body[data-tab=game] main{max-width:1800px}
   }
 
   // ---------------- 新手教程 ----------------
-  // 一局被拆成 6 段：暗池 → 轮抓 → 建卡 → 入局 → 移动 → 战斗。
-  // 教程里只用三张最直白的卡，规则也砍到最小，讲的是"这游戏怎么转起来"，不是完整规则。
-  const TUT = {
-    W: 6, H: 5,
-    walls: [[1, 1], [1, 3], [3, 1], [3, 3]],
-    cards: {
-      slash: { name: '斩击', type: '技能 · 攻击', text: '对相邻的敌人造成 2 点伤害。', tag: '攻击', dmg: 2 },
-      guard: { name: '格挡', type: '技能 · 防御', text: '获得 2 点护盾，先替自己挡伤害。', tag: '防御' },
-      dash: { name: '疾行', type: '技能 · 移动', text: '这一回合多走 1 格。', tag: '移动' },
-    },
+  // 内容对齐真实实现：卡从素材库取，职阶/属性/战术分布对齐 RULES，
+  // 地图、行动顺序、战斗流程对齐 SGGame / SGMaps。改规则后这里要跟着改。
+  const TUT_STEPS = ['暗池', '轮抓', '建卡', '地图', '行动', '战斗'];
+  const TUT_ATTR = [
+    { k: 'str', n: '筋力', use: '伤害基准' },
+    { k: 'end', n: '耐久', use: 'HP 上限' },
+    { k: 'agi', n: '敏捷', use: '每回合动作' },
+    { k: 'mag', n: '魔力', use: 'MP 上限' },
+    { k: 'luk', n: '幸运', use: '手牌上限' },
+  ];
+  const TUT_LV = ['E', 'D', 'C', 'B', 'A', 'A+', 'A++'];
+  const TUT_VAL = {
+    str: [1, 2, 3, 4, 5, 6, 7],
+    end: [25, 30, 35, 40, 45, 50, 55],
+    agi: [2, 3, 3, 4, 4, 5, 6],
+    mag: [2, 3, 3, 4, 4, 5, 6],
+    luk: [5, 6, 6, 7, 7, 8, 9],
   };
-  const tutFresh = () => ({
-    step: 1, picked: [], round: 1, abil: null, name: '教学幻身',
-    hp: 6, sh: 0, px: 0, py: 2, ex: 4, ey: 2, ehp: 6, moveMax: 1, moved: 0,
-    turned: 0, log: [], phase: 'fight', dashUsed: false,
-  });
-  function tut() { if (!S.tut) S.tut = tutFresh(); return S.tut; }
-  const tutWall = (x, y) => TUT.walls.some(w => w[0] === x && w[1] === y);
-  const tutFree = (x, y) => x >= 0 && y >= 0 && x < TUT.W && y < TUT.H && !tutWall(x, y);
-  const tutLog = (t, s) => { t.log.push(s); if (t.log.length > 30) t.log.shift(); };
-  function tutCard(k, extra = '', cls = '') {
-    const c = TUT.cards[k];
-    return `<div class="tutcard ${cls}" ${extra}><div class="tc-name">${esc(c.name)}</div><div class="tc-type">${esc(c.type)}</div><div class="tc-text">${esc(c.text)}</div></div>`;
+  const TUT_POINTS = 16; // 与 RULES.servantAttrs.points 一致，Saber 志愿额外 +2
+  const TUT_ORDER = ['侦查', '使用能力', '建立据点', '移动', '拆除据点', '吸收残灵', '阿克夏之钥', '放弃'];
+  const TUT_BASE = [['r', '红·猛击'], ['g', '绿·迅击'], ['b', '蓝·技击']];
+  const tutFresh = () => ({ step: 1, pick: null, picked: [], pts: { str: 0, end: 0, agi: 0, mag: 0, luk: 0 } });
+  function tut() { if (!S.tut || !S.tut.pts) S.tut = tutFresh(); return S.tut; }
+  const tutUsed = t => TUT_ATTR.reduce((s, a) => s + (t.pts[a.k] || 0), 0);
+  const tutLv = p => TUT_LV[Math.max(0, Math.min(6, p))];
+  const tutNum = (k, p) => TUT_VAL[k][Math.max(0, Math.min(6, p))];
+
+  // 从素材库里取真实卡：挑卡最多的那个卡包，截 4 张非地点卡示意
+  function tutPack() {
+    const cards = (S.lib && S.lib.cards) ? Object.values(S.lib.cards).filter(c => c && c.name && !c.location) : [];
+    if (!cards.length) return { pack: '', cards: [] };
+    const by = {};
+    cards.forEach(c => { const p = (typeof cardPack === 'function' && cardPack(c)) || '（未标卡包）'; (by[p] = by[p] || []).push(c); });
+    const name = Object.keys(by).sort((a, b) => by[b].length - by[a].length)[0];
+    return { pack: name, cards: by[name].slice(0, 4) };
   }
-  const TUT_STEPS = ['暗池', '轮抓', '建卡', '入局', '移动', '战斗'];
+  // 暗池开头：从素材库里挑正文最短的真实卡，先让新人读一张能一眼看完的
+  function tutSimpleCards(n) {
+    const cards = (S.lib && S.lib.cards) ? Object.values(S.lib.cards).filter(c => {
+      if (!c || !c.name || c.location) return false;
+      const b = String(c.body || '').replace(/\s+/g, '');
+      const prose = b.replace(/\[[^\]]*\]/g, ''); // 去掉 [卡牌7][万色] 之类的纯标签
+      return b.length >= 12 && b.length <= 80 && prose.length >= 6;
+    }) : [];
+    const seen = new Set();
+    return cards.sort((a, b) => String(a.body).length - String(b.body).length)
+      .filter(c => { const k = String(c.character || '') + '|' + c.name; if (seen.has(k)) return false; seen.add(k); return true; })
+      .slice(0, n);
+  }
+  function tutCardHtml(c, extra = '', cls = '') {
+    const body = String(c.body || '').replace(/\s+/g, ' ');
+    return `<div class="tutcard ${cls}" ${extra}>
+      <div class="tc-name">${esc(c.name)}${c.hr ? ` <i class="star">★</i>` : ''}</div>
+      <div class="tc-type">${esc([c.character || '未标角色', c.type === 'noble' ? '宝具' : '技能'].join(' · '))}</div>
+      <div class="tc-text" title="${esc(body)}">${esc(body.length > 110 ? body.slice(0, 110) + '…' : body)}</div>
+    </div>`;
+  }
+  // 真实地图（时缝之战·锁链版）按比例缩放画出来
+  function tutMapSvg() {
+    const M = (typeof SGMaps !== 'undefined' && SGMaps.MAPS) ? SGMaps.MAPS.chains : null;
+    if (!M) return '<div class="muted small">地图数据未加载。</div>';
+    const K = 0.62, OX = 16, OY = 16;
+    const pos = id => { const n = (M.nodes || []).find(x => x.id === id); return n ? [OX + n.x * K, OY + n.y * K] : null; };
+    const lines = (M.edges || []).map(e => {
+      const a = pos(e.a), b = pos(e.b);
+      if (!a || !b) return '';
+      const st = e.type === 'one' ? 'stroke-dasharray="5 4"' : e.type === 'block' ? 'stroke-dasharray="2 6"' : '';
+      const col = e.type === 'block' ? '#c86a6a' : 'rgba(255,255,255,.26)';
+      const arrow = e.type === 'one' ? ' marker-end="url(#tutArrow)"' : '';
+      return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}" stroke-width="1.4" ${st}${arrow}/>`;
+    }).join('');
+    const nodes = (M.nodes || []).map(n => {
+      const p = pos(n.id); if (!p) return '';
+      const col = n.layer === 0 ? '#6ea8ff' : n.layer === 1 ? '#aab4c2' : '#7f8a99';
+      return `<g><circle cx="${p[0]}" cy="${p[1]}" r="6" fill="${col}"/>
+        <text x="${p[0]}" y="${p[1] + 17}" text-anchor="middle" fill="#c8d0da">${esc(n.id)}</text></g>`;
+    }).join('');
+    const w = OX * 2 + M.w * K, h = OY * 2 + M.h * K;
+    const defs = `<defs><marker id="tutArrow" viewBox="0 0 10 10" refX="12" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(255,255,255,.55)"/></marker></defs>`;
+    return `<div class="tutmap"><svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${defs}${lines}${nodes}</svg></div>
+      <div class="muted small" style="margin:-4px 0 10px">图例：<span style="color:#6ea8ff">●</span> 上层　<span style="color:#aab4c2">●</span> 中层　<span style="color:#7f8a99">●</span> 下层　—— 相邻双向　⌁ 单向（箭头）　<span style="color:#c86a6a">——</span> 封锁　虚线 = 跨层 / 锁链</div>`;
+  }
   function tutRail(t) {
-    const eff = t.step === 5 && t.phase === 'win' ? 6 : t.step;
     return `<div class="tutrail">${TUT_STEPS.map((n, i) => {
-      const idx = i + 1, cls = idx < eff ? 'ok' : idx === eff ? 'cur' : '';
-      return `<span class="s ${cls}"><b>${idx < eff ? '✓' : idx}</b>${n}</span>`;
+      const idx = i + 1, cls = idx < t.step ? 'ok' : idx === t.step ? 'cur' : '';
+      return `<span class="s ${cls}" data-a="tutGoto" data-k="${idx}" style="cursor:pointer"><b>${idx < t.step ? '✓' : idx}</b>${n}</span>`;
     }).join('')}</div>`;
   }
   function renderTuto() {
     const t = tut();
     return `<div class="tutwrap"><div class="row" style="margin-bottom:4px"><h2>新手教程</h2><span class="sp"></span>
-      <span class="muted small">一局怎么走的：暗池 → 轮抓 → 建卡 → 入局 → 移动 → 战斗</span>
+      <span class="muted small">一局怎么走：暗池 → 轮抓 → 建卡 → 进地图 → 行动 → 战斗</span>
       <button class="btn sm" data-a="tutBack">返回刚才的页面</button>
-      <button class="btn sm ghost" data-a="tutReset">从头再练</button></div>
-      ${tutRail(t)}${tutBody(t)}</div>`;
+      <button class="btn sm ghost" data-a="tutReset">从头再看</button></div>
+      ${tutRail(t)}${tutBody(t)}${tutFoot(t)}</div>`;
+  }
+  function tutFoot(t) {
+    const canNext = !(t.step === 2 && t.pick == null);
+    return `<div class="tutstep">
+      <button class="btn" data-a="tutStep" data-d="-1" ${t.step === 1 ? 'disabled' : ''}>上一步</button>
+      ${t.step < TUT_STEPS.length
+        ? `<button class="btn pri" data-a="tutStep" data-d="1" ${canNext ? '' : 'disabled title="先在包里拿一张"'}>下一步</button>`
+        : `<button class="btn pri" data-a="tab" data-k="draft">去轮抓</button><button class="btn" data-a="tab" data-k="online">去大厅</button>`}
+      <span class="muted small">教程里的卡都取自素材库，数值与代码里的规则表一致。</span>
+    </div>`;
   }
   function tutBody(t) {
-    if (t.step === 1) return `
-      <div class="tutbox"><h3>① 暗池：一局从一张卡开始</h3>
-        <p>「暗池」是参赛者自己提交的角色文件里那些卡。它们不进公共目录，别人平时看不到，只有在轮抓发到你手上时才露出来——所以叫"暗"。</p>
-        <p>一局就是用这些卡轮抓、建卡、再打到地图上。先看一张最简单的：</p>
-        <div class="tutcards" style="margin:12px 0">${tutCard('slash')}</div>
-        <p class="tip">它只说三件事：什么类型（技能·攻击）、做什么（对相邻敌人 2 点伤害）、什么时候有用（敌人贴着你时）。教程后面全用这种一句话能读懂的卡。</p>
-        <button class="btn pri" data-a="tutNext">懂了，开始轮抓</button>
-      </div>`;
-    if (t.step === 2) {
-      const pack = t.round === 1 ? ['slash', 'guard', 'dash'] : (t.picked.includes('slash') ? ['guard', 'dash'] : t.picked.includes('guard') ? ['slash', 'dash'] : ['slash', 'guard']);
+    if (t.step === 1) {
+      const cards = tutSimpleCards(3);
       return `
-      <div class="tutbox"><h3>② 轮抓：一包传一圈，边拿边缩水</h3>
-        <p>桌上每人都有一包卡，你拿一张，剩下的传给下一位；传一圈，包越拿越薄。你拿到手的卡就是这一局的家底。</p>
-        <p class="tip">现在你手上是第 ${t.round} 包，${pack.length} 张。点一张拿走——剩下两张会传给对面那个 AI，它也拿一张。</p>
-        <div class="tutcards" style="margin:12px 0">${pack.map(k => tutCard(k, `data-a="tutPick" data-k="${k}"`, 'pick')).join('')}</div>
-        <p class="muted small">已拿到：${t.picked.length ? t.picked.map(k => esc(TUT.cards[k].name)).join('、') : '还没有'}</p>
+      <div class="tutbox"><h3>① 暗池：这一局的家底从哪来</h3>
+        <p><b>暗池</b>是参赛者自己提交的角色文件，一条就是某个角色的一项能力（技能或宝具）。它不挂在公开目录上，只有被装进轮抓包、发到你手上时才看得见，所以叫“暗”。<b>明池</b>是公开的编号列表（比如「073-魔女杯·暗池」那种带编号的卡）。两边最后都会被装进同一个卡包发出来。</p>
+        <p>下面是素材库里真实存在的三张卡，不是教程编的：</p>
+        <div class="tutcards" style="margin:12px 0">${cards.map(c => tutCardHtml(c)).join('')}</div>
+        <p class="tip">读卡只看三件事：<b>类型</b>（技能还是宝具）、<b>正文</b>（花多少 MP、什么颜色、什么时机用）、<b>★</b>（高稀有）。正文里的“红 / 绿 / 蓝”就是后面战斗要用的三色牌。</p>
+      </div>`;
+    }
+    if (t.step === 2) {
+      const pk = tutPack();
+      return `
+      <div class="tutbox"><h3>② 轮抓：拿一张，剩下的传给下家</h3>
+        <p>默认 <b>7 人一桌</b>，每人抓 <b>10 手</b>，最后保留 <b>7 项</b>能力。发包时每包按“卡数 ÷ 人数”取整平均分，分不掉的几张算<b>余数卡</b>，由 GM 分配或作废，不进这局的地图池。</p>
+        <p>你从手上这包拿 1 张，剩下的往<b>左手边</b>传；下家也拿 1 张再传，包越传越薄。抓满 10 手就进建卡。</p>
+        <p class="tip">下面是「${esc(pk.pack)}」里真实的卡（真实一包不止 4 张，这里截 4 张示意）。点一张拿走：</p>
+        <div class="tutcards" style="margin:12px 0">${pk.cards.map((c, i) => tutCardHtml(c, `data-a="tutPick" data-k="${i}"`, 'pick ' + (t.pick === i ? 'on' : ''))).join('')}</div>
+        <p class="muted small">${t.pick == null ? '还没拿。' : `你拿走了《${esc(pk.cards[t.pick].name)}》，剩下 ${pk.cards.length - 1} 张已经传给左手边。`}</p>
+        ${t.pick == null ? '' : `<p class="tip">传到你下家手里时，他也会拿走一张，然后把更薄的包传回给你。所以同一包里的卡，往往一轮里会被两个人先后看到。</p>`}
       </div>`;
     }
     if (t.step === 3) {
-      const abil = t.abil || t.picked[0];
+      const used = tutUsed(t);
+      const left = TUT_POINTS - used;
       return `
-      <div class="tutbox"><h3>③ 建卡：把拿到的卡装进一个"幻身"</h3>
-        <p>轮抓结束，你要造一个上场的角色，这里叫<b>幻身</b>：给它起名字、定属性，再把它能用的技能装上去。</p>
-        <p class="tip">教程简化成两件事：起个名字 + 选一张刚拿到的卡当主技能。</p>
-        <div class="row" style="margin:10px 0"><label class="f">幻身名字<input class="in" data-on="tutName" value="${esc(t.name)}" style="width:180px"></label></div>
-        <div class="tutcards">${t.picked.map(k => tutCard(k, `data-a="tutAbil" data-k="${k}"`, 'pick ' + (abil === k ? 'on' : ''))).join('')}</div>
-        <p class="tip" style="margin-top:10px">高亮的这张就是主技能。属性、职阶、真名这些，正式局里在「幻身建卡」页细填，这里先跳过。</p>
-        <button class="btn pri" data-a="tutBuild">就是这个幻身，进地图</button>
+      <div class="tutbox"><h3>③ 建卡：把家底变成一个「幻身」</h3>
+        <p>轮抓结束，你要造一个真正上场的角色，正式局里在「幻身建卡」页填这些：</p>
+        <ol>
+          <li><b>职阶志愿 7 个</b>：全员提交后按志愿顺序逐轮分配；几个人抢同一个职阶，就各掷 1d100，大的先拿，输的顺延到下一志愿。</li>
+          <li><b>5 项属性共 16 点</b>（志愿里有 Saber 再加 2 点 = 18），从 E 起步，每升一级花 1 点，必须刚好用完。</li>
+          <li><b>战术分布 24 张</b>基本牌，红/绿/蓝每色至少 6 张，默认 8/8/8。</li>
+          <li><b>能力</b> = 职阶技能 + 你保留的那 7 项。</li>
+          <li><b>真名</b>必须来自你保留能力的角色。</li>
+        </ol>
+        <p class="tip">试着把 16 点分完（点 ＋/−）。下面显示的数值是引擎里真实查表得到的：</p>
+        <div class="row" style="margin:10px 0"><b>已用 ${used} / ${TUT_POINTS} 点</b><span class="sp"></span>
+          <span class="${left === 0 ? 'ok' : 'muted'}">${left === 0 ? '正好分完' : `还剩 ${left} 点`}</span></div>
+        <div class="tutpts">${TUT_ATTR.map(a => {
+          const p = t.pts[a.k] || 0;
+          return `<div class="tutatr"><div class="row"><b>${a.n}</b><span class="sp"></span>
+            <span class="stepper"><button data-a="tutAttr" data-k="${a.k}" data-v="-1">−</button><span>${tutLv(p)}</span><button data-a="tutAttr" data-k="${a.k}" data-v="1">＋</button></span></div>
+            <div class="small dim">${a.use} <b>${tutNum(a.k, p)}</b></div></div>`;
+        }).join('')}</div>
+        <table class="tutlv"><thead><tr><th>等级</th>${TUT_ATTR.map(a => `<th>${a.n}<br><span class="dim">${a.use}</span></th>`).join('')}</tr></thead>
+          <tbody>${TUT_LV.map((lv, i) => `<tr><td><b>${lv}</b><span class="dim"> (${i}点)</span></td>${TUT_ATTR.map(a => `<td>${TUT_VAL[a.k][i]}</td>`).join('')}</tr>`).join('')}</tbody></table>
+        <p class="tip">战术分布那 24 张就是你战斗里能打的全部基本牌：红·猛击、绿·迅击、蓝·技击。三种颜色各占多少，直接决定你手上常出现什么颜色，也就决定你能挡什么、能打什么。</p>
       </div>`;
     }
     if (t.step === 4) return `
-      <div class="tutbox"><h3>④ 入局：幻身站到地图上</h3>
-        <p>带着幻身进对局。地图是一格一格的，你和对手各站一格，中间可能有墙。</p>
-        <p class="tip">教程地图很小：你在左边，红色守卫在右边，四块灰格是墙，绕不过去的地方就走旁边。</p>
-        ${tutGrid(t, false)}
-        <button class="btn pri" data-a="tutEnter">进入地图</button>
+      <div class="tutbox"><h3>④ 地图：14 个地点，三层，三条锁链</h3>
+        <p>正式对局在「时缝之战（锁链版）」这张图上跑：14 个地点分三层（上 / 中 / 下）。下面是地图数据里的真实坐标，只缩放了比例。</p>
+        ${tutMapSvg()}
+        <ul>
+          <li><b>实线</b>：相邻，双向通行。走过去花掉本回合那 1 次相邻移动。</li>
+          <li><b>单向线</b>：只能顺着箭头方向走。</li>
+          <li><b>下坠</b>：往下跳一层，同样算那 1 次相邻移动，而且不能往上爬。</li>
+          <li><b>锁链</b>：左（时雨台↔楼梯间）、中（雾岛↔胃袋）、右（旋转木马↔游乐园），每 3 回合从左到右轮流开放。开放时双向通行，穿过一段花 1 行动点，不占相邻移动次数。</li>
+          <li><b>侦查</b>：站在高处可以额外看到一条下坠箭头指向的地点；低处看不到上层，锁链开放的两端除外。</li>
+        </ul>
+        <p class="tip">所以地图上的“距离”不是直线：一层之内靠相邻移动，跨层靠下坠，隔得远就等锁链开。</p>
       </div>`;
-    if (t.step >= 5) {
-      const dead = t.phase === 'dead', win = t.phase === 'win';
-      const adj = Math.abs(t.px - t.ex) + Math.abs(t.py - t.ey) === 1;
-      return `
-      <div class="tutbox"><h3>${win ? '⑥ 打赢了：这一局就是这样转的' : '⑤ 移动与战斗：走过去，然后打'}</h3>
-        ${win ? `<p>你走位、用技能、算护盾，把守卫打倒了。真实对局里地图更大、卡更多，但这套循环是一样的：<b>移动 → 出招 → 对手行动 → 下一回合</b>。</p>
-        <p class="tip">想再走一遍就点「从头再练」，或者去大厅开一局真的。</p>
-        <div class="row"><button class="btn pri" data-a="tutAgain">再练一次</button><button class="btn" data-a="tab" data-k="online">去大厅</button></div>` : `
-        <p>每一回合你有 <b>${t.moveMax} 步</b>可以走（点亮的格子就是能走的），走完还能出一次招，然后结束回合让对手行动。</p>
-        <p class="tip">${adj ? '现在守卫就在你旁边——点「斩击」打它 2 点；也可以先「格挡」攒 2 点护盾再打。' : '先靠近守卫。走一步算一步，别浪费回合。'}</p>
-        <div class="tuthud"><span>你 <b>${t.hp}</b>/6 血</span><span>护盾 <b>${t.sh}</b></span><span>守卫 <b>${Math.max(0, t.ehp)}</b>/6 血</span><span>第 <b>${t.turned + 1}</b> 回合</span><span>剩余步数 <b>${t.moveMax - t.moved}</b></span></div>
-        ${tutGrid(t, true)}
-        <div class="row">
-          <button class="btn" data-a="tutAtk" ${adj ? '' : 'disabled title="要先走到守卫旁边"'}>斩击（2 伤）</button>
-          <button class="btn" data-a="tutGuard">格挡（+2 护盾）</button>
-          <button class="btn" data-a="tutDash" ${t.dashUsed ? 'disabled' : ''}>疾行（+1 步）</button>
-          <button class="btn" data-a="tutEndTurn">结束回合</button>
-        </div>
-        ${dead ? '<div class="notice" style="margin-top:12px">你被打倒了。<button class="btn sm" data-a="tutRetry">重打这一场</button></div>' : ''}
-        <div class="tutlog">${t.log.map(x => esc(x)).join('<br>') || '还没有发生什么。'}</div>`}
+    if (t.step === 5) return `
+      <div class="tutbox"><h3>⑤ 行动：每回合 4 个行动点，一起结算</h3>
+        <p>每回合每人 <b>4 个行动点</b>。每个行动点所有人同时提交自己的行动，然后按固定顺序统一结算：</p>
+        <p>${TUT_ORDER.map((n, i) => `<span class="pill">${i + 1}. ${n}</span>`).join(' ')}</p>
+        <p>同一地点碰到别人，就进<b>遭遇</b>：选迎战或逃离，迎战直接开战斗。</p>
+        <p class="tip">移动只有每回合 1 次相邻移动；锁链穿越是另花 1 行动点。据点、残灵、阿克夏之钥是地图上要抢的东西，教程里先知道“有这几件事、它们排在移动前后结算”就够了。</p>
       </div>`;
-    }
+    if (t.step === 6) return `
+      <div class="tutbox"><h3>⑥ 战斗：三色基本牌 + 响应</h3>
+        <p>进战斗后按敏捷排先后。攻击有两个来源：手里的<b>基本牌</b>（红·猛击 / 绿·迅击 / 蓝·技击，就是建卡时那 24 张的分布）或者卡/能力牌。</p>
+        <p>防守方进<b>响应阶段</b>，要出对色的牌来挡：<b>红响应绿、绿响应蓝、蓝响应红</b>。响应难度 1 就出 1 张、难度 2 就出 2 张；出够了这次攻击完全挡下，出不够就吃满伤害。</p>
+        <p>伤害 = <b>伤害基准（筋力）</b> + 增伤，增伤上限是基准的 2 倍。伤害类型分普通 / 真实 / 固定 / 钝性 / 贯穿 / HP 流失，护甲和减伤是否生效各不相同（真实伤害与 HP 流失直接穿）。</p>
+        <p>HP 归零这个角色就退场。打死人有击杀奖励：回满 MP、补满手牌，再从 ①~④ 里选一项。</p>
+        <p class="tip">举一场最普通的：你的筋力是 A（伤害基准 5），打出一张红·猛击；对手手里没有蓝牌、选择不响应 → 直接吃 <b>5 点</b>伤害。如果他出 1 张蓝牌（难度 1）→ 这次完全挡下，<b>0 点</b>。</p>
+        <p class="tip">战斗里每次攻击花 1 个动作；用基本牌攻击还要 1 MP。所以“这回合打几下、留几 MP 挡别人”是要算的。</p>
+      </div>`;
     return '';
-  }
-  function tutGrid(t, live) {
-    const cells = [];
-    for (let y = 0; y < TUT.H; y++) for (let x = 0; x < TUT.W; x++) {
-      const mine = x === t.px && y === t.py, foe = x === t.ex && y === t.ey;
-      const near = live && t.step === 5 && t.phase === 'fight' && t.moved < t.moveMax && Math.abs(x - t.px) + Math.abs(y - t.py) === 1 && tutFree(x, y);
-      const cls = ['tutcell', tutWall(x, y) ? 'wall' : '', mine ? 'me' : '', foe ? 'foe' : '', near ? 'go' : ''].filter(Boolean).join(' ');
-      const txt = tutWall(x, y) ? '▓' : mine ? '我' : foe ? '守' : '';
-      const act = near ? `data-a="tutMove" data-x="${x}" data-y="${y}"` : '';
-      cells.push(`<div class="${cls}" ${act}>${txt}</div>`);
-    }
-    return `<div class="tutgrid">${cells.join('')}</div>`;
   }
 
   // ---------------- 素材库 ----------------
@@ -7480,58 +7562,24 @@ body[data-tab=game] main{max-width:1800px}
       dispatch({ type: 'watchSeat', name, as }).then(ok => { if (ok) toast(as == null ? `已解除 ${name} 的观战锁定` : `已让 ${name} 只看 ${as + 1} 号位`); });
     },
     // ---- 新手教程 ----
-    tutNext() { tut().step = 2; render(); },
+    tutStep(t) { const x = tut(); const d = +t.dataset.d || 0; x.step = Math.max(1, Math.min(TUT_STEPS.length, x.step + d)); render(); },
+    tutGoto(t) { const x = tut(); x.step = Math.max(1, Math.min(TUT_STEPS.length, +t.dataset.k || 1)); render(); },
     tutPick(t) {
-      const x = tut(), k = t.dataset.k;
-      if (x.step !== 2 || !TUT.cards[k]) return;
-      if (x.round === 1) { x.picked = [k]; x.round = 2; }
-      else { x.picked.push(k); x.step = 3; x.abil = x.picked[0]; }
+      const x = tut(), i = +t.dataset.k, pk = tutPack();
+      if (x.step !== 2 || !pk.cards[i]) return;
+      x.pick = i; x.picked = [pk.cards[i].name];
       render();
     },
-    tutAbil(t) { const x = tut(); x.abil = t.dataset.k; render(); },
-    tutBuild() { const x = tut(); if (!String(x.name || '').trim()) return toast('先给幻身起个名字', 1); x.step = 4; render(); },
-    tutEnter() { const x = tut(); x.step = 5; x.log = ['你进了地图：你（我）在左边，守卫（守）在东边。']; render(); },
-    tutMove(t) {
-      const x = tut(); if (x.step < 5 || x.phase !== 'fight' || x.moved >= x.moveMax) return;
-      const nx = +t.dataset.x, ny = +t.dataset.y;
-      if (Math.abs(nx - x.px) + Math.abs(ny - x.py) !== 1 || !tutFree(nx, ny)) return;
-      x.px = nx; x.py = ny; x.moved++;
-      tutLog(x, `你走到 (${nx + 1}, ${ny + 1})。`);
-      if (Math.abs(nx - x.ex) + Math.abs(ny - x.ey) === 1) tutLog(x, '守卫就在旁边了。');
+    tutAttr(t) {
+      const x = tut(), k = t.dataset.k, d = +t.dataset.v;
+      if (!k || !(k in x.pts)) return;
+      const cur = x.pts[k] || 0, next = Math.max(0, Math.min(6, cur + d));
+      if (next === cur) return;
+      const used = tutUsed(x) - cur + next;
+      if (used > TUT_POINTS) return toast('16 点已经分完了，先减别的属性', 1);
+      x.pts[k] = next;
       render();
     },
-    tutAtk() {
-      const x = tut(); if (x.phase !== 'fight') return;
-      if (Math.abs(x.px - x.ex) + Math.abs(x.py - x.ey) !== 1) return toast('先走到守卫旁边再打', 1);
-      x.ehp -= 2; tutLog(x, '你的斩击命中：守卫 −2 血。');
-      if (x.ehp <= 0) { x.phase = 'win'; tutLog(x, '守卫倒下了。'); }
-      render();
-    },
-    tutGuard() { const x = tut(); if (x.phase !== 'fight') return; x.sh += 2; tutLog(x, '你格挡：护盾 +2。'); render(); },
-    tutDash() { const x = tut(); if (x.phase !== 'fight' || x.dashUsed) return; x.dashUsed = true; x.moveMax += 1; tutLog(x, '你疾行：这一回合多走 1 格。'); render(); },
-    tutEndTurn() {
-      const x = tut(); if (x.phase !== 'fight') return;
-      const dist = Math.abs(x.px - x.ex) + Math.abs(x.py - x.ey);
-      if (dist === 1) {
-        const dmg = 1;
-        if (x.sh > 0) { const use = Math.min(x.sh, dmg); x.sh -= use; tutLog(x, `守卫反击 ${dmg} 点，护盾挡掉 ${use} 点。`); }
-        if (dist === 1 && x.sh === 0) { x.hp -= dmg; tutLog(x, `守卫反击 ${dmg} 点，你 −${dmg} 血。`); }
-        if (x.hp <= 0) { x.phase = 'dead'; tutLog(x, '你被打倒了。'); }
-      } else {
-        let best = null, bd = 999;
-        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
-          const nx = x.ex + dx, ny = x.ey + dy;
-          if (!tutFree(nx, ny) || (nx === x.px && ny === x.py)) return;
-          const d = Math.abs(nx - x.px) + Math.abs(ny - x.py);
-          if (d < bd) { bd = d; best = [nx, ny]; }
-        });
-        if (best) { x.ex = best[0]; x.ey = best[1]; tutLog(x, '守卫朝你走了一步。'); }
-      }
-      x.turned++; x.moved = 0; x.moveMax = 1; x.dashUsed = false;
-      render();
-    },
-    tutRetry() { const x = tut(); Object.assign(x, { hp: 6, sh: 0, px: 0, py: 2, ex: 4, ey: 2, ehp: 6, moveMax: 1, moved: 0, turned: 0, dashUsed: false, phase: 'fight', log: ['重来一场：守卫回到原位。'] }); render(); },
-    tutAgain() { S.tut = tutFresh(); render(); },
     tutReset() { S.tut = tutFresh(); render(); },
     tutBack() {
       const b = S.tutBack || {};
@@ -7653,7 +7701,6 @@ body[data-tab=game] main{max-width:1800px}
     gmWatchSeat(el) { dispatch({ type: 'watchSeat', name: el.dataset.n, as: el.value === '' ? null : +el.value }).then(ok => { if (ok) toast(`已让 ${el.dataset.n} ${el.value === '' ? '回到全场总览' : '只看 ' + (+el.value + 1) + ' 号位'}`); }); },
     gmWatchName(el) { S.gmWatchName = el.value; },
     gmWatchNameSeat(el) { S.gmWatchNameSeat = el.value === '' ? '' : +el.value; },
-    tutName(el) { tut().name = el.value; },
   };
 
   document.addEventListener('click', e => {
