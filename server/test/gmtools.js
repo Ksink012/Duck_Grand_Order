@@ -112,8 +112,11 @@ const ok = t => console.log('✓ ' + t);
     assert.equal(w.packLog.length, st.packLog.length);
     assert.equal(w.cards[pack0[0]] == null || w.cards[pack0[0]] !== undefined, true);
     await post('/api/room/act', { room, watch: '1', action: { type: 'pick', card: pack0[0], pickNo: 2 } }, 403);
-    const thin = await get(`/api/room/state?room=${room}&watch=1`);
+    const thinSess = await L.sessionFor('只看张数的观战者');
+    const thin = await get(`/api/room/state?room=${room}&watch=1&session=${encodeURIComponent(thinSess)}`);
     assert.equal(thin.packs, undefined, '不指定座位只给瘦视图');
+    const back = await get(`/api/room/state?room=${room}&watch=1`);
+    assert.equal(back.watchSeat, me.seat, '同一个账号再进来还是锁定那一家');
     ok('观战指定座位：内容同本人、不能操作');
 
     // ---- 不勾手动结算就自动推进 ----

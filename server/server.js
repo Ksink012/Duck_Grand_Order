@@ -379,7 +379,12 @@ function roomAuth(room, body, readOnly = false) {
     const as = body.as == null || body.as === '' ? null : +body.as;
     const ok = Number.isInteger(as) && as >= 0 && as < room.state.seats.length;
     const acc = needLogin(body.session, '观战');
-    return { watch: true, seat: ok ? as : null, acc };
+    // 一个账号在同一个房间里只能看一家：第一次选定（或从链接带进来）就记在房间上，
+    // 之后换链接、换设备、清浏览器缓存都不作数，服务端仍按这条记录给座位。
+    const locks = room.watchSeats || (room.watchSeats = {});
+    if (!Object.hasOwn(locks, acc.id) && ok) locks[acc.id] = as;
+    const seat = Object.hasOwn(locks, acc.id) ? locks[acc.id] : null;
+    return { watch: true, seat, acc, watchLocked: seat != null };
   }
   expireSeats(room);
   const seat = Object.hasOwn(room.tokens, body.token) ? room.tokens[body.token] : undefined;

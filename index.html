@@ -6443,6 +6443,11 @@ body[data-tab=game] main{max-width:1800px}
   }
   function renderRoomWatch(d) {
     const seats = d.seats || [];
+    // 服务端按账号记着这个房间看哪一家：以它为准，顺便把本地锁对齐（换设备/清缓存也一致）
+    if (d.watchSeat != null && S.online && S.online.watch && S.online.room != null) {
+      if (S.online.as !== d.watchSeat) S.online.as = d.watchSeat;
+      if (watchLockOf(S.online.room) !== d.watchSeat) setWatchLock(S.online.room, d.watchSeat);
+    }
     const head = `<div class="banner"><div><h2>${esc(d.room?.name || d.name || '观战')}</h2><div class="muted">${draftProgress(d)}${d.watchSeat != null ? ` · 只读看 ${d.watchSeat + 1} 号位（视角已锁定）` : ''}</div></div><span class="sp"></span>
       ${d.game ? `<button class="btn" data-a="gameSpectate" data-k="${esc(d.game)}">观战对局</button>` : ''}</div>`;
     if (d.watchSeat != null && seats[d.watchSeat]) return head + renderWatchSeat(d, d.watchSeat);
