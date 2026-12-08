@@ -65,6 +65,7 @@ a{color:var(--text)}
 .myres{margin:6px 0 10px}.myres .row{margin-bottom:12px}
 .startp{display:flex;flex-direction:column;gap:16px;margin:14px 0 6px}.startp .btn.wide{width:100%;justify-content:center;min-height:46px;font-size:15px}
 .tab.lib{margin-left:auto}
+.tab.tut{margin-left:8px}
 /* 两层导航：上面是模式（房间 / 单人），下面是这个模式里的步骤 */
 .top{flex-wrap:wrap;row-gap:0}
 .tab.mode{font-size:15px;letter-spacing:1px}
@@ -5393,7 +5394,7 @@ body[data-tab=game] main{max-width:1800px}
   function setMode(m) {
     if (m !== 'room' && m !== 'solo') return;
     if (S.mode !== m) {
-      S.modeTab[S.mode] = S.tab;
+      if (S.tab !== 'tuto' && S.tab !== 'lib') S.modeTab[S.mode] = S.tab;
       S.mode = m; S.sel = null; S.peekId = null; S.keepSel = [];
       S.tab = S.modeTab[m] || (m === 'room' ? 'online' : 'draft');
     }
@@ -5751,7 +5752,7 @@ body[data-tab=game] main{max-width:1800px}
     const sel = keepId ? [ae.selectionStart, ae.selectionEnd] : null;
     $('#top').innerHTML = `
       <div class="brand"><b>时缝之战</b><span>圣杯杀</span></div>
-      <nav class="tabs modes" aria-label="模式">${modeHTML()}${tutTab()}${libTab()}</nav>
+      <nav class="tabs modes" aria-label="模式">${modeHTML()}${libTab()}${tutTab()}</nav>
       <div class="conn ${isOnline() && S.connected ? 'on' : ''}"><i></i>${isOnline() ? `${S.online.solo ? '单人（服务器运算）' : `联机 · 房间 ${esc(S.online.room)}`}${S.online.gm ? ' · GM' : ''}${S.connected ? '' : ' · 重连中…'}` : S.mode === 'room' ? '联机大厅' : '单机 · 本地'}${ph ? ' · ' + ph : ''}</div>
       ${accountCorner()}
       ${S.tab === 'lib' || S.tab === 'tuto' ? '' : `<nav class="tabs subnav" aria-label="${S.mode === 'room' ? '房间流程' : '单人流程'}">${navHTML(d)}</nav>`}`;
@@ -5888,6 +5889,7 @@ body[data-tab=game] main{max-width:1800px}
     const t = tut();
     return `<div class="tutwrap"><div class="row" style="margin-bottom:4px"><h2>新手教程</h2><span class="sp"></span>
       <span class="muted small">一局怎么走的：暗池 → 轮抓 → 建卡 → 入局 → 移动 → 战斗</span>
+      <button class="btn sm" data-a="tutBack">返回刚才的页面</button>
       <button class="btn sm ghost" data-a="tutReset">从头再练</button></div>
       ${tutRail(t)}${tutBody(t)}</div>`;
   }
@@ -5969,6 +5971,8 @@ body[data-tab=game] main{max-width:1800px}
   // ---------------- 素材库 ----------------
   function libCards() { return Object.values(S.lib.cards); }
   const cardPack = E.cardPack;
+  // 素材库里同一张卡可能被装进两个卡包：显示时把包名连起来
+  const libPackLabel = c => (c && c.packsAll && c.packsAll.length > 1 ? c.packsAll.join(' / ') : cardPack(c));
   // 素材库里有哪些卡包（内置的排前面）
   function libPacks() { return Array.from(new Set([...(S.lib.packs || []), ...libCards().map(cardPack)])); }
   const packList = id => `<datalist id="${id}">${libPacks().map(p => `<option value="${esc(p)}">`).join('')}</datalist>`;
@@ -5979,8 +5983,16 @@ body[data-tab=game] main{max-width:1800px}
     const f = all.filter(c => (S.libPack === 'all' || cardPack(c) === S.libPack) && (S.libPool === 'all' || (S.libPool === 'loc' ? c.location : (!c.location && (c.pools || [c.pool]).includes(S.libPool))))
       && (S.libType === 'all' || (S.libType === 'hr' ? c.hr : c.type === S.libType))
       && (!q || (c.name + c.character + c.source + c.body + c.code).includes(q)));
+    // 同一张卡（角色 + 卡名 + 正文一样）就算被装进两个卡包也只列一条，卡包名合并显示
+    const seen = new Map(); const shown = []; let dupN = 0;
+    for (const c of f) {
+      const k = String(c.character || '') + '|' + c.name + '|' + String(c.body || '').replace(/\s+/g, '');
+      const ex = seen.get(k);
+      if (ex) { if (!ex.packsAll.includes(cardPack(c))) ex.packsAll.push(cardPack(c)); dupN++; }
+      else { const copy = Object.assign({}, c, { packsAll: [cardPack(c)] }); seen.set(k, copy); shown.push(copy); }
+    }
     const groups = {};
-    f.forEach(c => { const k = c.location ? '地点大奖' : (c.character || '（未标注角色）'); (groups[k] = groups[k] || []).push(c); });
+    shown.forEach(c => { const k = c.location ? '地点大奖' : (c.character || '（未标注角色）'); (groups[k] = groups[k] || []).push(c); });
     const names = Object.keys(groups).sort((a, b) => a === '地点大奖' ? 1 : b === '地点大奖' ? -1 : groups[b].length - groups[a].length);
     const cnt = (fn) => all.filter(fn).length;
     return `
@@ -5997,11 +6009,11 @@ body[data-tab=game] main{max-width:1800px}
         <select data-on="libPack"><option value="all">全部卡包</option>${packs.map(p => `<option value="${esc(p)}" ${S.libPack === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
         <select data-on="libPool">${[['all', '全部来源'], ['dark', '暗池'], ['open', '明池'], ['loc', '地点大奖']].map(([k, n]) => `<option value="${k}" ${S.libPool === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <select data-on="libType">${[['all', '全部类型'], ['skill', '技能'], ['noble', '宝具'], ['hr', '高稀有度']].map(([k, n]) => `<option value="${k}" ${S.libType === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        <span class="muted small">显示 ${f.length} 条，点一行可以编辑</span>
+        <span class="muted small">显示 ${shown.length} 条${dupN ? `（同卡合并 ${dupN} 条）` : ''}，点一行可以编辑</span>
         <button class="btn sm ${S.libView === 'db' ? 'ghost' : ''}" data-a="libView" data-k="cards">按角色</button>
         <button class="btn sm ${S.libView === 'db' ? '' : 'ghost'}" data-a="libView" data-k="db">完整数据库</button>
       </div>
-      ${S.libView === 'db' ? libDbTable(f, packs) : names.map(n => {
+      ${S.libView === 'db' ? libDbTable(shown, packs) : names.map(n => {
         const open = S.libOpen[n] !== false;
         const g = groups[n];
         return `<div class="grp"><div class="gh" data-a="libToggle" data-k="${esc(n)}"><span class="muted">${open ? '▾' : '▸'}</span><b>${esc(n)}</b>
@@ -6012,7 +6024,7 @@ body[data-tab=game] main{max-width:1800px}
             <span class="ln">${esc(c.name)}${c.hr ? '<i class="star">★</i>' : ''}</span>
             <span class="lt">${c.type === 'noble' ? '宝具' : '技能'}</span>
             <span class="lx">${esc((c.body || '').replace(/\s+/g, ' ').slice(0, 90))}</span>
-            <span class="lm">${esc([packs.length > 1 ? cardPack(c) : '', (c.pools || [c.pool]).map(p => p === 'open' ? '明池' : '暗池').join('/'), c.code, c.location ? '大奖·' + c.location : ''].filter(Boolean).join(' '))}</span>
+            <span class="lm">${esc([packs.length > 1 ? libPackLabel(c) : '', (c.pools || [c.pool]).map(p => p === 'open' ? '明池' : '暗池').join('/'), c.code, c.location ? '大奖·' + c.location : ''].filter(Boolean).join(' '))}</span>
           </div>`).join('')}</div>` : ''}</div>`;
       }).join('') || '<div class="empty">没有匹配的条目</div>'}`;
   }
@@ -6022,7 +6034,7 @@ body[data-tab=game] main{max-width:1800px}
     return `<div class="dbwrap"><table class="dbtable"><thead><tr>
       <th>包</th><th>编号</th><th>角色</th><th>卡名</th><th>类型</th><th>池</th><th>稀有</th><th>正文</th><th>来源文件</th></tr></thead><tbody>
       ${rows.map(c => `<tr data-a="libEdit" data-id="${c.id}">
-        <td>${esc(cardPack(c))}</td>
+        <td>${esc(libPackLabel(c))}</td>
         <td>${esc(c.code || '')}</td>
         <td>${esc(c.character || '')}</td>
         <td><b>${esc(c.name)}</b>${c.location ? ` <span class="muted small">大奖·${esc(c.location)}</span>` : ''}</td>
@@ -6430,9 +6442,9 @@ body[data-tab=game] main{max-width:1800px}
     const showLib = !roomFlow() || S.online?.gm || !!S.gmIdentity;
     return showLib && !(isOnline() && S.online?.watch) ? `<button class="tab lib ${S.tab === 'lib' ? 'on' : ''}" data-a="tab" data-k="lib">素材库</button>` : '';
   }
-  // 新手教程：跟模式无关，什么时候都能进去练一遍
+  // 新手教程：单独的一页，放在素材库旁边，不算流程、不占模式位置
   function tutTab() {
-    return `<button class="tab lib ${S.tab === 'tuto' ? 'on' : ''}" data-a="tab" data-k="tuto" title="从暗池一张卡开始，走完轮抓、建卡、入局、移动、战斗">新手教程</button>`;
+    return `<button class="tab tut ${S.tab === 'tuto' ? 'on' : ''}" data-a="tab" data-k="tuto" title="从暗池一张卡开始，走完轮抓、建卡、入局、移动、战斗">新手教程</button>`;
   }
   // 第二行：当前模式下的步骤 ① 轮抓 › ② 幻身建卡 › ③ 篡者建卡 › ④ 对局（房间模式前面多一个「大厅」）
   function navHTML(d) {
@@ -7201,8 +7213,19 @@ body[data-tab=game] main{max-width:1800px}
 
   // ---------------- 事件 ----------------
   const A = {
-    mode(t) { setMode(t.dataset.k); if (S.mode === 'room' && S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0); },
-    tab(t) { if (t.dataset.k === 'online') setMode('room'); S.tab = t.dataset.k; LS.set('tab', S.tab); if (S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0); },
+    mode(t) {
+      const m = t.dataset.k;
+      // 教程/素材库是单独的页：点模式按钮就离开它，回到这个模式原来那一页
+      if (S.tab === 'tuto' || S.tab === 'lib') S.tab = (S.modeTab && S.modeTab[m]) || (m === 'solo' ? 'draft' : 'online');
+      setMode(m);
+      if (S.mode === 'room' && S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0);
+    },
+    tab(t) {
+      const k = t.dataset.k;
+      if (k === 'tuto') S.tutBack = { tab: S.tab, mode: S.mode };
+      if (k === 'online') setMode('room');
+      S.tab = k; LS.set('tab', S.tab); if (S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0);
+    },
     practice() { setMode('solo'); S.setupView = 'solo'; S.tab = 'draft'; render(); window.scrollTo(0, 0); },
     roomSetup() { setMode('room'); S.setupView = 'room'; S.tab = 'draft'; render(); window.scrollTo(0, 0); },
     importOpen() { importModal(); },
@@ -7510,6 +7533,13 @@ body[data-tab=game] main{max-width:1800px}
     tutRetry() { const x = tut(); Object.assign(x, { hp: 6, sh: 0, px: 0, py: 2, ex: 4, ey: 2, ehp: 6, moveMax: 1, moved: 0, turned: 0, dashUsed: false, phase: 'fight', log: ['重来一场：守卫回到原位。'] }); render(); },
     tutAgain() { S.tut = tutFresh(); render(); },
     tutReset() { S.tut = tutFresh(); render(); },
+    tutBack() {
+      const b = S.tutBack || {};
+      if (b.mode && b.mode !== S.mode) setMode(b.mode);
+      S.tab = b.tab && b.tab !== 'tuto' && b.tab !== 'lib' ? b.tab : (S.mode === 'solo' ? 'draft' : 'online');
+      LS.set('tab', S.tab);
+      render();
+    },
     libView(t) { S.libView = t.dataset.k === 'db' ? 'db' : 'cards'; render(); },
     async roomGame() {
       try {
