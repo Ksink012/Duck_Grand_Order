@@ -7346,9 +7346,7 @@ body[data-tab=game] main{max-width:1800px}
       if (!arr.includes(p)) arr.push(p);
       if (S.setup.witch && arr.length > 4) { toast('魔女杯只选 4 个包，已经锁满 4 个了', 1); return; }
       S.setup.pinned = arr;
-      const packs = (S.setup.packs || []).slice();
-      if (!packs.includes(p) || packs.length < (S.setup.witch ? 4 : S.setup.randomN)) rerollPacks(S.setup.witch ? 4 : S.setup.randomN);
-      else { S.setup.packs = packs; LS.set('setup', S.setup); }
+      rerollPacks(S.setup.witch ? 4 : S.setup.randomN);
       render();
     },
     witchMode(el) {
