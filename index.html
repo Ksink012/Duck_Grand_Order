@@ -6304,7 +6304,7 @@ body[data-tab=game] main{max-width:1800px}
   }
   function libTab() {
     const showLib = !roomFlow() || S.online?.gm || !!S.gmIdentity;
-    return showLib && !(isOnline() && S.online?.watch) ? `<button class="tab lib ${S.tab === 'lib' ? 'on' : ''}" data-a="tab" data-k="lib">素材库</button>` : '';
+    return showLib && !(isOnline() && S.online?.watch) ? `<button class="tab lib ${S.tab === 'lib' ? 'on' : ''}" data-a="tab" data-k="lib" title="${S.tab === 'lib' ? '回到进入素材库前的页面' : '打开素材库'}">${S.tab === 'lib' ? '← 返回' : '素材库'}</button>` : '';
   }
   // 第二行：当前模式下的步骤 ① 轮抓 › ② 幻身建卡 › ③ 篡者建卡 › ④ 对局（房间模式前面多一个「大厅」）
   function navHTML(d) {
@@ -7083,7 +7083,17 @@ body[data-tab=game] main{max-width:1800px}
     tab(t) {
       const k = t.dataset.k;
       if (k === 'online') setMode('room');
-      S.tab = k; LS.set('tab', S.tab); if (S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0);
+      // 点「素材库」进去；再点一次（按钮显示「返回」）回到原页面
+      if (k === 'lib') {
+        if (S.tab === 'lib') {
+          S.tab = (S.modeTab && S.modeTab[S.mode]) || (S.mode === 'solo' ? 'draft' : 'online');
+        } else {
+          S.modeTab[S.mode] = S.tab;
+          LS.set('modeTab', S.modeTab);
+          S.tab = 'lib';
+        }
+      } else S.tab = k;
+      LS.set('tab', S.tab); if (S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0);
     },
     practice() { setMode('solo'); S.setupView = 'solo'; S.tab = 'draft'; render(); window.scrollTo(0, 0); },
     roomSetup() { setMode('room'); S.setupView = 'room'; S.tab = 'draft'; render(); window.scrollTo(0, 0); },
