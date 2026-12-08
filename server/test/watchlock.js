@@ -43,7 +43,7 @@ async function state(room, session, as) {
   if (!r.ok) throw new Error(`state ${r.status} ${JSON.stringify(j)}`);
   return j;
 }
-const who = async n => (await call('/api/account/register', { name: n + Date.now().toString(36).slice(-4), password: 'secret123' })).session;
+const who = async n => { const j = await call('/api/account/register', { name: n + Date.now().toString(36).slice(-4), password: 'secret123' }); return { session: j.session, name: j.account.name }; };
 
 (async () => {
   await start();
@@ -59,30 +59,60 @@ const who = async n => (await call('/api/account/register', { name: n + Date.now
   const B = await who('观战乙');
 
   // 甲：先看总览，不会被锁
-  let v = await state(room, A, null);
+  let v = await state(room, A.session, null);
   assert.equal(v.watch, true, '甲应该在观战');
   assert.equal(v.watchSeat, null, '还没选就是总览');
-  v = await state(room, A, null);
+  v = await state(room, A.session, null);
   assert.equal(v.watchSeat, null, '重复看总览也不锁');
 
   // 甲：带 as=1 进来 → 锁在 2 号位
-  v = await state(room, A, 1);
+  v = await state(room, A.session, 1);
   assert.equal(v.watchSeat, 1, '第一次带 as 就锁在这一家');
   console.log('✓ 第一次选定座位：锁住');
 
   // 甲：再要 3 号位 → 还是 2 号位
-  v = await state(room, A, 2);
+  v = await state(room, A.session, 2);
   assert.equal(v.watchSeat, 1, '换 as 不能换视角');
   console.log('✓ 已锁定后再要别的座位：还看原来那一家');
 
   // 乙：另一个人，可以看 3 号位
-  v = await state(room, B, 2);
+  v = await state(room, B.session, 2);
   assert.equal(v.watchSeat, 2, '另一个账号自己锁自己的');
-  v = await state(room, B, 0);
+  v = await state(room, B.session, 0);
   assert.equal(v.watchSeat, 2, '乙锁在 3 号位');
   console.log('✓ 不同账号各锁各的');
 
   // 甲的视角内容与 2 号位本人一样（观战只读）
   assert.equal(v.cards ? Object.keys(v.cards).length > 0 : true, true);
+
+  // ---- GM 解除 / 指定观战视角 ----
+  await call('/api/room/act', { key: GM, room, action: { type: 'watchSeat', name: A.name, as: 0 } });
+  v = await state(room, A.session, null);
+  assert.equal(v.watchSeat, 0, 'GM 把甲改到 1 号位');
+  v = await state(room, A.session, 2);
+  assert.equal(v.watchSeat, 0, 'GM 指定的座位优先，甲自己再要 3 号也不动');
+  v = await state(room, B.session, null);
+  assert.equal(v.watchSeat, 2, 'GM 动甲不影响乙');
+  console.log('✓ GM 指定某个观战账号看哪一家');
+
+  await call('/api/room/act', { key: GM, room, action: { type: 'watchSeat', name: A.name, as: null } });
+  v = await state(room, A.session, null);
+  assert.equal(v.watchSeat, null, 'GM 解除后回到全场总览');
+  v = await state(room, A.session, 2);
+  assert.equal(v.watchSeat, 2, '解除后可以自己重新选一家');
+  console.log('✓ GM 解除观战锁定');
+
+  const badSeat = await fetch(`${BASE}/api/room/act`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: GM, room, action: { type: 'watchSeat', name: A.name, as: 9 } }),
+  });
+  assert.equal(badSeat.status, 400, '座位不存在要报错');
+  const badName = await fetch(`${BASE}/api/room/act`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: GM, room, action: { type: 'watchSeat', name: '查无此账号', as: 0 } }),
+  });
+  assert.equal(badName.status, 404, '账号不存在要报错');
+  console.log('✓ 指定观战视角的参数校验');
+
   console.log('全部通过');
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await sleep(200); await stop(); process.exit(process.exitCode || 0); });

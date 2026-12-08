@@ -295,6 +295,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 .txt{color:var(--text)}
 .gwatch{margin-top:30px}
 .gwatch h3{margin:0 0 8px}
+.gwatchset{display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.gwatch .li{gap:10px}
 .eyes{font-size:12px;color:var(--gilt);white-space:nowrap}
 .eyesg{margin:0 0 10px}
 .room-session .eyes{margin-left:12px}
@@ -6447,6 +6449,9 @@ body[data-tab=game] main{max-width:1800px}
     if (d.watchSeat != null && S.online && S.online.watch && S.online.room != null) {
       if (S.online.as !== d.watchSeat) S.online.as = d.watchSeat;
       if (watchLockOf(S.online.room) !== d.watchSeat) setWatchLock(S.online.room, d.watchSeat);
+    } else if (S.online && S.online.watch && S.online.room != null && watchLockOf(S.online.room) != null) {
+      // GM 解除了这个账号的锁定：本地锁也跟着撤掉，否则重新连又会把自己锁回老座位
+      S.online.as = null; setWatchLock(S.online.room, null);
     }
     const head = `<div class="banner"><div><h2>${esc(d.room?.name || d.name || '观战')}</h2><div class="muted">${draftProgress(d)}${d.watchSeat != null ? ` · 只读看 ${d.watchSeat + 1} 号位（视角已锁定）` : ''}</div></div><span class="sp"></span>
       ${d.game ? `<button class="btn" data-a="gameSpectate" data-k="${esc(d.game)}">观战对局</button>` : ''}</div>`;
@@ -6626,9 +6631,12 @@ body[data-tab=game] main{max-width:1800px}
       <div class="gmtab"><div class="ghead"><span>#</span><span>玩家</span>${head}<span>观战</span><span></span></div>
         ${shown.map(row).join('') || '<div class="muted small" style="padding:14px 0">没有符合的座位</div>'}</div>
       <section class="gwatch"><h3>观战（${watchers.length}）</h3>
-        ${watchers.length ? `<div class="list">${watchers.map(w => `<div class="li"><span class="t">${esc(w.name)}</span><span class="muted small">${w.as == null ? '看全场' : `看 ${w.as + 1} 号 · ${esc(d.seats[w.as]?.name || '')}`}</span></div>`).join('')}</div>`
+        ${watchers.length ? `<div class="list">${watchers.map(w => `<div class="li"><span class="t">${esc(w.name)}</span><select class="sm" data-on="gmWatchSeat" data-n="${esc(w.name)}" title="改这个人看哪一家，改完立刻生效"><option value=""${w.as == null ? ' selected' : ''}>看全场</option>${d.seats.map((s, i) => `<option value="${i}"${w.as === i ? ' selected' : ''}>看 ${i + 1} 号 · ${esc(s.name)}</option>`).join('')}</select><button class="btn sm ghost" data-a="gmUnlockWatch" data-n="${esc(w.name)}"${w.as == null ? ' disabled' : ''} title="解除锁定后这个人可以自己重新选一家">解除锁定</button></div>`).join('')}</div>`
           : '<p class="muted small">现在没有人观战。观战要先登录账号，这里会显示是谁、在看哪个座位。</p>'}
         ${unseated.length ? `<p class="dim small">${unseated.length} 人在看全场总览（看不到手牌）。</p>` : ''}
+        <div class="gwatchset"><input class="in sm" data-on="gmWatchName" placeholder="账号名（不在线也能设）" value="${esc(S.gmWatchName || '')}">
+          <select class="sm" data-on="gmWatchNameSeat"><option value=""${S.gmWatchNameSeat == null || S.gmWatchNameSeat === '' ? ' selected' : ''}>看全场</option>${d.seats.map((s, i) => `<option value="${i}"${S.gmWatchNameSeat === i ? ' selected' : ''}>看 ${i + 1} 号</option>`).join('')}</select>
+          <button class="btn sm" data-a="gmWatchApply" title="按账号名指定视角；选「看全场」等于解除锁定">指定这个账号</button></div>
       </section>
     </div>`;
   }
@@ -7262,6 +7270,15 @@ body[data-tab=game] main{max-width:1800px}
       copy(url.href);
       toast(`已复制：只看 ${+t.dataset.i + 1} 号位的观战链接`);
     },
+    gmUnlockWatch(t) {
+      dispatch({ type: 'watchSeat', name: t.dataset.n, as: null }).then(ok => { if (ok) toast(`已解除 ${t.dataset.n} 的观战锁定`); });
+    },
+    gmWatchApply() {
+      const name = String(S.gmWatchName || '').trim();
+      if (!name) return toast('先填要指定的账号名', 1);
+      const as = S.gmWatchNameSeat === '' || S.gmWatchNameSeat == null ? null : +S.gmWatchNameSeat;
+      dispatch({ type: 'watchSeat', name, as }).then(ok => { if (ok) toast(as == null ? `已解除 ${name} 的观战锁定` : `已让 ${name} 只看 ${as + 1} 号位`); });
+    },
     async roomGame() {
       try {
         const j = await api('/api/game/create', { key: S.gmKey, fromRoom: S.online.room, name: (S.view && S.view.name) || '时缝之战' });
@@ -7371,6 +7388,9 @@ body[data-tab=game] main{max-width:1800px}
     usArt(el) { const n = +el.dataset.k; let p = S.usurper.artPick || []; if (el.checked) { if (p.length >= 2) { el.checked = false; return toast('只能选两项'); } p.push(n); } else p = p.filter(x => x !== n); S.usurper.artPick = p; saveUs(); render(); },
     usChoice(el) { S.usurper.choice[el.dataset.k] = el.value; saveUs(); render(); },
     usAbil(el) { S.usurper.abil[el.dataset.k] = el.value; saveUs(); refreshPreview(); },
+    gmWatchSeat(el) { dispatch({ type: 'watchSeat', name: el.dataset.n, as: el.value === '' ? null : +el.value }).then(ok => { if (ok) toast(`已让 ${el.dataset.n} ${el.value === '' ? '回到全场总览' : '只看 ' + (+el.value + 1) + ' 号位'}`); }); },
+    gmWatchName(el) { S.gmWatchName = el.value; },
+    gmWatchNameSeat(el) { S.gmWatchNameSeat = el.value === '' ? '' : +el.value; },
   };
 
   document.addEventListener('click', e => {

@@ -600,6 +600,20 @@ function roomAct(room, who, action) {
         try { E.assignLeftover(st, action.mapping || []); } catch (e) { fail(400, errMsg(e)); }
         break;
       }
+      case 'watchSeat': {
+        // GM 解除/指定某个观战账号的视角：as = null 解除锁定（回到全场总览），as = 座位号 直接指定
+        const name = str(action.name, 24);
+        const acc = accounts.get(accId(name));
+        if (!acc) fail(404, '没有这个观战账号：' + name);
+        const locks = room.watchSeats || (room.watchSeats = {});
+        if (action.as == null) delete locks[acc.id];
+        else {
+          const i = +action.as;
+          if (!Number.isInteger(i) || i < 0 || i >= st.seats.length) fail(400, '没有这个座位');
+          locks[acc.id] = i;
+        }
+        break;
+      }
       default: fail(400, 'GM 不能做这个操作：' + action.type);
     }
   } else {
@@ -966,7 +980,15 @@ const routes = {
     const room = rooms.get(q.room); if (!room) fail(410, '房间不存在或已被删除');
     const who = roomAuth(room, q, true);
     const meta = who.watch ? { watch: true, as: who.seat, acc: who.acc.id, name: who.acc.name } : null;
-    subscribe('room:' + room.id, ctx.req, ctx.res, () => rooms.has(room.id) ? roomView(room, who.seat, who.gm, who.watch) : null, q.token, meta);
+    subscribe('room:' + room.id, ctx.req, ctx.res, () => {
+      if (!rooms.has(room.id)) return null;
+      if (!meta) return roomView(room, who.seat, who.gm, who.watch);
+      // 观战者的座位存在房间上：GM 解除/指定视角后，下一次推送就按新记录算，顺便刷新人名单里的「在看几号」
+      let w2;
+      try { w2 = roomAuth(room, q, true); } catch (e) { return null; }
+      meta.as = w2.watch ? w2.seat : null;
+      return roomView(room, w2.seat, w2.gm, w2.watch);
+    }, q.token, meta);
   },
 
   // --- 单人：轮抓和对局都在服务器上跑，AI 也在服务器上 ---
