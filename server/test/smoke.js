@@ -241,7 +241,7 @@ async function playGame(game, tok, role) {
       assert.ok(any || ++guard < 5, '轮抓卡住了');
     }
     let st = await get(`/api/room/state?room=${room}&key=${GM}`);
-    assert.equal(st.phase, 'building'); assert.ok(st.seats.every(s => s.kept && s.kept.length === 7));
+    assert.equal(st.phase, 'building'); assert.ok(st.seats.every(s => s.kept && s.kept.length === Math.min(st.config.keep, s.picks.length)));
     await post('/api/room/act', { room, token: toks[1], action: { type: 'repick', card: first, previous: replacement, pickNo: 1 } }, { expect: 400 });
     await sleep(200);
     assert.ok(stream.msgs.filter(m => m.ev === 'message').length > 10, 'SSE 推送太少：' + stream.msgs.length);
@@ -257,8 +257,8 @@ async function playGame(game, tok, role) {
 
     assert.equal(samples.picks.filter(p => p.source === 'human').length, 29);
     assert.equal(samples.picks.filter(p => p.source === 'bot').length, 40);
-    assert.ok(samples.picks.every(p => p.legal.includes(p.selected) && p.offered.includes(p.selected) && samples.cards[p.selected] && p.priorPicks.length === p.pick - 1));
-    assert.ok(samples.seats.every(s => s.kept.length === 7));
+    assert.ok(samples.picks.every(p => p.legal.includes(p.selected) && p.offered.includes(p.selected) && samples.cards[p.selected]));
+    assert.ok(samples.seats.every((s, i) => s.kept.length === Math.min(st.config.keep, st.seats[i].picks.length)));
     assert.equal(st.draftCapture, undefined);
     assert.equal(st.draftCaptureInfo.count, 70);
     await post('/api/room/act', { room, key: GM, action: captureAction });

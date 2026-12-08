@@ -1454,6 +1454,7 @@ body[data-tab=game] main{max-width:1800px}
       packLog: [], // 每轮发到每个座位手上的包（开局记一次，之后每结算一轮记一次）
       awaitGM: false, // 手动结算模式：全员选好后等GM点「结算本轮」
       field: [], overflow: [],
+      fx: { seats: {}, packs: {}, map: [], log: [], seq: 0 }, // 轮抓阶段技能效果（溟痕/高稀豁免/封锁/隐藏等）
       log: [], events: [],
       updatedAt: Date.now(),
     };
@@ -1465,7 +1466,7 @@ body[data-tab=game] main{max-width:1800px}
     return state;
   }
   function emptySeat(i, name, bot) {
-    return { idx: i, name, bot: !!bot, picks: [], selection: null, pending: null, lastHR: false, records: [], kept: null, build: null, style: 'balanced' };
+    return { idx: i, name, bot: !!bot, picks: [], selection: null, pending: null, lastHR: false, records: [], kept: null, build: null, style: 'balanced', fxDiscard: false };
   }
 
   function log(state, msg, data) {
@@ -1538,17 +1539,313 @@ body[data-tab=game] main{max-width:1800px}
   // 记下这一轮每个座位拿到的包（包在传阅中会被人抓走条目，所以要存快照）
   function recordRound(state) {
     state.packLog = state.packLog || [];
-    state.packLog.push({ pickNo: state.pickNo, seats: state.seats.map((_, i) => packOf(state, i).slice()) });
+    const seats = state.seats.map((_, i) => packOf(state, i).slice());
+    // 包记录要能显示“当时”的有效高稀有度，而不是渲染时按当前 fx 重算
+    // （重算会被之后的抓取、词条、溟痕等改变，历史轮次就不准了）。
+    const rareSeats = state.seats.map((_, i) => {
+      const z = fxZone(state, i);
+      return seats[i].map(id => !!fxRare(state, i, id, z));
+    });
+    state.packLog.push({ pickNo: state.pickNo, seats, rareSeats });
     if (state.packLog.length > 60) state.packLog.shift();
   }
 
   /** 当前这一抓中，该座位可以抓哪些（处理高稀有度限制） */
   function legalPicks(state, seat) {
+    return fxLegal(state, seat);
+  }
+
+  // ================= 轮抓阶段技能效果（对齐本地 时缝杯轮抓模拟器-联机版 TSDraftFX） =================
+  // 只处理“选包过程”：有效稀有度、封锁、隐藏、复制/交换/置入地图、溟痕生成、记录。
+  const FX_DONGBO = ['绽放//开花的代价', '飞香漫散//香氛扑鼻', '花蕾绽放//春风烂漫',
+    '埋于沃土//水流花谢', '馥郁芬芳//百花齐放', '刺鼻残香//静候花时'];
+  const FX_LINQIN = ['自己//黄昏', '祈愿//梦想', '纯白//超越', '阳光//祝福', '仁爱//临诀', '有生//生赘'];
+  const FX_MH_SOURCE = ['远古血亲', '同归殊途之吟', '"腐化之心"'];
+  const FX_MH_BODY = '[被动]抓取本技能上下的技能/宝具后，在其原本的位置生成一个特殊技能【溟痕】。本技能不会从地图中被抽选。';
+  function fxNorm(s) { return String(s || '').replace(/[“”]/g, '"').replace(/\s+/g, ''); }
+
+  function fxEnsure(state) {
+    if (!state.fx) state.fx = { seats: {}, packs: {}, map: [], log: [], seq: 0 };
+    const fx = state.fx;
+    if (!fx.seats) fx.seats = {};
+    if (!fx.packs) fx.packs = {};
+    if (!fx.map) fx.map = [];
+    if (!fx.log) fx.log = [];
+    if (typeof fx.seq !== 'number') fx.seq = 0;
+    return fx;
+  }
+  function fxSeatFx(state, seat) {
+    const fx = fxEnsure(state);
+    const k = String(seat);
+    if (!fx.seats[k]) fx.seats[k] = { rareFreeChars: [], rareFreeUntil: 0, flip: false, dump: false, records: [], notes: [], extra: [] };
+    return fx.seats[k];
+  }
+  function fxPackFx(state, packIdx) {
+    const fx = fxEnsure(state);
+    const k = String(packIdx);
+    if (!fx.packs[k]) fx.packs[k] = { prey: false, mourn: {}, history: [] };
+    if (!fx.packs[k].mourn) fx.packs[k].mourn = {};
+    if (!fx.packs[k].history) fx.packs[k].history = [];
+    return fx.packs[k];
+  }
+  function fxLog(state, seat, text) {
+    fxEnsure(state).log.push({ r: state.pickNo, s: seat, t: String(text) });
+    if (state.fx.log.length > 200) state.fx.log.shift();
+  }
+  function fxIsNoble(c) { return !!c && (c.type === 'noble' || (Array.isArray(c.kind) && c.kind.includes('宝具'))); }
+
+  /** 包级区域效果：封锁 / 隐藏 / 强制高稀 / 高稀豁免 */
+  function fxZone(state, seat) {
+    const pack = packOf(state, seat);
+    const z = { locked: {}, hidden: {}, forced: {}, rareFree: {}, noHide: false, hideAllRare: false };
+    if (!Array.isArray(pack) || !pack.length) return z;
+    const cards = pack.map(id => state.cards[id]).filter(Boolean);
+    const nbs = idx => [idx > 0 ? pack[idx - 1] : null, idx + 1 < pack.length ? pack[idx + 1] : null].filter(Boolean);
+    const has = n => cards.some(c => fxNorm(c.name) === n);
+    const hasWrong = has('错谬的心');
+    pack.forEach((id, idx) => {
+      const c = state.cards[id];
+      if (!c) return;
+      // 当前包内的卡都参与区域效果判定（选择未结算的卡仍在包内）
+      const n = fxNorm(c.name);
+      if (n === '懵懂时的爱恋') z.noHide = true;
+      if (n.includes('Signorina')) z.hideAllRare = true;
+      if (n === '独来独往的侦探') nbs(idx).forEach(id => { z.locked[id] = '相邻【独来独往的侦探】'; });
+      if (n === '红色七月之名' && fxNorm(c.character).includes('红色七月')) {
+        cards.forEach(x => {
+          if (fxIsNoble(x) && fxNorm(x.character).includes('红色七月')) z.locked[x.id] = '【红色七月之名】封宝具';
+        });
+      }
+      if (n === '劣根的心' && !hasWrong) nbs(idx).forEach(id => { z.locked[id] = '相邻【劣根的心】'; });
+      if (n === '普通的少年') nbs(idx).forEach(id => { z.forced[id] = true; });
+      if (n === '转学而来的美少女') nbs(idx).forEach(id => { z.rareFree[id] = true; });
+      if (n === '涂鸦般的我') nbs(idx).forEach(id => { z.hidden[id] = true; });
+      if (n === '骗子的房间' && fxNorm(c.character).includes('伊布')) {
+        cards.forEach(x => { if (fxNorm(x.character).includes('伊布')) z.rareFree[x.id] = true; });
+      }
+    });
+    if (hasWrong) z.locked = {}; // 【错谬的心】解【劣根的心】的封锁
+    if (z.noHide) { z.hidden = {}; z.hideAllRare = false; }
+    return z;
+  }
+
+  /** 有效稀有度：所有判定/显示都走这里 */
+  function fxRare(state, seat, id, z) {
+    const c = state.cards[id];
+    if (!c) return false;
+    z = z || fxZone(state, seat);
+    let base = !!c.hr;
+    if (c.fxRare === 'on') base = true;
+    if (c.fxRare === 'off') base = false;
+    if (z.forced[id]) base = true;
+    if (z.rareFree[id]) base = false;
+    const sf = fxSeatFx(state, seat);
+    if (sf.flip) base = !base; // 【物品铸造（伪）】
+    if (sf.rareFreeUntil && state.pickNo > 0 && state.pickNo <= sf.rareFreeUntil) base = false; // 【3秒极速断案】
+    for (const key of sf.rareFreeChars) { // 【大怪兽】/【玫影觅迹】/【晚安布布】
+      if (fxNorm(c.character).includes(key) || fxNorm(c.source).includes(key) || fxNorm(c.name).includes(key)) { base = false; break; }
+    }
+    return base;
+  }
+
+  /** 当前这一抓的合法项：封锁项永远不能抓；上一抓拿高稀后不能主动再拿高稀 */
+  function fxLegal(state, seat) {
     const s = state.seats[seat];
     const pack = packOf(state, seat);
-    if (!state.config.hrRule || !s.lastHR) return pack.slice();
-    const nonHR = pack.filter(id => !state.cards[id].hr);
-    return nonHR.length ? nonHR : pack.slice(); // 包里全是高稀有时只能抓高稀有
+    if (!s || !Array.isArray(pack)) return [];
+    const z = fxZone(state, seat);
+    let legal = pack.filter(id => !z.locked[id]);
+    if (state.config.hrRule && s.lastHR) {
+      const low = legal.filter(id => !fxRare(state, seat, id, z));
+      if (low.length) legal = low; // 包里全是高稀有时只能抓高稀有
+    }
+    return legal;
+  }
+
+  function fxMasked(state, seat, id, z) {
+    if (state.seats?.[seat]?.selection === id) return false; // 自己刚选的卡直接显示，避免确认后仍是？？？
+    z = z || fxZone(state, seat);
+    return !!z.hidden[id] || (z.hideAllRare && fxRare(state, seat, id, z));
+  }
+  /** 是否计入“上一抓拿了高稀有”（按卡面/词条改造，不看轮抓内临时豁免；对齐本地 prevRare） */
+  function fxLastHR(state, id) {
+    const c = state.cards[id];
+    return !!(c && (c.fxRare === 'on' || (c.fxRare !== 'off' && c.hr)));
+  }
+
+  /** 生成特殊技能【溟痕】 */
+  function fxMakeMinghen(state) {
+    const fx = fxEnsure(state);
+    const id = `FX-${++fx.seq}-MH`;
+    state.cards[id] = {
+      id, name: '溟痕', hr: false, character: '浊心斯卡蒂（明日方舟）', source: '明日方舟',
+      type: 'skill', kind: ['被动'], code: '', location: '', pool: 'dark', pools: ['dark'],
+      pack: '', body: FX_MH_BODY, fxGen: true, fxMinghen: true,
+    };
+    return id;
+  }
+  function fxCloneCard(state, srcId, suffix) {
+    const fx = fxEnsure(state);
+    const base = state.cards[srcId];
+    if (!base) return null;
+    const id = `FX-${++fx.seq}-${suffix}`;
+    state.cards[id] = Object.assign({}, JSON.parse(JSON.stringify(base)), { id, fxCopyOf: srcId, fxCopy: true });
+    return id;
+  }
+  function fxToField(state, id) { state.field = state.field || []; state.field.push(id); }
+  function fxStripPassive(c) {
+    const lines = String(c.body || '').split('\n');
+    const at = lines.findIndex(x => /^\[被动/.test(x.trim()) && !fxNorm(x).includes('仅轮抓'));
+    if (at >= 0) { c.fxRemoved = lines[at].trim().slice(0, 46); lines.splice(at, 1); c.body = lines.join('\n'); }
+    else c.fxRemoved = '默认第一项';
+  }
+  function fxAddRareFree(sf, key, state, seat, text) {
+    if (!sf.rareFreeChars.includes(key)) sf.rareFreeChars.push(key);
+    fxLog(state, seat, text);
+  }
+
+  /** 抓取结算：在选择确认且本轮结算时调用（此时 picked 仍在包内） */
+  function fxOnPick(state, seat, id) {
+    const s = state.seats[seat];
+    const packIdx = state.holder[seat];
+    const pack = state.packs[packIdx];
+    const c = state.cards[id];
+    if (!s || !pack || !c) return;
+    s.extra = s.extra || [];
+    const pos = pack.indexOf(id);
+    if (pos < 0) return;
+    const sf = fxSeatFx(state, seat);
+    const pf = fxPackFx(state, packIdx);
+    const n = fxNorm(c.name);
+    let mhDone = false;
+    const addMH = text => {
+      if (mhDone) return;
+      const mh = fxMakeMinghen(state);
+      pack.splice(pos + 1, 0, mh);
+      mhDone = true;
+      fxLog(state, seat, text);
+    };
+
+    // 【溟痕】 lingering：本技能上下的技能/宝具被抓走后，在原位生成新的【溟痕】
+    if (!c.fxMinghen && ((pos > 0 && state.cards[pack[pos - 1]]?.fxMinghen) || (pos + 1 < pack.length && state.cards[pack[pos + 1]]?.fxMinghen))) {
+      addMH('相邻【溟痕】：原位再生成【溟痕】');
+    }
+    // 【捕食习性】标记本包，其他项被拿走即生成
+    if (pf.prey && !c.fxGen && n !== '捕食习性') addMH('【捕食习性】：空位生成【溟痕】');
+    // 【同葬无光之愿】/【潮涌，潮枯】标记的上下相邻项
+    if (pf.mourn[id]) { delete pf.mourn[id]; addMH('【同葬无光之愿】/【潮涌，潮枯】：邻居空位生成【溟痕】'); }
+
+    // A 类：高稀规则改写
+    if (n === '3秒极速断案') { sf.rareFreeUntil = Math.max(sf.rareFreeUntil, state.pickNo + 3); fxLog(state, seat, `【3秒极速断案】下三次轮抓无视高稀有度（到第${state.pickNo + 3}抓）`); }
+    if (n === '物品铸造（伪）') { sf.flip = !sf.flip; fxLog(state, seat, `【物品铸造（伪）】高稀判定翻转：${sf.flip ? '有↔无' : '已还原'}`); }
+    if (n === '大怪兽') fxAddRareFree(sf, '终末鸟', state, seat, '【大怪兽】“终末鸟”来源不再算高稀有度');
+    if (n === '玫影觅迹') fxAddRareFree(sf, '隐德来希', state, seat, '【玫影觅迹】“隐德来希”来源不再算高稀有度');
+    if (n === '"幸福"的巧克力派' || n === '草帽下的一吻') fxAddRareFree(sf, '晚安布布', state, seat, '之后抓“晚安布布”来源不再卡高稀有度');
+    if (n === '骗子的房间') fxLog(state, seat, '【骗子的房间】本包“伊布”来源可连续抓（技能/连携技）');
+    if (n === '管理局特权') {
+      const prev = pf.history.filter(h => h.id !== id && !fxLastHR(state, h.id)).pop();
+      if (prev) {
+        const pc = state.cards[prev.id];
+        c.fxCopyName = pc ? pc.name : prev.id;
+        sf.notes.push('管理局特权复制：' + (pc ? pc.name : prev.id));
+        fxLog(state, seat, `【管理局特权】复制同包已被抓的非高稀【${pc ? pc.name : prev.id}】`);
+      } else fxLog(state, seat, '【管理局特权】同包没有可复制的已抓非高稀项');
+    }
+
+    // G 类：词条改造
+    if (FX_DONGBO.includes(c.name)) { c.fxRare = 'off'; fxStripPassive(c); fxLog(state, seat, `【${c.name}】移除被动：${c.fxRemoved} → 去掉高稀词条`); }
+    if (FX_LINQIN.includes(c.name)) { c.fxRare = 'on'; fxLog(state, seat, `【${c.name}】移除最后一项被动 → 加上高稀词条`); }
+
+    // D 类：包结构改写
+    if (n === '这里没有技能' || n === '这里没有宝具') {
+      const cp = fxCloneCard(state, id, 'CPY');
+      if (cp) pack.splice(pos + 1, 0, cp);
+      const cands = pack.filter(x => x !== id && x !== cp && !state.cards[x]?.fxGen);
+      if (cands.length) {
+        const drop = cands[Math.floor(rand(state) * cands.length)];
+        fxToField(state, drop);
+        const dropAt = pack.indexOf(drop);
+        if (dropAt >= 0) pack.splice(dropAt, 1); // 原地改数组，保持 resolvePick 持有的 pk 引用
+        fxLog(state, seat, `【${c.name}】复制放回本包，另一项【${state.cards[drop].name}】置入地图`);
+      } else fxLog(state, seat, `【${c.name}】复制放回本包（本包没有可置入地图的项）`);
+    }
+    if (n === '荒唐的内购游戏') {
+      const cp = fxCloneCard(state, id, 'CPY');
+      if (cp) { fxToField(state, cp); fxLog(state, seat, '【荒唐的内购游戏】复制直接置入地图'); }
+    }
+    if (n === '错误维度的冒险') {
+      const cands = pack.filter(x => x !== id && !state.cards[x]?.fxGen);
+      const back = s.picks.length ? s.picks[s.picks.length - 1] : null;
+      if (cands.length && back) {
+        const sw = cands[Math.floor(rand(state) * cands.length)];
+        const swAt = pack.indexOf(sw);
+        if (swAt >= 0) pack.splice(swAt, 1); // 原地改数组，保持 resolvePick 持有的 pk 引用
+        s.picks = s.picks.filter(x => x !== back);
+        pack.push(back);
+        s.extra.push(sw);
+        fxLog(state, seat, `【错误维度的冒险】换走【${state.cards[sw].name}】，把【${state.cards[back].name}】退回本包`);
+      } else fxLog(state, seat, '【错误维度的冒险】没有可交换的项');
+    }
+    if (n.indexOf('最终，让我们注入') === 0) {
+      const cands = pack.filter(x => x !== id && !state.cards[x]?.fxGen);
+      const srcId = cands.length ? cands[Math.floor(rand(state) * cands.length)] : id;
+      const cp = fxCloneCard(state, srcId, 'INJ');
+      if (cp) { s.extra.push(cp); fxLog(state, seat, `【最终，让我们注入……】按【${state.cards[srcId].name}】的复制抓取（无视高稀）`); }
+    }
+    if (n === '"完美的想象"') {
+      const dumped = s.picks.slice();
+      s.picks = [];
+      dumped.forEach(x => fxToField(state, x));
+      sf.dump = true;
+      fxLog(state, seat, `【“完美的想象”】已抓的 ${dumped.length} 项全部置入地图；之后每包只能选一项置入地图`);
+    }
+
+    // E 类：溟痕生成技能
+    if (FX_MH_SOURCE.includes(n)) addMH(`【${c.name}】原位生成【溟痕】`);
+    if (n === '捕食习性') {
+      pf.prey = true;
+      fxLog(state, seat, '【捕食习性】本包其他项被拿走会在空位生成【溟痕】');
+    }
+    if (n === '"潮涌，潮枯"' || n === '同葬无光之愿') {
+      if (pos > 0) pf.mourn[pack[pos - 1]] = true;
+      if (pos + 1 < pack.length) pf.mourn[pack[pos + 1]] = true;
+      fxLog(state, seat, '【同葬无光之愿】/【潮涌，潮枯】上下相邻项被拿走时会生成【溟痕】');
+    }
+
+    // C 类：Signorina 获知上家最近一次抓取
+    if (n.includes('Signorina')) {
+      const prev = pf.history.slice().reverse().find(h => h.seat !== seat || h.r < state.pickNo);
+      const pc = prev ? state.cards[prev.id] : null;
+      fxLog(state, seat, prev ? `上家（${prev.seat + 1}号）最近一次抓取：【${pc ? pc.name : prev.id}】` : '本包还没有上家记录');
+    }
+
+    // F 类：记录
+    if (n === '青梅竹马的记忆') {
+      const got = s.picks.slice(0, 2);
+      got.forEach(pid => {
+        const pc = state.cards[pid];
+        if (pc) s.records.push({ via: 'fxMem', snapshot: JSON.parse(JSON.stringify(pc)), card: pid, active: false, pickNo: state.pickNo });
+      });
+      if (got.length) fxLog(state, seat, `【青梅竹马的记忆】备案 ${got.length} 项已抓未配置的技能`);
+    }
+    // 长臂继续沿用已有的 s.pending 记录机制（见 computePending）
+
+    // 完美的想象：之后抓到的一律进地图
+    if (sf.dump && n !== '"完美的想象"') {
+      s.fxDiscard = true;
+      fxLog(state, seat, '【“完美的想象”】生效中：本项已置入地图（不计入手牌）');
+    }
+
+    pf.history.push({ r: state.pickNo, seat, id });
+    if (pf.history.length > 30) pf.history.shift();
+  }
+
+  function fxEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function fxLogHtml(state) {
+    const fx = fxEnsure(state);
+    if (!fx.log.length) return '';
+    const rows = fx.log.slice(-14).map(x => `<div class="li"><span class="pill">${x.s + 1}号 R${x.r}</span><span class="t">${fxEsc(x.t)}</span></div>`).join('');
+    return `<div class="notice" style="margin-top:12px"><b>轮抓效果记录</b> <span class="muted small">（自动结算）</span><div class="list" style="margin-top:8px">${rows}</div></div>`;
   }
 
   function holdsHook(state, seat, hook) {
@@ -1584,6 +1881,8 @@ body[data-tab=game] main{max-width:1800px}
         if (replacing && action.card === s.selection) break;
         const legal = legalPicks(state, seat);
         if (!legal.includes(action.card)) {
+          const zone = fxZone(state, seat);
+          if (zone.locked[action.card]) throw new Error(zone.locked[action.card]);
           if (packOf(state, seat).includes(action.card)) throw new Error('上一抓拿了高稀有度，这一抓不能主动抓取高稀有度');
           throw new Error('这张不在你当前的包里');
         }
@@ -1716,13 +2015,26 @@ body[data-tab=game] main{max-width:1800px}
         state.draftCapture.picks.push({
           pick: state.pickNo, seat: i + 1, pack: state.holder[i] + 1,
           offered: pk.slice(), legal: legalPicks(state, i), priorPicks: s.picks.slice(),
-          selected: s.selection, source: state.draftCapture.sources[i] || 'unknown'
+          selected: s.selection, source: state.draftCapture.sources[i] || 'unknown',
         });
       }
-      const at = pk.indexOf(s.selection);
-      pk.splice(at, 1);
-      s.picks.push(s.selection);
-      s.lastHR = !!state.cards[s.selection].hr;
+      // 先结算轮抓技能效果（此时卡仍在原位，溟痕/复制要按原位插入）
+      fxOnPick(state, i, s.selection);
+      const effHR = fxLastHR(state, s.selection);
+      pk.splice(pk.indexOf(s.selection), 1);
+      if (s.fxDiscard) {
+        fxToField(state, s.selection);
+        fxLog(state, i, `【“完美的想象”】本项置入地图：${state.cards[s.selection].name}`);
+      } else {
+        s.picks.push(s.selection);
+      }
+      (s.extra || []).forEach(x => {
+        if (s.fxDiscard) fxToField(state, x); else s.picks.push(x);
+        fxLog(state, i, `额外抓取【${state.cards[x].name}】`);
+      });
+      s.extra = [];
+      s.fxDiscard = false;
+      s.lastHR = !!effHR;
       picked.push({ seat: i, card: s.selection, pickNo: state.pickNo });
       s.selection = null; s.pending = null;
     });
@@ -1748,9 +2060,9 @@ body[data-tab=game] main{max-width:1800px}
   }
 
   function finishKeeping(state) {
-    const field = [];
+    const field = (state.field || []).slice(); // 轮抓效果已经置入地图的项（这里/荒唐/完美想象）不能被覆盖
     for (const s of state.seats) for (const id of s.picks) if (!s.kept.includes(id)) field.push(id);
-    for (const pk of state.packs) field.push(...pk);
+    for (const pk of state.packs) field.push(...pk.filter(id => !state.cards[id].fxGen));
     field.push(...state.overflow);
     state.field = field;
     // 无主的魔导书：被丢入场内时，夜天之书的持有者获得效果
@@ -1767,7 +2079,7 @@ body[data-tab=game] main{max-width:1800px}
     state.seats.forEach(s => {
       const keepY = s.kept.some(id => Parser.hookOf(state.cards[id]) === 'yeTian');
       const keepL = s.kept.some(id => Parser.hookOf(state.cards[id]) === 'longArm');
-      s.records.forEach(r => { r.active = r.via === 'yeTian' ? keepY : keepL; });
+      s.records.forEach(r => { r.active = r.via === 'fxMem' ? true : r.via === 'yeTian' ? keepY : keepL; });
     });
     state.phase = state.config.draftOnly ? 'done' : 'building';
     log(state, `保留完成，${field.length}项丢入场内${state.config.draftOnly ? '' : '；进入建卡阶段'}`);
@@ -1994,8 +2306,12 @@ body[data-tab=game] main{max-width:1800px}
     });
     // 只能看到自己手里的包
     v.packs = v.packs.map((pk, i) => (seat != null && state.holder[seat] === i) ? pk : pk.length);
-    // 包记录：只给本人的（GM 直接拿 state，能看到全部）
-    v.packLog = (state.packLog || []).map(r => ({ pickNo: r.pickNo, pack: seat != null ? (r.seats[seat] || []).slice() : [] }));
+    // 包记录：只给本人的（GM 直接拿 state，能看到全部）；同时带上当轮有效高稀快照
+    v.packLog = (state.packLog || []).map(r => ({
+      pickNo: r.pickNo,
+      pack: seat != null ? (r.seats[seat] || []).slice() : [],
+      rareSeats: seat != null ? { [seat]: (r.rareSeats?.[seat] || []).slice() } : {},
+    }));
     // 魔女杯：明池+残缺包公开技能给所有人；暗池只给自己的那一个角色，绝不泄露别人的分配
     if (state.witch) {
       const w = state.witch;
@@ -2009,6 +2325,21 @@ body[data-tab=game] main{max-width:1800px}
       };
     }
     v.leftoverCount = (state.leftover || []).length; delete v.leftover;
+    if (state.fx) {
+      // 轮抓效果状态：只下发自己的座位效果；其他人只保留公开的记录
+      const sfx = seat != null ? state.fx.seats?.[seat] : null;
+      const pubPacks = {};
+      for (const k of Object.keys(state.fx.packs || {})) {
+        const p = state.fx.packs[k] || {};
+        pubPacks[k] = { prey: !!p.prey, mourn: p.mourn || {} };
+      }
+      v.fx = {
+        seats: sfx ? { [seat]: JSON.parse(JSON.stringify(sfx)) } : {},
+        packs: pubPacks,
+        log: (state.fx.log || []).filter(x => seat == null || x.s === seat),
+        seq: state.fx.seq || 0,
+      };
+    }
     if (state.phase !== 'done' && state.phase !== 'building') v.field = state.field.length;
     // 卡牌正文：只给自己能看到的（当前包+自己的+场内），避免抓包看到别人的
     if (!showAll) {
@@ -2163,7 +2494,7 @@ body[data-tab=game] main{max-width:1800px}
     return state.field.map(id => { const c = state.cards[id]; return `【${c.name}】${c.hr ? '{高稀有度}' : ''}——${c.character}${c.source ? '（' + c.source + '）' : ''}\n${c.body}`; }).join('\n\n');
   }
 
-  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, assignLeftover, legalPicks, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser };
+  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, assignLeftover, legalPicks, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser, fxEnsure, fxSeatFx, fxZone, fxRare, fxLegal, fxMasked, fxOnPick, fxLogHtml, fxMakeMinghen, fxCloneCard, fxLastHR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SGEngine = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -5684,18 +6015,22 @@ body[data-tab=game] main{max-width:1800px}
   function cardHTML(c, o = {}) {
     if (!c) return '';
     const variant = o.full ? 'full' : o.lib ? 'lib' : 'mini';
-    const cls = ['card', variant, c.hr ? 'hrc' : '', o.sel ? 'sel' : '', o.reading ? 'reading' : '', o.illegal ? 'illegal' : ''].join(' ');
+    const rare = o.rare != null ? !!o.rare : !!c.hr;
+    const hidden = !!o.masked;
+    const cls = ['card', variant, rare ? 'hrc' : '', o.sel ? 'sel' : '', o.reading ? 'reading' : '', o.illegal ? 'illegal' : ''].join(' ');
     const cc = cardColor(c);
     const type = c.type === 'noble' ? '宝具' : '技能';
     const kinds = (c.kind || []).join(' ');
     const meta = [o.showPool ? (c.pool === 'open' ? '明池' : '暗池') : '', c.location ? '大奖·' + c.location : '', o.showPool && c.code ? c.code : ''].filter(Boolean).join(' ');
-    const who = `${esc(c.character)}${c.source && variant !== 'mini' && !String(c.character || '').includes(c.source) ? '（' + esc(c.source) + '）' : ''}`;
+    const who = hidden ? '抓取后才显示' : `${esc(c.character)}${c.source && variant !== 'mini' && !String(c.character || '').includes(c.source) ? '（' + esc(c.source) + '）' : ''}`;
+    const nm = hidden ? '？？？' : esc(c.name);
+    const body = hidden ? '本包中的技能信息被隐藏，仅显示是否为★高稀有度。' : fmtBody(c.body);
     let inner = `<div class="edge" style="--cc:${cc || 'transparent'}"></div>
       ${o.check ? '<div class="chk">✓</div>' : ''}
-      <div class="ct"><span>${type}</span>${c.hr ? '<span class="star">★ 高稀有</span>' : ''}</div>`;
-    if (variant === 'mini') inner += `<div class="nm">${esc(c.name)}</div><div class="who">${who}</div><div class="ex">${fmtBody(c.body)}</div><div class="foot">${esc(kinds) || '&nbsp;'}</div>${o.illegal ? '<div class="lock">这一抓不能拿★</div>' : ''}`;
-    else if (variant === 'lib') inner += `<div class="nm">${esc(c.name)}</div><div class="who">${who}</div><div class="body">${fmtBody(c.body)}</div>${meta ? `<div class="foot">${esc(meta)}</div>` : ''}`;
-    else inner += `<div class="nm">【${esc(c.name)}】</div><div class="who">${who}</div>${kinds || meta ? `<div class="tags">${esc([kinds, meta].filter(Boolean).join('　'))}</div>` : ''}<div class="body">${fmtBody(c.body)}</div>`;
+      <div class="ct"><span>${type}</span>${rare ? '<span class="star">★ 高稀有</span>' : ''}</div>`;
+    if (variant === 'mini') inner += `<div class="nm">${nm}</div><div class="who">${who}</div><div class="ex">${body}</div><div class="foot">${esc(kinds) || '&nbsp;'}</div>${o.blocked ? `<div class="lock">${esc(o.blockReason || '这张被技能封锁，不能抓')}</div>` : o.illegal ? '<div class="lock">这一抓不能拿★</div>' : ''}`;
+    else if (variant === 'lib') inner += `<div class="nm">${nm}</div><div class="who">${who}</div><div class="body">${body}</div>${meta ? `<div class="foot">${esc(meta)}</div>` : ''}`;
+    else inner += `<div class="nm">【${nm}】</div><div class="who">${who}</div>${kinds || meta ? `<div class="tags">${esc([kinds, meta].filter(Boolean).join('　'))}</div>` : ''}<div class="body">${body}</div>`;
     return `<div class="${cls}" ${o.act ? `data-a="${o.act}" data-id="${c.id}"` : ''} >${inner}</div>`;
   }
   function toast(msg, err) {
@@ -5723,7 +6058,7 @@ body[data-tab=game] main{max-width:1800px}
     return new Promise(ok => {
       const bg = modal(`<h2>${esc(opts.title || '确认')}</h2><div style="margin:8px 0 14px;white-space:pre-wrap">${esc(msg)}</div>
         ${opts.input != null ? `<input type="text" id="askIn" value="${esc(opts.input)}" style="width:100%;margin-bottom:14px">` : ''}
-        <div class="row"><span class="sp"></span><button class="btn" id="askNo">取消</button><button class="btn ${opts.danger ? 'danger' : 'pri'}" id="askYes">${esc(opts.yes || '确定')}</button></div>`);
+        <div class="row"><span class="sp"></span><button class="btn" id="askNo">${esc(opts.no || '取消')}</button><button class="btn ${opts.danger ? 'danger' : 'pri'}" id="askYes">${esc(opts.yes || '确定')}</button></div>`);
       const inp = bg.querySelector('#askIn');
       const done = v => { bg.remove(); ok(v); };
       bg.querySelector('#askNo').onclick = () => done(opts.input != null ? null : false);
@@ -6479,7 +6814,10 @@ body[data-tab=game] main{max-width:1800px}
     const me = mySeat();
     const s = d.seats[me];
     const pack = Array.isArray(d.packs[d.holder[me]]) ? d.packs[d.holder[me]] : [];
-    const legal = isOnline() ? legalLocal(d, me, pack) : E.legalPicks(d, me);
+    const zone = E.fxZone(d, me);
+    const legal = E.legalPicks(d, me);
+    const rareOf = id => E.fxRare(d, me, id, zone);
+    const maskedOf = id => E.fxMasked(d, me, id, zone);
     const focus = pack.includes(S.peekId) ? S.peekId : null;
     const fc = focus && d.cards[focus];
     const current = s.selection && d.cards[s.selection];
@@ -6492,30 +6830,29 @@ body[data-tab=game] main{max-width:1800px}
     const recordPrompt = pending ? `<div class="notice"><b>${pending.via === 'longArm' ? '长臂' : '夜天之书'}：[记录]一项</b>　点卡查看后确认记录。${pending.optional ? ' <button class="btn sm" data-a="record" data-id="">不记录</button>' : ''}</div>` : '';
     const pickAction = !fc || focus === s.selection ? '' : legal.includes(focus)
       ? `<button class="btn pri" data-a="confirmPick">${current ? '换抓为这张' : '抓取这张'} <span class="kbd">Enter</span></button>`
-      : '<div class="muted small">上一抓拿了★，这一抓不能主动拿★卡。</div>';
+      : `<div class="muted small">${zone.locked?.[focus] ? esc(zone.locked[focus]) : '上一抓拿了★，这一抓不能主动拿★卡。'}</div>`;
     const recordAction = pending?.options.includes(focus) ? `<button class="btn" data-a="record" data-id="${esc(focus)}">记录这张</button>` : '';
     return head + status + recordPrompt + `
       <div class="split">
-        <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'selCard', sel: id === (s.selection || focus), reading: !!s.selection && id === focus && id !== s.selection, illegal: !legal.includes(id) })).join('')}</div>
-        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(focus)}">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true })}` : '<div class="hint">点一张卡看全文</div>'}${recordAction}${pickAction}</div><div class="desk">${myPicksPanel(d, me)}</div></aside>
+        <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'selCard', sel: id === (s.selection || focus), reading: !!s.selection && id === focus && id !== s.selection, illegal: !legal.includes(id) && !zone.locked?.[id], blocked: !!zone.locked?.[id], blockReason: zone.locked?.[id], rare: rareOf(id), masked: maskedOf(id) })).join('')}</div>
+        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(focus)}">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true, rare: rareOf(fc.id), masked: maskedOf(fc.id) })}` : '<div class="hint">点一张卡看全文</div>'}${recordAction}${pickAction}</div><div class="desk">${myPicksPanel(d, me)}</div></aside>
       </div>
       <div class="mob">${myPicksPanel(d, me)}</div>
+      ${E.fxLogHtml(d)}
       ${!isOnline() ? peekPanel(d) : ''}`;
   }
   function legalLocal(d, me, pack) {
-    const s = d.seats[me];
-    if (!d.config.hrRule || !s.lastHR) return pack.slice();
-    const non = pack.filter(id => d.cards[id] && !d.cards[id].hr);
-    return non.length ? non : pack.slice();
+    return E.fxLegal(d, me);
   }
   function myPicksPanel(d, me) {
     const s = d.seats[me];
-    const picks = s.picks.map(id => d.cards[id]);
+    const picks = s.picks.map(id => d.cards[id]).filter(Boolean);
+    const rareOf = c => E.fxRare(d, me, c.id);
     const by = {}; picks.forEach(c => by[c.character] = (by[c.character] || 0) + 1);
     return `<div style="margin-top:14px"><h3>已抓 ${picks.length}<span class="muted" style="font-weight:400"> / ${d.config.picks}</span></h3>
-      <div class="list">${picks.map((c, i) => `<div class="li ${c.hr ? 'hrl' : ''}" data-a="peekCard" data-id="${c.id}"><span class="no">${i + 1}</span><span class="t">${c.hr ? '★ ' : ''}${esc(c.name)}</span><span class="pill">${c.type === 'noble' ? '宝具' : '技能'}</span></div>`).join('') || '<div class="dim small">还没有</div>'}</div>
-      ${picks.length ? `<div class="small muted" style="margin-top:10px">技能 ${picks.filter(c => c.type !== 'noble').length}，宝具 ${picks.filter(c => c.type === 'noble').length}，★ ${picks.filter(c => c.hr).length}<br>${Object.entries(by).map(([k, v]) => `${esc(k)} ${v}`).join('，')}</div>` : ''}
-      ${s.records && s.records.length ? `<h3 style="margin-top:22px">[记录]</h3><div class="list">${s.records.map(r => `<div class="li"><span class="t">${esc(r.snapshot.name)}</span><span class="pill">${r.via === 'longArm' ? '长臂' : '夜天之书'}</span></div>`).join('')}</div>` : ''}</div>`;
+      <div class="list">${picks.map((c, i) => `<div class="li ${rareOf(c) ? 'hrl' : ''}" data-a="peekCard" data-id="${c.id}"><span class="no">${i + 1}</span><span class="t">${rareOf(c) ? '★ ' : ''}${esc(c.name)}</span><span class="pill">${c.type === 'noble' ? '宝具' : '技能'}</span></div>`).join('') || '<div class="dim small">还没有</div>'}</div>
+      ${picks.length ? `<div class="small muted" style="margin-top:10px">技能 ${picks.filter(c => c.type !== 'noble').length}，宝具 ${picks.filter(c => c.type === 'noble').length}，★ ${picks.filter(rareOf).length}<br>${Object.entries(by).map(([k, v]) => `${esc(k)} ${v}`).join('，')}</div>` : ''}
+      ${s.records && s.records.length ? `<h3 style="margin-top:22px">[记录]</h3><div class="list">${s.records.map(r => `<div class="li"><span class="t">${esc(r.snapshot.name)}</span><span class="pill">${r.via === 'longArm' ? '长臂' : r.via === 'fxMem' ? '青梅竹马' : '夜天之书'}</span></div>`).join('')}</div>` : ''}</div>`;
   }
   function peekPanel(d) {
     return `<hr class="sep"><label class="chk muted"><input type="checkbox" data-on="peek" ${S.peek ? 'checked' : ''}> 查看AI的抓取（单机测试用）</label>
@@ -6528,7 +6865,7 @@ body[data-tab=game] main{max-width:1800px}
     const fc = S.peekId && s.picks.includes(S.peekId) ? d.cards[S.peekId] : null;
     if (s.kept) {
       return draftHead(d, `已保留${cn(s.kept.length)}项`, '', `等其他人保留完 ${timerHTML(d)}`) +
-        `<div class="hand">${s.kept.map(id => cardHTML(d.cards[id], { act: 'peekCard' })).join('')}</div>`;
+        `<div class="hand">${s.kept.map(id => cardHTML(d.cards[id], { act: 'peekCard', rare: E.fxRare(d, me, id) })).join('')}</div>`;
     }
     const sel = S.keepSel.filter(id => s.picks.includes(id));
     return draftHead(d, `留${cn(k)}项`, `已选 ${sel.length}`, `从抓到的 ${s.picks.length} 项里留 ${k} 项组成幻身卡，其余丢入场内 ${s.build?.clsFixed ? ` · 你的职阶 <b>${esc(s.build.cls)}</b>` : ''} ${timerHTML(d)}`) + `
@@ -6586,12 +6923,14 @@ body[data-tab=game] main{max-width:1800px}
   }
   // 包记录：玩家看自己的（只读），GM 看某一家（当前这一包可以直接指定抓）
   // 每一张都展开正文，省得再点开确认
-  function packCardRow(d, id, right) {
+  function packCardRow(d, id, right, opts = {}) {
     const c = d.cards[id];
     if (!c) return `<div class="li"><span class="t dim">（这张不在可见列表里：${esc(id)}）</span></div>`;
+    // opts.rare 由包记录传入，是“当轮”的有效高稀快照；没有快照时退回卡面 hr
+    const rare = opts.rare != null ? !!opts.rare : !!c.hr;
     return `<div class="li" style="align-items:flex-start;gap:12px">
       <div style="flex:1;min-width:0">
-        <div><b>${c.hr ? '★ ' : ''}${esc(c.name)}</b> <span class="pill">${c.type === 'noble' ? '宝具' : '技能'}</span>${c.character ? ` <span class="muted small">${esc(c.character)}</span>` : ''}${c.location ? ' <span class="pill open">地点大奖</span>' : ''}</div>
+        <div><b>${rare ? '★ ' : ''}${esc(c.name)}</b> <span class="pill">${c.type === 'noble' ? '宝具' : '技能'}</span>${c.character ? ` <span class="muted small">${esc(c.character)}</span>` : ''}${c.location ? ' <span class="pill open">地点大奖</span>' : ''}</div>
         <div class="small" style="margin-top:4px;white-space:pre-wrap;line-height:1.55">${fmtBody(c.body || '')}</div>
       </div>${right || ''}</div>`;
   }
@@ -6601,15 +6940,17 @@ body[data-tab=game] main{max-width:1800px}
     if (seat == null || !d.seats?.[seat]) return toast('先选一个座位', 1);
     const log = d.packLog || [];
     const pkOf = r => Array.isArray(r.pack) ? r.pack : (r.seats ? (r.seats[seat] || []) : []);
+    const rareOf = r => Array.isArray(r.rareSeats?.[seat]) ? r.rareSeats[seat] : null;
     const sel = d.seats[seat].selection;
     const body = log.slice().reverse().map(r => {
       const pk = pkOf(r);
+      const rr = rareOf(r);
       const now = d.phase === 'drafting' && r.pickNo === d.pickNo;
       return `<details class="panel" style="margin-bottom:10px" ${now ? 'open' : ''}>
         <summary style="cursor:pointer;padding:2px 0"><b>第 ${r.pickNo} 抓</b>${now ? ' <span class="pill open">当前这包</span>' : ''} <span class="muted small">${pk.length} 张 · 点这里展开/收起</span></summary>
-        <div class="list" style="margin-top:8px">${pk.map(id => packCardRow(d, id, editable && now
+        <div class="list" style="margin-top:8px">${pk.map((id, idx) => packCardRow(d, id, editable && now
           ? `<button class="btn sm ${sel === id ? 'pri' : 'ghost'}" data-a="pickForCard" data-i="${seat}" data-k="${esc(id)}">${sel === id ? '已抓这张' : '抓这张'}</button>`
-          : '')).join('') || '<div class="li"><span class="dim small">空</span></div>'}</div></details>`;
+          : '', { rare: rr ? rr[idx] : undefined })).join('') || '<div class="li"><span class="dim small">空</span></div>'}</div></details>`;
     }).join('');
     const mine = mySeat() === seat;
     const title = editable ? `${seat + 1}. ${esc(d.seats[seat].name)} · 包详情` : mine ? '我的包记录' : `${seat + 1}. ${esc(d.seats[seat].name)} · 包记录`;
@@ -6623,6 +6964,7 @@ body[data-tab=game] main{max-width:1800px}
     const ids = d.leftover || [];
     const sel = S.leftoverSel = S.leftoverSel || {};
     const pickOf = id => (sel[id] === '' || sel[id] == null) ? null : +sel[id];
+    const pending = ids.filter(id => sel[id] == null).length;
     const add = d.seats.map(() => 0);
     ids.forEach(id => { const s = pickOf(id); if (s != null) add[s]++; });
     const sizes = d.seats.map((s, i) => {
@@ -6631,7 +6973,7 @@ body[data-tab=game] main{max-width:1800px}
     });
     return `<div class="banner"><div><div class="big">发牌前：${ids.length} 张凑不齐一包</div><div class="muted small">这些卡不进地图池。想留就选塞进哪个包（那包会多一张），不想要就丢掉。分配完就开始抓。</div></div><span class="sp"></span>
       <button class="btn" data-a="leftoverRandom">随机塞进包</button><button class="btn" data-a="leftoverDrop">全部丢掉</button><button class="btn pri" data-a="leftoverGo">按这个分配，开始抓</button></div>
-      <div class="panel"><div class="small muted" style="margin-bottom:8px">${sizes.join('　')}</div>
+      <div class="panel"><div class="small muted" style="margin-bottom:8px">${sizes.join('　')}${pending ? `<br><b>还有 ${pending} 张没有手动选择</b>：直接开始会先提示是否随机塞进包，不会静默随机；也可以点「全部丢掉」明确丢弃。` : '<br>已逐张手动选择。'}</div>
         <div class="list">${ids.map(id => packCardRow(d, id, `<select data-on="leftoverPick" data-k="${esc(id)}" style="padding:4px 8px">
           <option value="">丢掉</option>${d.seats.map((s, i) => `<option value="${i}" ${String(sel[id]) === String(i) ? 'selected' : ''}>塞进 ${i + 1} 号包（${esc(s.name)}）</option>`).join('')}</select>`)).join('')}</div></div>`;
   }
@@ -7180,10 +7522,10 @@ body[data-tab=game] main{max-width:1800px}
     groupDetail(t) { groupDetail(t.dataset.k); },
     async soloStart() {
       const st = S.setup;
-      // 单人没有 GM：手动结算关掉；余数卡也不会有人逐张分配，改成随机塞包
+      // 单人没有 GM：手动结算关掉；余数卡保留手动分配入口，不再静默随机塞包
       const config = Object.assign({}, st.config, {
         draftOnly: st.soloMode === 'draft', manualRounds: false,
-        leftover: st.config.leftover === 'assign' ? 'random' : (st.config.leftover || 'random'),
+        leftover: st.config.leftover || 'assign',
       });
       const cards = setupPool();
       // 单人 = 本地：轮抓、AI代抓都在这台设备上算，不占用房间连接（房间和单人可以同时各有一局）
@@ -7406,9 +7748,11 @@ body[data-tab=game] main{max-width:1800px}
     },
     watchSeat(t) { enterRoomView(Object.assign({}, S.online, { as: +t.dataset.i, watch: true })); },
 
-    leftoverRandom() {
+    async leftoverRandom() {
       const d = cur(); if (!d) return;
       const sel = S.leftoverSel = S.leftoverSel || {};
+      const pending = (d.leftover || []).filter(id => sel[id] == null).length;
+      if (pending && !(await ask(`还有 ${pending} 张余数卡没有手动选择。确认不手动分配，直接随机塞进各包？`, { title: '余数卡尚未手动分配', yes: '随机塞进包', no: '返回手动选择' }))) return;
       (d.leftover || []).forEach(id => { sel[id] = String(Math.floor(Math.random() * d.seats.length)); });
       render();
     },
@@ -7420,7 +7764,12 @@ body[data-tab=game] main{max-width:1800px}
     },
     async leftoverGo() {
       const d = cur(); if (!d) return;
-      const sel = S.leftoverSel || {};
+      const sel = S.leftoverSel = S.leftoverSel || {};
+      const pending = (d.leftover || []).filter(id => sel[id] == null).length;
+      if (pending) {
+        if (!(await ask(`还有 ${pending} 张余数卡没有手动选择。要放弃手动分配、随机塞进各包吗？`, { title: '余数卡尚未手动分配', yes: '随机塞进包', no: '返回手动选择' }))) return;
+        (d.leftover || []).forEach(id => { if (sel[id] == null) sel[id] = String(Math.floor(Math.random() * d.seats.length)); });
+      }
       const mapping = (d.leftover || []).map(id => ({ card: id, seat: sel[id] === '' || sel[id] == null ? null : +sel[id] }));
       try {
         if (isOnline()) {
