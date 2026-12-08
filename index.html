@@ -6205,6 +6205,7 @@ body[data-tab=game] main{max-width:1800px}
   function setupPool() { return setupDraftPool().concat(setupPrizes()); }
   function renderSetup(forOnline) {
     const st = S.setup, cfg = st.config;
+    const witchOn = !!forOnline && !!st.witch;
     // 卡包选择：随机卡包（抽到就固定，要换手动点）／完整池子（勾选任意包整批合并）
     if (st.mode !== 'pool' && !(st.packs || []).some(p => libPacks().includes(p))) rerollPacks(st.randomN);
     const pool = setupDraftPool();
@@ -6212,10 +6213,10 @@ body[data-tab=game] main{max-width:1800px}
     const all = pool.concat(prizes);
     const seats = cfg.seats;
     // 魔女杯创建时固定剔除残缺角色的 5 个技能，预览按实际 91 条算
-    const poolN = st.witch ? Math.max(0, pool.length - 5) : pool.length;
+    const poolN = witchOn ? Math.max(0, pool.length - 5) : pool.length;
     const size = cfg.packSize || Math.floor(poolN / seats);
     const hr = pool.filter(c => c.hr).length;
-    const okWitch = !st.witch || (setupPacks().length === 4 && seats === 7);
+    const okWitch = !witchOn || (setupPacks().length === 4 && seats === 7);
     const okSize = size >= cfg.picks && poolN >= seats * cfg.picks && okWitch;
     const groups = {};
     packCards().forEach(c => { const k = c.location ? '地点大奖' : c.character || '?'; (groups[k] = groups[k] || []).push(c); });
@@ -6229,8 +6230,8 @@ body[data-tab=game] main{max-width:1800px}
       <div class="row" style="margin-bottom:6px"><h2>${forOnline ? '创建联机轮抓房间' : '单人模拟轮抓'}</h2><span class="sp"></span>
         ${forOnline ? `<button class="btn pri" data-a="createRoom" ${okSize ? '' : 'disabled'}>创建房间</button>` : `<button class="btn pri" data-a="soloStart" ${okSize ? '' : 'disabled'}>开始轮抓</button>`}</div>
       <div class="sub">${forOnline ? '玩家从首页加入。开始时，空座由 AI 补上。' : '你坐 1 号位，其余座位由 AI 代抓。'}</div>
-      <label class="chk" style="margin:6px 0"><input type="checkbox" data-on="witchMode" ${st.witch ? 'checked' : ''}> <b>魔女杯 4包7人</b>：3 个完整包 + 1 个残缺包；随机 2 个完整包进明池，7 个暗池角色分给 7 人</label>
-      ${st.witch ? `<div class="notice" style="margin-bottom:8px">固定 <b>7 人</b>、正好 <b>4 个卡包</b>。创建时随机指定残缺包和残缺角色；该角色只留 <b>1 个公开技能</b>，另外 5 个不进入技能池。其余 3 个完整包随机 2 个公开，剩 1 个和残缺包另外 3 个角色进暗池。</div>` : ''}
+      ${forOnline ? `<label class="chk" style="margin:6px 0"><input type="checkbox" data-on="witchMode" ${witchOn ? 'checked' : ''}> <b>魔女杯 4包7人</b>：3 个完整包 + 1 个残缺包；随机 2 个完整包进明池，7 个暗池角色分给 7 人</label>` : ''}
+      ${witchOn ? `<div class="notice" style="margin-bottom:8px">固定 <b>7 人</b>、正好 <b>4 个卡包</b>。创建时随机指定残缺包和残缺角色；该角色只留 <b>1 个公开技能</b>，另外 5 个不进入技能池。其余 3 个完整包随机 2 个公开，剩 1 个和残缺包另外 3 个角色进暗池。</div>` : ''}
       <label class="f room-name">${forOnline ? '房间模式' : '轮抓模式'}<select data-on="draftMode"><option value="game">${forOnline ? '轮抓、建卡与对局' : '轮抓后继续建卡'}</option><option value="draft" ${(forOnline ? st.roomMode : st.soloMode) === 'draft' ? 'selected' : ''}>仅轮抓与结算</option></select></label>
       <div class="split">
         <div class="panel">
@@ -6242,7 +6243,7 @@ body[data-tab=game] main{max-width:1800px}
           <div class="row" style="margin-bottom:6px">
             ${st.mode === 'pool'
               ? `<span class="small muted">共 ${packs.length} 个卡包，整批合并成一个池子；勾掉不想要的</span><button class="btn sm ghost" data-a="packAll" data-v="1">全部勾上</button><button class="btn sm ghost" data-a="packAll" data-v="0">全部勾掉</button>`
-              : `<span class="small muted">从 ${packs.length} 个卡包里随机抽</span><input type="number" min="1" max="12" value="${st.witch ? 4 : st.randomN}" data-on="randomN" ${st.witch ? 'disabled' : ''} style="width:58px;padding:2px 4px"><span class="small muted">个</span><button class="btn sm ghost" data-a="rerollPacks">换一批</button><span class="small muted">（点下面的包可锁定，换一批不会换掉）</span>`}
+              : `<span class="small muted">从 ${packs.length} 个卡包里随机抽</span><input type="number" min="1" max="12" value="${witchOn ? 4 : st.randomN}" data-on="randomN" ${witchOn ? 'disabled' : ''} style="width:58px;padding:2px 4px"><span class="small muted">个</span><button class="btn sm ghost" data-a="rerollPacks">换一批</button><span class="small muted">（点下面的包可锁定，换一批不会换掉）</span>`}
             <span class="sp"></span>
             ${st.mode === 'packs' ? `<select data-on="pinAdd" style="max-width:180px"><option value="">指定一个包…</option>${packs.filter(p => !pinned.has(p)).map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select>` : ''}
             <label class="chk"><input type="checkbox" data-on="inc" data-k="dark" ${st.include.dark ? 'checked' : ''}> 暗池</label>
@@ -6254,8 +6255,8 @@ body[data-tab=game] main{max-width:1800px}
               ? packs.map(p => `<label class="chk"><input type="checkbox" data-on="pickPack" data-k="${esc(p)}" ${selPacks.has(p) ? 'checked' : ''}> ${esc(p)}</label>`).join('')
               : setupPacks().map(p => `<button type="button" class="btn sm ${pinned.has(p) ? 'pri' : 'ghost'}" data-a="pinPack" data-k="${esc(p)}" title="${pinned.has(p) ? '已锁定：换一批不会换掉' : '点一下锁定这个包'}">${pinned.has(p) ? '🔒' : '📌'} ${esc(p)}</button>`).join('')}
           </div>
-          <div class="stat"><b>${poolN}</b><span>条进入轮抓池${st.witch ? '（96 条里已剔除残缺角色的 5 个技能）' : ''}，其中★ ${hr} 条${prizes.length ? `；另有 ${prizes.length} 条地点大奖不参与轮抓（整包 ${all.length} 条）` : ''}</span></div>
-          <div class="notice ${okSize ? '' : 'red'}" style="margin-bottom:22px">${okSize ? `轮抓池 <b>${poolN}</b> 条 ÷ ${seats} 座 = <b>每包 ${size} 张</b>，一共 ${seats}×${size}=${seats * size} 张发进包；抓 ${cfg.picks} 轮后每包剩 ${size - cfg.picks} 张${poolN - seats * size > 0 ? `，余下 <b>${poolN - seats * size}</b> 张凑不齐一包：${{ assign: '开局后由 GM 逐张决定塞进哪个包还是丢掉（不进地图池）', random: '随机塞进各包（不进地图池）', discard: '直接丢掉，不进任何池', field: '开局直接进场内池（旧规则）' }[cfg.leftover || 'assign']}` : '，正好整除'}` : `<b>条目不够</b>：至少要 ${seats}×${cfg.picks}=${seats * cfg.picks} 条。`}${prizes.length ? `<br>「${esc(packLabel)}」一共 <b>${all.length}</b> 条，其中 <b>${prizes.length}</b> 条是地点大奖：不参与轮抓、开局直接放进各地点的奖池，所以轮抓池是 <b>${poolN}</b> 条。` : `<br>「${esc(packLabel)}」没有地点大奖，${all.length} 条全部进轮抓池。`}${st.witch ? `<br><b>魔女杯</b>：创建时随机指定残缺包和残缺角色，只留 1 个公开技能；实际 <b>${poolN}</b> 条 = 7×${size}，正好整除。` : ''}</div>
+          <div class="stat"><b>${poolN}</b><span>条进入轮抓池${witchOn ? '（96 条里已剔除残缺角色的 5 个技能）' : ''}，其中★ ${hr} 条${prizes.length ? `；另有 ${prizes.length} 条地点大奖不参与轮抓（整包 ${all.length} 条）` : ''}</span></div>
+          <div class="notice ${okSize ? '' : 'red'}" style="margin-bottom:22px">${okSize ? `轮抓池 <b>${poolN}</b> 条 ÷ ${seats} 座 = <b>每包 ${size} 张</b>，一共 ${seats}×${size}=${seats * size} 张发进包；抓 ${cfg.picks} 轮后每包剩 ${size - cfg.picks} 张${poolN - seats * size > 0 ? `，余下 <b>${poolN - seats * size}</b> 张凑不齐一包：${{ assign: '开局后由 GM 逐张决定塞进哪个包还是丢掉（不进地图池）', random: '随机塞进各包（不进地图池）', discard: '直接丢掉，不进任何池', field: '开局直接进场内池（旧规则）' }[cfg.leftover || 'assign']}` : '，正好整除'}` : `<b>条目不够</b>：至少要 ${seats}×${cfg.picks}=${seats * cfg.picks} 条。`}${prizes.length ? `<br>「${esc(packLabel)}」一共 <b>${all.length}</b> 条，其中 <b>${prizes.length}</b> 条是地点大奖：不参与轮抓、开局直接放进各地点的奖池，所以轮抓池是 <b>${poolN}</b> 条。` : `<br>「${esc(packLabel)}」没有地点大奖，${all.length} 条全部进轮抓池。`}${witchOn ? `<br><b>魔女杯</b>：创建时随机指定残缺包和残缺角色，只留 1 个公开技能；实际 <b>${poolN}</b> 条 = 7×${size}，正好整除。` : ''}</div>
           <div class="small muted" style="margin-bottom:8px">按角色勾选（v3.5 的标准配置是 15 个角色×6 + 1 条独立高稀有 = 91 条 = 7包×13）</div>
           <div class="list">${names.map(n => {
             const g = groups[n];
@@ -6271,7 +6272,7 @@ body[data-tab=game] main{max-width:1800px}
             <h3 style="margin:0">规则设置</h3>
             ${forOnline ? `<label class="f">房间名<input type="text" data-on="setName" value="${esc(st.name)}" placeholder="魔女杯 第X届"></label>` : ''}
             <div class="grid2">
-              <label class="f">人数<input type="number" min="2" max="12" value="${st.witch ? 7 : cfg.seats}" data-on="cfg" data-k="seats" ${st.witch ? 'disabled' : ''}></label>
+              <label class="f">人数<input type="number" min="2" max="12" value="${witchOn ? 7 : cfg.seats}" data-on="cfg" data-k="seats" ${witchOn ? 'disabled' : ''}></label>
               <label class="f">抓取轮数<input type="number" min="1" max="30" value="${cfg.picks}" data-on="cfg" data-k="picks"></label>
               <label class="f">最终保留<input type="number" min="1" max="30" value="${cfg.keep}" data-on="cfg" data-k="keep"></label>
               <label class="f">每包条数（0=自动）<input type="number" min="0" max="40" value="${cfg.packSize}" data-on="cfg" data-k="packSize"></label>
