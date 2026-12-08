@@ -36,7 +36,9 @@ function start() {
 function stop() { return new Promise(r => { srv.removeAllListeners('exit'); srv.on('exit', r); srv.kill('SIGTERM'); setTimeout(() => { try { srv.kill('SIGKILL'); } catch (e) { /* */ } r(); }, 4000); }); }
 
 let cidN = 0;
+const L = require('./login.js')(BASE);
 async function post(p, body, opt = {}) {
+  body = await L.body(p, body);
   const headers = { 'Content-Type': 'application/json' };
   if (opt.cookie) headers.Cookie = opt.cookie;
   const r = await fetch(BASE + p, { method: 'POST', headers, body: JSON.stringify(Object.assign({ cid: opt.cid || ('t' + (++cidN)) }, body)) });
@@ -46,7 +48,7 @@ async function post(p, body, opt = {}) {
   return j;
 }
 async function get(p, expect) {
-  const r = await fetch(BASE + p);
+  const r = await fetch(BASE + await L.url(p));
   const j = await r.json();
   if (expect) { assert.equal(r.status, expect); return j; }
   if (!r.ok) throw new Error(`${p} ${r.status} ${j.error}`);

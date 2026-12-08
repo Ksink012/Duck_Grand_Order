@@ -14,6 +14,7 @@ const GM = 'gm-test-key';
 const GRACE = 2000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let srv;
+const L = require('./login.js')(BASE);
 
 function start() {
   srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), '--gm', GM, '--port', String(PORT), '--host', '127.0.0.1', '--data', DATA], {
@@ -26,10 +27,11 @@ function start() {
   });
 }
 async function post(p, body) {
+  body = await L.body(p, body);
   const r = await fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ cid: 'c' + Math.random() }, body)) });
   const j = await r.json(); if (!r.ok) throw new Error(`${p} ${r.status} ${j.error}`); return j;
 }
-async function get(p) { const r = await fetch(BASE + p); const j = await r.json(); if (!r.ok) throw new Error(`${p} ${r.status} ${j.error}`); return j; }
+async function get(p) { const r = await fetch(BASE + await L.url(p)); const j = await r.json(); if (!r.ok) throw new Error(`${p} ${r.status} ${j.error}`); return j; }
 function listen(p) { const ctl = new AbortController(); (async () => { try { const r = await fetch(BASE + p, { signal: ctl.signal }); for await (const _ of r.body) { /* */ } } catch (e) { /* */ } })(); return () => ctl.abort(); }
 
 (async () => {
@@ -63,8 +65,27 @@ function listen(p) { const ctl = new AbortController(); (async () => { try { con
     await assert.rejects(post('/api/room/join', { room: r2, seat: 2, name: '路人' }), /只有原来的玩家/, '新人能指定座位加入');
     const back = await post('/api/room/join', { room: r2, token: p0.token, name: '原玩家' });
     assert.equal(back.seat, 0, '原玩家没回到自己的座位');
-    stop2();
     console.log('✓ 轮抓开始后新人只能观战，原玩家能回到自己的座位');
+
+    // 入座、观战都要登录；GM 看得到谁在看谁，玩家只看得到看自己的人
+    await assert.rejects(post('/api/room/join', { room: r2, name: '没登录', session: null }), /需要先登录/);
+    const anon = await fetch(`${BASE}/api/room/state?room=${r2}&watch=1&as=1`);
+    assert.equal(anon.status, 401, '没登录也能观战');
+    const ws = await L.sessionFor('看客');
+    const stopW = listen(`/api/room/events?room=${r2}&watch=1&as=1&session=${encodeURIComponent(ws)}`);
+    await sleep(300);
+    const gmv = await get('/api/room/state?room=' + r2 + '&key=' + GM);
+    assert.equal(gmv.watchers.length, 1); assert.equal(gmv.watchers[0].as, 1); assert.match(gmv.watchers[0].name, /看客/);
+    assert.ok(gmv.presence[1] && gmv.presence[1].online, 'GM 看不到座位在线状态');
+    const mine = await get(`/api/room/state?room=${r2}&token=${p1.token}`);
+    assert.equal(mine.watchers.length, 1, '被看的玩家看不到观战者');
+    const other = await get(`/api/room/state?room=${r2}&token=${back.token}`);
+    assert.equal(other.watchers.length, 0, '没被看的玩家也看到了观战者');
+    assert.equal(other.presence, undefined, '玩家拿到了 GM 的在线状态');
+    stopW(); await sleep(300);
+    assert.equal((await get('/api/room/state?room=' + r2 + '&key=' + GM)).watchers.length, 0, '观战者离开后还在列表里');
+    stop2();
+    console.log('✓ 入座观战都要登录；GM 看到谁在看谁，玩家只看到看自己的人');
     console.log('全部通过');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { await new Promise(r => { srv.once('exit', r); srv.kill('SIGKILL'); }); try { fs.rmSync(DATA, { recursive: true, force: true }); } catch (e) { /* */ } }

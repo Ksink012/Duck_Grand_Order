@@ -239,6 +239,74 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 }
 .peekhint{text-align:center;color:rgba(236,228,214,.55);font-size:12px;margin-top:12px}
 @keyframes peekBg{from{opacity:0}}
+/* GM 轮抓面板：进度条 + 数字 + 每座位一行（点开看细节） */
+.gmb .gtop{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.gmb .gtop .muted{display:flex;align-items:center;gap:8px}
+.gprog{display:flex;gap:3px;height:8px;margin:0 0 16px}
+.gprog i{flex:1;background:var(--line2);border-radius:2px;transition:background .3s}
+.gprog i.ok{background:var(--ok)}.gprog i.warn{background:var(--warn)}
+.gtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-bottom:18px}
+.gtile{background:var(--table);padding:11px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.gtile b{font-family:var(--serif);font-size:24px;line-height:1.2;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gtile b small{font-size:13px;color:var(--dim);font-weight:400}
+.gtile span{font-size:12px;color:var(--muted)}
+.gtile.warn b{color:var(--warn)}
+.gtools{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.seg2{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden}
+.seg2 button{background:none;border:0;color:var(--muted);padding:6px 14px;cursor:pointer;font-size:13px;min-height:34px}
+.seg2 button+button{border-left:1px solid var(--line)}
+.seg2 button small{margin-left:5px;color:var(--dim)}
+.seg2 button.on{background:var(--text);color:var(--table)}.seg2 button.on small{color:var(--table);opacity:.6}
+.gmtab{border-top:1px solid var(--line2)}
+.ghead,.grow{display:grid;grid-template-columns:34px minmax(150px,1.4fr) 82px 62px minmax(120px,1.3fr) 56px 74px minmax(150px,auto);align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.gmb.wishes .ghead,.gmb.wishes .grow{grid-template-columns:34px minmax(150px,1.2fr) 82px minmax(220px,3fr) 74px minmax(150px,auto)}
+.gmb.keeping .ghead,.gmb.keeping .grow{grid-template-columns:34px minmax(150px,1.4fr) 82px minmax(120px,1.3fr) 62px 74px minmax(150px,auto)}
+.ghead{font-size:12px;color:var(--dim);padding:7px 0}
+.grow{padding:9px 0;transition:background .15s}
+.grow:hover{background:rgba(236,228,214,.025)}
+.grow.open{background:rgba(236,228,214,.035)}
+.gno{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);background:none;color:var(--muted);cursor:pointer;font-size:12px;padding:0}
+.grow.s-ok .gno{border-color:var(--ok);color:var(--ok)}
+.grow.open .gno{background:var(--gilt);color:#111;border-color:var(--gilt)}
+.gname{display:flex;flex-direction:column;min-width:0;cursor:pointer}
+.gname b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.gwho{display:flex;align-items:center;font-size:12px}
+.gdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--dim);margin-right:6px;flex:none}
+.gdot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(134,184,143,.15)}
+.gstate{font-size:12.5px;white-space:nowrap}
+.gstate.ok{color:var(--ok)}.gstate.wait{color:var(--text)}.gstate.warn{color:var(--warn)}
+.gstate.wait::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--warn);margin-right:6px;vertical-align:1px;animation:gpulse 1.4s ease-in-out infinite}
+@keyframes gpulse{50%{opacity:.25}}
+.gc{font-variant-numeric:tabular-nums;white-space:nowrap}.gc small{color:var(--dim);font-size:11.5px}
+.gsel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gsel a,.gchip{cursor:pointer}
+.gsel.wide{white-space:normal}
+.gw{display:inline-block;margin-right:10px;font-size:12.5px;white-space:nowrap}
+.geye{min-width:0}
+.gact{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.gdet{grid-column:1/-1;padding:4px 0 8px 44px;display:flex;flex-direction:column;gap:10px}
+.gmore{gap:6px;flex-wrap:wrap}
+.gsec{display:flex;flex-direction:column;gap:2px}
+.gchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.gchip{font-size:12.5px;padding:3px 10px;border:1px solid var(--line2);border-radius:999px;color:var(--text);text-decoration:none;line-height:1.5}
+.gchip:hover{border-color:var(--muted)}
+.gchip.hr{color:var(--gilt)}
+.gchip.sel{border-color:var(--ok);color:var(--ok)}
+.txt{color:var(--text)}
+.gwatch{margin-top:30px}
+.gwatch h3{margin:0 0 8px}
+.eyes{font-size:12px;color:var(--gilt);white-space:nowrap}
+.eyesg{margin:0 0 10px}
+.room-session .eyes{margin-left:12px}
+@media(max-width:760px){
+  .ghead{display:none}
+  .grow,.gmb.wishes .grow,.gmb.keeping .grow{display:flex;flex-wrap:wrap;gap:6px 12px;padding:12px 0}
+  .grow .gname{flex:1 1 55%}
+  .grow .gact{flex:1 1 100%;justify-content:flex-start}
+  .grow .geye:empty{display:none}
+  .gdet{padding-left:0;flex:1 1 100%}
+  .gtiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @keyframes peekIn{from{opacity:0;transform:translateY(8px) scale(.98)}}
 .toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:var(--paper);color:var(--pink);padding:10px 20px;border-radius:4px;z-index:200;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:80vw;font-size:13px}
 .toast.e{background:var(--seal);color:#fff4ec}
@@ -5340,7 +5408,7 @@ body[data-tab=game] main{max-width:1800px}
     }
     async function pollOnce() {
       try { got(await api(url.replace('/events?', '/state?'))); }
-      catch (e) { if (e.status === 410 || e.status === 403) { stop(); if (onGone) onGone(e.message); return; } state(false); }
+      catch (e) { if (e.status === 410 || e.status === 403 || e.status === 401) { stop(); if (onGone) onGone(e.message); return; } state(false); }
     }
     function startPoll() {
       if (closed) return;
@@ -5411,6 +5479,16 @@ body[data-tab=game] main{max-width:1800px}
       return resumeRoom(o.room, o).catch(e => { if (S.online === o) showRoomList(e.message, e.status === 409 ? o.room : ''); });
     }
     showRoomList(why || '房间已关闭');
+    if (/需要先登录/.test(why || '')) { S.accOpen = true; S.accMode = 'login'; renderTop(); }
+  }
+  // 入座、观战都要先登录账号（服务器也会拦）：没登录就打开右上角的登录面板
+  const sessQ = () => { const t = LS.get('session', null); return t ? '&session=' + encodeURIComponent(t) : ''; };
+  function needLogin(what) {
+    if (LS.get('session', null) && S.account !== null) return false; // 账号还在加载（undefined）时先放行，服务器会再查
+    S.accOpen = true; S.accMode = 'login';
+    toast(what + '需要先登录账号', 1); renderTop();
+    setTimeout(() => $('#top .accpop input')?.focus(), 0);
+    return true;
   }
   function showRoomList(message, room = '') {
     setRoom(null); S.mode = 'room'; LS.set('mode', 'room'); S.tab = 'online'; S.roomError = message; S.resumeOffer = room;
@@ -5420,7 +5498,7 @@ body[data-tab=game] main{max-width:1800px}
     if (S.es) { S.es.close(); S.es = null; }
     if (!roomLive()) return;
     const o = S.online;
-    const q = o.gm ? `key=${encodeURIComponent(S.gmKey)}` : o.watch ? ('watch=1' + (o.as != null ? `&as=${+o.as}` : '')) : `token=${encodeURIComponent(o.token)}`;
+    const q = o.gm ? `key=${encodeURIComponent(S.gmKey)}` : o.watch ? ('watch=1' + (o.as != null ? `&as=${+o.as}` : '') + sessQ()) : `token=${encodeURIComponent(o.token)}`;
     S.es = live(`/api/room/events?room=${encodeURIComponent(o.room)}&${q}`, v => { if (S.online === o) applyView(v); }, setConn, why => connectionLost(o, why));
   }
   let draftAudio;
@@ -5699,6 +5777,13 @@ body[data-tab=game] main{max-width:1800px}
       }
     } finally { S.cdPlaying = false; }
   }
+  // 谁在观战：玩家看到正在看自己的人，GM 看到总人数（明细在 GM 面板里）
+  function eyesHTML() {
+    const w = (S.view && S.view.watchers) || [];
+    if (!w.length || S.online?.watch) return '';
+    const names = w.map(x => esc(x.name)).join('、');
+    return S.online?.gm ? `<span class="eyes" title="${names}">${w.length} 人在观战</span>` : `<span class="eyes" title="这些人正在观战你的视角">${names} 正在看你</span>`;
+  }
   function render() {
     // 正在拖手牌时先不重绘（否则拖着的牌会被换掉），松手后补一次
     if (S.holdRender) { S.renderPending = true; return; }
@@ -5714,7 +5799,7 @@ body[data-tab=game] main{max-width:1800px}
     document.body.dataset.tab = S.tab;
     const gfx = S.tab === 'game' && window.SGFx && window.SGGameUI;
     if (gfx) SGFx.before();
-    const sessionBar = S.tab === 'draft' && isOnline() && !S.online.solo ? `<div class="row room-session"><div class="row"><button class="btn" data-a="tab" data-k="online">房间大厅</button><span class="room-connection" role="status">${S.online.watch ? '观战' : S.online.gm ? '主持人' : `${S.online.seat + 1} 号位`} · <span id="roomConnection">${S.connected ? '已连接' : '连接中…'}</span></span></div><button class="btn" data-a="leave">离开</button></div>` : '';
+    const sessionBar = S.tab === 'draft' && isOnline() && !S.online.solo ? `<div class="row room-session"><div class="row"><button class="btn" data-a="tab" data-k="online">房间大厅</button><span class="room-connection" role="status">${S.online.watch ? '观战' : S.online.gm ? '主持人' : `${S.online.seat + 1} 号位`} · <span id="roomConnection">${S.connected ? '已连接' : '连接中…'}</span></span>${eyesHTML()}</div><button class="btn" data-a="leave">离开</button></div>` : '';
     $('#main').innerHTML = sessionBar + fn();
     const reader = $('#main .rcard[data-focus]');
     if (reader && reader.dataset.focus === previousReader?.dataset.focus) reader.scrollTop = readerScroll;
@@ -6352,7 +6437,7 @@ body[data-tab=game] main{max-width:1800px}
       <div class="panel"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">等待进入</h3><span class="sp"></span>
         ${gm ? `<span class="small muted">座位数</span><button class="btn sm" data-a="gmSeats" data-v="-1" ${d.seats.length <= 2 ? 'disabled' : ''}>−</button><b>${d.seats.length}</b><button class="btn sm" data-a="gmSeats" data-v="1" ${d.seats.length >= 12 ? 'disabled' : ''}>＋</button>` : ''}</div>
         <div class="list">${d.seats.map((s, i) => `<div class="li"><span class="no">${i + 1}</span><span class="t">${!s.bot && !s.taken ? '<span class="muted">空位</span>' : esc(s.name)} ${i === mySeat() ? '<span class="pill dark">你</span>' : ''}</span>
-        ${s.bot ? '<span class="pill">AI</span>' : s.taken ? '<span class="pill open">已进入</span>' : '<span class="pill">等人</span>'}
+        ${s.bot ? '<span class="pill">AI</span>' : s.taken ? (gm && d.presence?.[i] ? `<span class="gwho"><span class="gdot ${d.presence[i].online ? 'on' : ''}"></span><span class="small ${d.presence[i].online ? '' : 'muted'}">${d.presence[i].online ? '在线' : '离线'}${d.presence[i].account ? ' · ' + esc(d.presence[i].account) : ''}</span></span>` : '<span class="pill open">已进入</span>') : '<span class="pill">等人</span>'}
         ${gm ? `<button class="btn sm" data-a="gmBot" data-i="${i}" data-v="${s.bot ? 0 : 1}">${s.bot ? '改为空位' : '改为AI'}</button>${s.taken ? `<button class="btn sm ghost" data-a="gmKick" data-i="${i}">请出</button>` : ''}` : ''}</div>`).join('')}</div>
       ${gm && empty ? `<div class="notice" style="margin-top:10px">开始时，剩余 ${empty} 个空座由 AI 补上。</div>` : ''}</div>`;
   }
@@ -6432,28 +6517,117 @@ body[data-tab=game] main{max-width:1800px}
   function renderLeftoverWait(d) {
     return `<div class="banner"><div><div class="big">等待 GM 分配 ${d.leftoverCount ?? 0} 张余数卡</div><div class="muted small">这些卡不会进地图池；GM 决定塞进哪个包或丢掉，分配完就开始抓。</div></div></div>`;
   }
-  function renderGMBoard(d) {
-    const waiting = d.phase === 'drafting' ? d.seats.filter((s, i) => !E.seatReady(d, i)).length : 0;
-    const manualBar = d.config.manualRounds && d.phase === 'drafting' ? (d.awaitGM
-      ? `<div class="notice" style="margin-bottom:14px"><b>全员都选好了</b>　你说了算，点结算把这包传下去。<span class="sp"></span><button class="btn pri" data-a="nextRound">结算本轮 →</button></div>`
-      : `<div class="small muted" style="margin-bottom:14px">手动结算模式：还有 ${waiting} 人没抓完，都抓完后点「结算本轮」。</div>`) : '';
-    return manualBar + `<div class="banner"><div><div class="big">GM 视角 · ${d.phase === 'drafting' ? `第 ${d.pickNo}/${d.config.picks} 抓` : d.phase === 'wishes' ? '职阶志愿' : '保留阶段'}</div><div class="muted small">${d.phase === 'wishes' ? '等每人提交职阶志愿，全员交完后自动分配职阶。' : d.phase === 'keeping' ? '职阶已分配，等每人选出保留的技能。' : '你能看到所有人的包和抓取；玩家只看得到自己的。'}</div></div>${timerHTML(d)}</div>
-      <div style="margin-bottom:16px">${seatRing(d)}</div>
-      <div class="grid2">${d.seats.map((s, i) => {
-        const pk = d.packs[d.holder[i]] || [];
-        return `<div class="panel"><div class="row"><b>${i + 1}. ${esc(s.name)}</b>${s.bot ? '<span class="pill">AI</span>' : ''}<span class="sp"></span>
-          ${s.pending && s.pending.length ? '<span class="pill warn">待[记录]</span>' : ''}${E.seatReady(d, i) ? '<span class="ok small">✓ 已完成</span>' : `<button class="btn sm" data-a="gmAuto" data-i="${i}">AI代这一手</button>`}
-          <button class="btn sm ghost" data-a="gmBot" data-i="${i}" data-v="${s.bot ? 0 : 1}">${s.bot ? '改真人' : '改AI'}</button>
-          <button class="btn sm ghost" data-a="packDetail" data-i="${i}">包详情</button>
-          <button class="btn sm ghost" data-a="copyWatch" data-i="${i}">观战链接</button>
-          ${d.phase === 'drafting' && s.selection ? `<button class="btn sm ghost" data-a="pickFor" data-i="${i}" data-k="">撤销这一抓</button>` : ''}</div>
-          <div class="small" style="margin-top:6px"><span class="muted">已抓：</span>${s.picks.map(id => `<span data-a="peekCard" data-id="${esc(id)}" style="cursor:pointer;text-decoration:underline dotted">${(d.cards[id].hr ? '★' : '') + esc(d.cards[id].name)}</span>`).join('、') || '—'}</div>
-          ${d.phase === 'wishes' ? `<div class="small" style="margin-top:4px"><span class="muted">志愿：</span>${(s.build?.wishes || []).map((w, j) => `${j + 1}.${esc(w)}`).join(' ') || '<span class="dim">未提交</span>'}</div>` : ''}
-          ${d.phase === 'keeping' && s.build?.cls ? `<div class="small" style="margin-top:4px"><span class="muted">职阶：</span><b>${esc(s.build.cls)}</b>${s.build.clsWish ? ` <span class="dim">第${s.build.clsWish}志愿</span>` : ''}</div>` : ''}
-          ${d.phase === 'drafting' ? `<div class="small" style="margin-top:4px"><span class="muted">手里的包（${pk.length}）：</span>${pk.map(id => `<span data-a="peekCard" data-id="${esc(id)}" style="cursor:pointer;text-decoration:underline dotted" class="${id === s.selection ? 'ok' : ''}" title="点开看全文">${d.cards[id].hr ? '★' : ''}${esc(d.cards[id].name)}</span>`).join('、')} <button class="btn sm ghost" data-a="packDetail" data-i="${i}">全文</button></div>` : ''}
-          ${s.records.length ? `<div class="small muted">记录：${s.records.map(r => esc(r.snapshot.name)).join('、')}</div>` : ''}</div>`;
-      }).join('')}</div>`;
+  // ---------------- GM 轮抓面板 ----------------
+  // 一屏看全：进度、谁卡住了、谁在线、谁在看谁；每个座位一行，常用操作就在行尾，细节点开看
+  const agoText = ts => {
+    if (!ts) return '—';
+    const s = Math.max(0, Math.round((Date.now() + (S.clockSkew || 0) - ts) / 1000));
+    return s < 10 ? '刚刚' : s < 60 ? `${s} 秒前` : s < 3600 ? `${Math.floor(s / 60)} 分钟前` : `${Math.floor(s / 3600)} 小时前`;
+  };
+  function gmSeatState(d, i) {
+    const s = d.seats[i];
+    const done = E.seatReady(d, i);
+    if (d.phase === 'drafting') {
+      if (s.pending && s.pending.length) return { k: 'warn', t: '待记录' };
+      return done ? { k: 'ok', t: s.selection ? '已选好' : '已完成' } : { k: 'wait', t: '抓牌中' };
+    }
+    if (d.phase === 'wishes') return done ? { k: 'ok', t: '已交志愿' } : { k: 'wait', t: '填志愿中' };
+    if (d.phase === 'keeping') return done ? { k: 'ok', t: '已选保留' } : { k: 'wait', t: '选保留中' };
+    return { k: 'ok', t: '—' };
   }
+  function renderGMBoard(d) {
+    const n = d.seats.length;
+    const pres = d.presence || [];
+    const watchers = d.watchers || [];
+    const states = d.seats.map((s, i) => gmSeatState(d, i));
+    const nDone = states.filter(x => x.k === 'ok').length;
+    const humans = d.seats.map((s, i) => i).filter(i => !d.seats[i].bot);
+    const online = humans.filter(i => pres[i] && pres[i].online).length;
+    const pendingRec = d.seats.filter(s => s.pending && s.pending.length).length;
+    const waitList = d.seats.map((s, i) => i).filter(i => states[i].k !== 'ok');
+    const filter = S.gmFilter || 'all';
+    const shown = d.seats.map((s, i) => i).filter(i => filter === 'all' || (filter === 'wait' && states[i].k !== 'ok') || (filter === 'human' && !d.seats[i].bot) || (filter === 'bot' && d.seats[i].bot));
+    const phaseName = d.phase === 'drafting' ? `第 ${d.pickNo} / ${d.config.picks} 抓` : d.phase === 'wishes' ? '职阶志愿' : '保留阶段';
+    const dir = d.config.passMode === 'alternate' ? (d.pickNo % 2 === 1 ? '向下一位传' : '向上一位传') : d.config.passMode === 'right' ? '向上一位传' : '向下一位传';
+    const hint = d.phase === 'drafting' ? (d.config.manualRounds ? '手动结算：全员选好后由你点「结算本轮」' : '全员选好后自动传包') : d.phase === 'wishes' ? '全员交完志愿后自动分配职阶' : `每人保留 ${d.config.keep} 项，全员选完进入建卡`;
+    const manual = d.config.manualRounds && d.phase === 'drafting'
+      ? (d.awaitGM ? '<button class="btn pri" data-a="nextRound">结算本轮 →</button>' : `<button class="btn" disabled title="还有 ${waitList.length} 人没选好">结算本轮</button>`) : '';
+    const watchBy = i => watchers.filter(w => w.as === i);
+    const tile = (big, small, cls = '') => `<div class="gtile ${cls}"><b>${big}</b><span>${small}</span></div>`;
+    const seg = (k, v, label) => `<button class="${filter === k ? 'on' : ''}" data-a="gmFilter" data-k="${k}">${label}<small>${v}</small></button>`;
+
+    const row = i => {
+      const s = d.seats[i], st = states[i], p = pres[i], open = !!(S.gmOpen || {})[i];
+      const eyes = watchBy(i);
+      const who = s.bot ? '<span class="dim small">AI</span>'
+        : p ? `<span class="gdot ${p.online ? 'on' : ''}"></span><span class="small ${p.online ? '' : 'muted'}">${p.online ? '在线' : '离线'} · ${agoText(p.lastActive)}</span>`
+        : '<span class="muted small">空位</span>';
+      const pk = d.phase === 'drafting' ? (d.packs[d.holder[i]] || []) : [];
+      let mid = '';
+      if (d.phase === 'drafting') {
+        const sel = s.selection && d.cards[s.selection];
+        mid = `<span class="gc">${s.picks.length}<small>/${d.config.picks}</small></span>
+          <span class="gsel">${sel ? `<a data-a="peekCard" data-id="${esc(s.selection)}">${sel.hr ? '★' : ''}${esc(sel.name)}</a>` : '<span class="dim">—</span>'}</span>
+          <span class="gc">${pk.length}<small> 张</small></span>`;
+      } else if (d.phase === 'wishes') {
+        const w = s.build?.wishes || [];
+        mid = `<span class="gsel wide">${w.length ? w.map((x, j) => `<span class="gw">${j + 1}.${esc(x)}</span>`).join('') : '<span class="dim">未提交</span>'}</span>`;
+      } else {
+        mid = `<span class="gsel">${s.build?.cls ? `<b>${esc(s.build.cls)}</b>${s.build.clsWish ? ` <span class="dim small">第${s.build.clsWish}志愿</span>` : ''}` : '<span class="dim">—</span>'}</span>
+          <span class="gc">${(s.kept || []).length}<small>/${d.config.keep}</small></span>`;
+      }
+      const acts = [
+        st.k !== 'ok' ? `<button class="btn sm" data-a="gmAuto" data-i="${i}" title="让 AI 替这个座位完成这一步">AI代${d.phase === 'drafting' ? '抓' : d.phase === 'wishes' ? '填' : '选'}</button>` : '',
+        d.phase === 'drafting' && s.selection ? `<button class="btn sm ghost" data-a="pickFor" data-i="${i}" data-k="" title="撤销这个座位这一抓，让他重选">撤销</button>` : '',
+      ].join('');
+      const more = `<button class="btn sm ghost" data-a="gmBot" data-i="${i}" data-v="${s.bot ? 0 : 1}">${s.bot ? '改为真人座位' : '改为AI'}</button>
+        ${d.phase === 'drafting' ? `<button class="btn sm ghost" data-a="packDetail" data-i="${i}">包详情 / 代选</button>` : ''}
+        <button class="btn sm ghost" data-a="copyWatch" data-i="${i}">复制观战链接</button>
+        ${s.taken ? `<button class="btn sm ghost danger" data-a="gmKick" data-i="${i}">请出座位</button>` : ''}`;
+      const detail = open ? `<div class="gdet">
+          <div class="row gmore">${more}</div>
+          ${p ? `<div class="small muted">账号 <b class="txt">${esc(p.account || '—')}</b> · 入座 ${agoText(p.joinedAt)} · 最后操作 ${agoText(p.lastActive)}</div>` : ''}
+          ${eyes.length ? `<div class="small muted">正在观战这个座位：${eyes.map(w => esc(w.name)).join('、')}</div>` : ''}
+          <div class="gsec"><span class="muted small">已抓（${s.picks.length}）</span><div class="gchips">${s.picks.map(id => chip(d, id)).join('') || '<span class="dim small">—</span>'}</div></div>
+          ${pk.length ? `<div class="gsec"><span class="muted small">手里的包（${pk.length}）· 点卡名看全文</span><div class="gchips">${pk.map(id => chip(d, id, id === s.selection ? 'sel' : '')).join('')}</div></div>` : ''}
+          ${(s.kept || []).length ? `<div class="gsec"><span class="muted small">保留（${s.kept.length}）</span><div class="gchips">${s.kept.map(id => chip(d, id)).join('')}</div></div>` : ''}
+          ${s.records && s.records.length ? `<div class="gsec"><span class="muted small">记录</span><div class="gchips">${s.records.map(r => `<span class="gchip">${esc(r.snapshot.name)}</span>`).join('')}</div></div>` : ''}
+        </div>` : '';
+      return `<div class="grow s-${st.k} ${open ? 'open' : ''}">
+        <button class="gno" data-a="gmOpen" data-i="${i}" aria-expanded="${open}" title="${open ? '收起' : '展开详情'}">${i + 1}</button>
+        <span class="gname" data-a="gmOpen" data-i="${i}"><b>${esc(s.name)}</b><span class="gwho">${who}</span></span>
+        <span class="gstate ${st.k}">${st.t}</span>
+        ${mid}
+        <span class="geye">${eyes.length ? `<span class="eyes" title="${eyes.map(w => esc(w.name)).join('、')}">${eyes.length} 人在看</span>` : ''}</span>
+        <span class="gact">${acts}<button class="btn sm ghost" data-a="gmOpen" data-i="${i}">${open ? '收起' : '更多'}</button></span>
+        ${detail}</div>`;
+    };
+    const head = d.phase === 'drafting' ? '<span>状态</span><span>已抓</span><span>这一手</span><span>包里</span>'
+      : d.phase === 'wishes' ? '<span>状态</span><span class="wide">志愿</span>' : '<span>状态</span><span>职阶</span><span>保留</span>';
+    const unseated = watchers.filter(w => w.as == null);
+    return `<div class="gmb ${d.phase}">
+      <div class="gtop"><div><div class="big">${phaseName}</div><div class="muted small">${hint} · ${d.phase === 'drafting' ? dir : ''}${timerHTML(d)}</div></div><span class="sp"></span>
+        ${waitList.length ? `<button class="btn" data-a="gmAutoAll" title="让 AI 替所有还没完成的座位完成这一步">AI 代所有未完成（${waitList.length}）</button>` : ''}${manual}</div>
+      <div class="gprog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${nDone}" title="已完成 ${nDone}/${n}">${d.seats.map((s, i) => `<i class="${states[i].k}" title="${i + 1}. ${esc(s.name)}：${states[i].t}"></i>`).join('')}</div>
+      <div class="gtiles">
+        ${tile(`${nDone}<small>/${n}</small>`, '已完成')}
+        ${tile(waitList.length ? waitList.map(i => i + 1).join(' ') : '—', '还在等', waitList.length ? 'warn' : '')}
+        ${tile(`${online}<small>/${humans.length}</small>`, '真人在线', online < humans.filter(i => pres[i]).length ? 'warn' : '')}
+        ${tile(watchers.length, '观战')}
+        ${pendingRec ? tile(pendingRec, '待记录', 'warn') : ''}
+      </div>
+      <div class="gtools"><div class="seg2">${seg('all', n, '全部')}${seg('wait', waitList.length, '未完成')}${seg('human', humans.length, '真人')}${seg('bot', n - humans.length, 'AI')}</div>
+        <span class="sp"></span><button class="btn sm ghost" data-a="gmOpenAll">${Object.values(S.gmOpen || {}).some(Boolean) ? '全部收起' : '全部展开'}</button></div>
+      <div class="gmtab"><div class="ghead"><span>#</span><span>玩家</span>${head}<span>观战</span><span></span></div>
+        ${shown.map(row).join('') || '<div class="muted small" style="padding:14px 0">没有符合的座位</div>'}</div>
+      <section class="gwatch"><h3>观战（${watchers.length}）</h3>
+        ${watchers.length ? `<div class="list">${watchers.map(w => `<div class="li"><span class="t">${esc(w.name)}</span><span class="muted small">${w.as == null ? '看全场' : `看 ${w.as + 1} 号 · ${esc(d.seats[w.as]?.name || '')}`}</span></div>`).join('')}</div>`
+          : '<p class="muted small">现在没有人观战。观战要先登录账号，这里会显示是谁、在看哪个座位。</p>'}
+        ${unseated.length ? `<p class="dim small">${unseated.length} 人在看全场总览（看不到手牌）。</p>` : ''}
+      </section>
+    </div>`;
+  }
+  const chip = (d, id, cls = '') => { const c = d.cards[id]; return c ? `<a class="gchip ${cls} ${c.hr ? 'hr' : ''}" data-a="peekCard" data-id="${esc(id)}">${c.hr ? '★' : ''}${esc(c.name)}</a>` : ''; };
   function renderDraftSummary(d) {
     const fieldIds = Array.isArray(d.field) ? d.field : [];
     if (d.config.draftOnly) {
@@ -6755,6 +6929,7 @@ body[data-tab=game] main{max-width:1800px}
       <header class="room-heading"><div><h1>房间大厅</h1><p>${S.server ? '选一个房间加入，或直接观战。' : '可以先开始单人轮抓。'}</p></div>
         <div class="room-tools">${!isOnline() ? '<button class="btn" data-a="practice">单人轮抓</button>' : '<button class="btn" data-a="leave">离开当前房间</button>'}
           ${S.server && S.gmKey && !isOnline() ? '<button class="btn pri" data-a="roomSetup">创建房间</button>' : ''}${S.server ? '<button class="btn" data-a="refreshRooms">刷新</button>' : ''}</div></header>
+      ${S.server && S.account === null ? '<div class="notice row"><span>入座和观战都需要先登录账号，这样 GM 和玩家能看到是谁在看。</span><span class="sp"></span><button class="btn sm pri" data-a="accToggle">登录 / 注册</button></div>' : ''}
       ${S.server ? `<label class="room-name">你的昵称<input id="roomName" data-on="roomName" type="text" autocomplete="nickname" maxlength="20" value="${esc(name)}" placeholder="输入昵称后加入"></label>` : ''}
       ${S.roomError ? `<div class="notice room-status" role="status">${esc(S.roomError)}</div>` : ''}
       <section class="room-list" aria-label="房间列表">${entries || `<p class="muted" role="status">${S.loadingServer ? '正在查找房间…' : S.server ? '暂时没有公开房间。' : '这个地址未连接联机服务器。'}</p>`}</section>
@@ -6989,10 +7164,10 @@ body[data-tab=game] main{max-width:1800px}
       dispatch({ type: 'start' });
     },
     gmSeats(t) { const d = S.view; if (d) dispatch({ type: 'seatCount', n: d.seats.length + +t.dataset.v }); },
-    enterRoom(t) { joinSeat(t.dataset.k); },
-    spectateRoom(t) { enterRoomView({ room: t.dataset.k, watch: true, as: watchLockOf(t.dataset.k) }); },
-    gameSpectate(t) { SGGameUI.enterGame({ game: t.dataset.k, watch: true }); S.tab = 'game'; render(); },
-    retryRoom(t) { resumeRoom(t.dataset.k, S.online).catch(e => { S.roomError = e.message; render(); }); },
+    enterRoom(t) { if (!needLogin('入座')) joinSeat(t.dataset.k); },
+    spectateRoom(t) { if (needLogin('观战')) return; enterRoomView({ room: t.dataset.k, watch: true, as: watchLockOf(t.dataset.k) }); },
+    gameSpectate(t) { if (needLogin('观战')) return; SGGameUI.enterGame({ game: t.dataset.k, watch: true }); S.tab = 'game'; render(); },
+    retryRoom(t) { if (needLogin('入座')) return; resumeRoom(t.dataset.k, S.online).catch(e => { S.roomError = e.message; render(); }); },
     gmBot(t) { dispatch({ type: 'setSeat', seat: +t.dataset.i, bot: t.dataset.v === '1' }); },
     setupMode(t) {
       S.setup.mode = t.dataset.v;
@@ -7064,6 +7239,16 @@ body[data-tab=game] main{max-width:1800px}
       } catch (e) { toast(e.message, 1); }
     },
     gmAuto(t) { dispatch({ type: 'auto', seat: +t.dataset.i }); },
+    async gmAutoAll() {
+      const d = S.view; if (!d) return;
+      const left = d.seats.map((x, i) => i).filter(i => !E.seatReady(d, i));
+      if (!left.length) return;
+      if (!(await ask(`让 AI 替 ${left.map(i => i + 1).join('、')} 号位完成这一步？`, { yes: 'AI 代完成' }))) return;
+      for (const i of left) if (!(await dispatch({ type: 'auto', seat: i }))) break;
+    },
+    gmFilter(t) { S.gmFilter = t.dataset.k; render(); },
+    gmOpen(t) { S.gmOpen = S.gmOpen || {}; const i = +t.dataset.i; S.gmOpen[i] = !S.gmOpen[i]; render(); },
+    gmOpenAll() { const d = S.view; if (!d) return; const any = Object.values(S.gmOpen || {}).some(Boolean); S.gmOpen = any ? {} : Object.fromEntries(d.seats.map((x, i) => [i, true])); render(); },
     copyLink() { const url = new URL(location.pathname, location.origin); url.searchParams.set('room', S.online.room); copy(url.href); },
     copyWatch(t) {
       const url = new URL(location.pathname, location.origin);
@@ -7201,7 +7386,7 @@ body[data-tab=game] main{max-width:1800px}
   });
 
   // 给对局模块用的公共工具
-  window.SGUI = { S, LS, esc, fmtBody, cardColor, cn, modal, toast, ask, copy, exportText, api, live, setConn, render, usurperModel, usurperSlots, cur, isOnline, gmCanManage, gmCanDelete };
+  window.SGUI = { S, LS, esc, fmtBody, cardColor, cn, modal, toast, ask, copy, exportText, api, live, setConn, render, usurperModel, usurperSlots, cur, isOnline, gmCanManage, gmCanDelete, needLogin, sessQ };
   // ---------------- 启动 ----------------
   render();
   async function bootConnection() {
@@ -7645,7 +7830,7 @@ body[data-tab=game] main{max-width:1800px}
     if (GS.es) { GS.es.close(); GS.es = null; }
     if (!isOnlineGame()) return;
     const o = GS.online;
-    const q = o.gm ? `key=${encodeURIComponent(S.gmKey)}` : o.watch ? 'watch=1' : `token=${encodeURIComponent(o.token)}&role=${encodeURIComponent(o.role || 's')}`;
+    const q = o.gm ? `key=${encodeURIComponent(S.gmKey)}` : o.watch ? 'watch=1' + X.sessQ() : `token=${encodeURIComponent(o.token)}&role=${encodeURIComponent(o.role || 's')}`;
     GS.es = X.live(`/api/game/events?game=${encodeURIComponent(o.game)}&${q}`, applyGameView, X.setConn, why => { toast(why || '对局已结束', 1); A.gleave(); });
   }
   function applyGameView(v) {
@@ -7950,9 +8135,12 @@ body[data-tab=game] main{max-width:1800px}
       : amGM() ? `<div class="gsw"><span>视角</span><button class="tab2 ${GS.as === 'gm' ? 'on' : ''}" data-a="gas" data-k="gm">GM</button>${all.map(g => `<span class="gpair ${g.alive ? '' : 'deadu'}"><b>${esc(g.name)}</b><button class="tab2 ${GS.as === g.id + ':s' ? 'on' : ''}" data-a="gas" data-k="${g.id}:s">幻身</button><button class="tab2 ${GS.as === g.id + ':u' ? 'on' : ''}" data-a="gas" data-k="${g.id}:u">篡者</button></span>`).join('')}
       <span class="sp"></span>${!isOnlineGame() ? '<button class="btn sm danger" data-a="gquit">结束本地对局</button>' : '<button class="btn sm" data-a="gleave">离开对局</button>'}</div>` : `<div class="gsw"><span class="muted">${esc((v.groups.find(g => g.id === v.me) || {}).name || '')} · 你是${GS.online && GS.online.role === 'u' ? '篡者' : '幻身'}</span><span class="muted small" style="margin-left:14px">操作</span>${['s', 'u'].map(r => `<button class="tab2 ${(v.role || 's') === r ? 'on' : ''}" data-a="gctl" data-k="${r}">${r === 's' ? '幻身' : '篡者'}${GS.online && GS.online.role === r ? '（自己）' : '（队友）'}</button>`).join('')}<span class="sp"></span><button class="btn sm" data-a="gleave">离开对局</button></div>`;
     scheduleBots();
-    if (v.phase === 'lobby') return switcher + lobbyHTML(v, isGMView);
+    // 有人观战：对局里谁都能看到在看的人（观战看的是全场公开信息）
+    const ws = (isOnlineGame() && GS.view && GS.view.watchers) || [];
+    const eyes = ws.length ? `<div class="small muted eyesg">${ws.length} 人在观战：${ws.map(w => esc(w.name)).join("、")}</div>` : "";
+    if (v.phase === "lobby") return switcher + eyes + lobbyHTML(v, isGMView);
     const waitingGM = (v.gmPendingCount || v.gmPending?.length) ? '<div class="notice red" role="status">等待 GM 确认当前效果已结算</div>' : '';
-    return switcher + waitingGM + (isGMView ? gmHTML(v) : playerHTML(v) + (incomingStrike(v, v.groups.find(g => g.id === v.me) || {}) ? '' : warPopup(v)) + strikePopup(v) + scoutPopup(v));
+    return switcher + eyes + waitingGM + (isGMView ? gmHTML(v) : playerHTML(v) + (incomingStrike(v, v.groups.find(g => g.id === v.me) || {}) ? '' : warPopup(v)) + strikePopup(v) + scoutPopup(v));
   }
   // 宣战 / 被宣战：弹窗（可以先收起看地图）
   function warPopup(v) {
@@ -9036,8 +9224,8 @@ body[data-tab=game] main{max-width:1800px}
     async gdel(t) { if (!(await ask('删除这个对局？', { danger: true, yes: '删除' }))) return; try { await api('/api/game/act', { game: t.dataset.k, key: S.gmKey, action: { type: 'delete' } }); loadList(); } catch (e) { toast(e.message, 1); } },
     async gjoin(t) {
       const [game, group, role] = t.dataset.k.split('|');
-      const name = S.account ? S.account.name : await ask('你的名字', { title: '加入对局', input: LS.get('myName', ''), yes: '加入' });
-      if (!name) return; if (!S.account) LS.set('myName', name);
+      if (X.needLogin('加入对局')) return;
+      const name = S.account?.name || '';
       try { const j = await api('/api/game/join', { game, group, name, role }); GS.online = { game, token: j.token, group, role: j.role }; LS.set('gameOnline', GS.online); GS.view = null; connect(); rerender(); } catch (e) { toast(e.message, 1); }
     },
     gstart() { send({ type: 'start' }, true); },

@@ -154,6 +154,8 @@ function accountOf(session) {
   const id = sessIdx.get(hex(session));
   return id ? accounts.get(id) || null : null;
 }
+// 入座、观战都要登录账号：这样 GM 和玩家才知道是谁在看
+function needLogin(session, what) { const a = accountOf(session); if (!a) fail(401, what + '需要先登录账号（右上角登录）'); return a; }
 function needAccount(session) { const a = accountOf(session); if (!a) fail(401, '登录已失效，请重新登录'); return a; }
 function accRemember(acc, kind, id, info) {
   if (!acc) return;
@@ -274,7 +276,7 @@ function saveCardPack(b) {
 const subs = new Map(); // 'room:id' / 'game:id' → Set<sub>
 let pushSeq = 0;
 function sseWrite(res, event, data) { try { res.write((event ? `event: ${event}\n` : '') + `id: ${++pushSeq}\ndata: ${data}\n\n`); } catch (e) { /* 连接已断 */ } }
-function subscribe(key, req, res, viewFn, credential) {
+function subscribe(key, req, res, viewFn, credential, meta = null) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -284,13 +286,14 @@ function subscribe(key, req, res, viewFn, credential) {
   req.socket.setNoDelay(true);
   req.socket.setKeepAlive(true, 20e3);
   res.write('retry: 2000\n\n');
-  const sub = { res, viewFn, credential, last: '' };
+  const sub = { res, viewFn, credential, meta, last: '' };
   let set = subs.get(key); if (!set) subs.set(key, set = new Set());
   set.add(sub);
-  pushTo(sub);
+  if (meta?.watch || (credential && key.startsWith('room:'))) broadcast(key); else pushTo(sub); // 有人开始观战：GM 和被看的玩家要马上看到
   res.on('close', () => {
     const closed = set.delete(sub);
     if (!set.size && subs.get(key) === set) subs.delete(key);
+    if (closed && (meta?.watch || (credential && key.startsWith('room:')))) broadcast(key);
     // 断开推送时从这一刻开始算保留时间（对局页的凭证要换成对应的房间座位凭证）
     const seatToken = !closed || !credential ? null : key.startsWith('room:') ? credential : key.startsWith('game:') ? games.get(key.slice(5))?.tokens[credential]?.roomToken : null;
     if (seatToken && seatActivity.has(seatToken) && ![...set].some(s => s.credential === credential)) seatActivity.set(seatToken, Date.now());
@@ -302,6 +305,12 @@ function pushTo(sub) {
   if (s === sub.last) return; // 没变化就不发，省流量
   sub.last = s;
   sseWrite(sub.res, null, s);
+}
+// 正在观战的人（按账号去重）：{ name, as }，as 是看的座位（null = 全场）
+function watchersOf(key) {
+  const seen = new Map();
+  for (const sub of subs.get(key) || []) if (sub.meta?.watch) seen.set(sub.meta.acc + ':' + sub.meta.as, { name: sub.meta.name, as: sub.meta.as ?? null });
+  return [...seen.values()];
 }
 function broadcast(key) { const set = subs.get(key); if (set) for (const sub of set) pushTo(sub); }
 function closeCredential(key, credential, why) {
@@ -353,6 +362,14 @@ function roomView(room, seat, gm, watch = false) {
     const sent = Object.keys(room.usurperSent || {}).map(Number);
     v.usurperSent = gm ? sent : sent.filter(i => i === seat);
   }
+  // 谁在观战：GM 看全部（以及看的是谁）；玩家只看到正在看自己的人
+  const watchers = watchersOf('room:' + room.id);
+  v.watchers = gm ? watchers : watchers.filter(w => w.as === seat).map(({ name }) => ({ name }));
+  // GM 面板：每个座位是谁（账号）、在不在线、最后一次操作时间
+  if (gm) v.presence = st.seats.map((s, i) => {
+    const t = room.taken[i]; if (!t) return null;
+    return { account: accounts.get(t.account)?.name || null, online: seatOnline(room, t.token), lastActive: seatActivity.get(t.token) || null, joinedAt: t.at || null };
+  });
   return v;
 }
 function roomAuth(room, body, readOnly = false) {
@@ -361,7 +378,8 @@ function roomAuth(room, body, readOnly = false) {
   if (readOnly && body.watch === '1' && !room.private) {
     const as = body.as == null || body.as === '' ? null : +body.as;
     const ok = Number.isInteger(as) && as >= 0 && as < room.state.seats.length;
-    return { watch: true, seat: ok ? as : null };
+    const acc = needLogin(body.session, '观战');
+    return { watch: true, seat: ok ? as : null, acc };
   }
   expireSeats(room);
   const seat = Object.hasOwn(room.tokens, body.token) ? room.tokens[body.token] : undefined;
@@ -611,6 +629,8 @@ function gameView(game, who) {
   const v = who.gm ? Gm.viewFor(g, null) : Gm.viewFor(g, who.group, who.role);
   v.players = publicPlayers(game);
   v.serverNow = Date.now();
+  // 对局观战看的是全场：GM 和玩家都能看到有谁在看
+  v.watchers = watchersOf('game:' + game.id).map(({ name }) => ({ name }));
   if (game.solo) v.solo = game.solo;
   return v;
 }
@@ -620,7 +640,7 @@ function gameAuth(game, body, roleWanted, readOnly = false) {
     if (body.asGroup) return { gm: false, viaGM: true, group: str(body.asGroup), role: body.asRole === 'u' ? 'u' : 's' };
     return { gm: true, canDelete: canDeleteHosted(gm, game) };
   }
-  if (readOnly && body.watch === '1' && !game.private) return { watch: true };
+  if (readOnly && body.watch === '1' && !game.private) return { watch: true, acc: needLogin(body.session, '观战') };
   const room = rooms.get(game.room);
   if (room) expireSeats(room);
   const t = body.token != null ? game.tokens[body.token] : null;
@@ -701,7 +721,7 @@ function joinRoom(room, b, ctx, resumeOnly) {
   if (room.private) fail(404, '房间不存在');
   expireSeats(room);
   const st = room.state;
-  const browser = browserIdentity(ctx, true), acc = accountOf(b.session);
+  const browser = browserIdentity(ctx, true), acc = needLogin(b.session, '入座');
   const legacySeat = Object.hasOwn(room.tokens, b.token) ? room.tokens[b.token] : undefined;
   const legacy = legacySeat != null ? room.taken[legacySeat] : null;
   const previous = membership(room, browser, acc, b.token) || legacy;
@@ -940,7 +960,8 @@ const routes = {
   'SSE /api/room/events': (q, ctx) => {
     const room = rooms.get(q.room); if (!room) fail(410, '房间不存在或已被删除');
     const who = roomAuth(room, q, true);
-    subscribe('room:' + room.id, ctx.req, ctx.res, () => rooms.has(room.id) ? roomView(room, who.seat, who.gm, who.watch) : null, q.token);
+    const meta = who.watch ? { watch: true, as: who.seat, acc: who.acc.id, name: who.acc.name } : null;
+    subscribe('room:' + room.id, ctx.req, ctx.res, () => rooms.has(room.id) ? roomView(room, who.seat, who.gm, who.watch) : null, q.token, meta);
   },
 
   // --- 单人：轮抓和对局都在服务器上跑，AI 也在服务器上 ---
@@ -1020,8 +1041,8 @@ const routes = {
     if (game.state.phase === 'lobby') fail(409, '等待 GM 开始对局');
     const grp = game.state.groups.find(x => x.id === b.group); if (!grp) fail(400, '没有这个组');
     const role = b.role === 'u' ? 'u' : 's';
-    const acc = accountOf(b.session);
-    const name = acc ? acc.name : str(b.name, 20).trim(); if (!name) fail(400, '请填名字');
+    const acc = needLogin(b.session, '加入对局');
+    const name = acc.name;
     const t = token();
     game.tokens[t] = { group: grp.id, roles: [role, role === 's' ? 'u' : 's'], name }; // 自己的角色在前；也能操作同组队友
     accRemember(acc, 'games', game.id, { token: t, group: grp.id, role });
@@ -1045,7 +1066,8 @@ const routes = {
   'SSE /api/game/events': (q, ctx) => {
     const game = games.get(q.game); if (!game) fail(410, '对局不存在或已结束');
     const who = gameAuth(game, q, q.role, true);
-    subscribe('game:' + game.id, ctx.req, ctx.res, () => games.has(game.id) ? gameView(game, who) : null, q.token);
+    const meta = who.watch ? { watch: true, as: null, acc: who.acc.id, name: who.acc.name } : null;
+    subscribe('game:' + game.id, ctx.req, ctx.res, () => games.has(game.id) ? gameView(game, who) : null, q.token, meta);
   },
 };
 

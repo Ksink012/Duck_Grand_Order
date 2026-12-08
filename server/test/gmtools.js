@@ -34,6 +34,7 @@ const stop = () => new Promise(r => { srv.removeAllListeners('exit'); srv.on('ex
 
 let cid = 0;
 async function post(p, body, expect) {
+  body = await L.body(p, body);
   const r = await fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ cid: 'g' + (++cid) }, body)) });
   const j = await r.json();
   if (expect) { assert.equal(r.status, expect, `${p} 期望 ${expect} 实际 ${r.status} ${JSON.stringify(j)}`); return j; }
@@ -41,11 +42,12 @@ async function post(p, body, expect) {
   return j;
 }
 async function get(p) {
-  const r = await fetch(BASE + p);
+  const r = await fetch(BASE + await L.url(p));
   const j = await r.json();
   if (!r.ok) throw new Error(`${p} ${r.status} ${j.error}`);
   return j;
 }
+const L = require('./login.js')(BASE);
 const gmState = room => get(`/api/room/state?room=${room}&key=${GM}`);
 const gmAct = (room, action) => post('/api/room/act', { key: GM, room, action });
 const ok = t => console.log('✓ ' + t);
