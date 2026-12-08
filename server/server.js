@@ -61,7 +61,12 @@ if (librarySeeded) {
   const fresh = clone(seed);
   if (library && library.cards) {
     for (const id of Object.keys(fresh.cards || {})) library.cards[id] = fresh.cards[id];
-    library.packs = fresh.packs; library.packFiles = fresh.packFiles; library.version = fresh.version;
+    const retired = fresh.retiredPacks || [];
+    if (retired.length) {
+      for (const id of Object.keys(library.cards)) if (retired.includes(E.cardPack(library.cards[id]))) delete library.cards[id];
+      if (Array.isArray(library.packFiles)) library.packFiles = library.packFiles.filter(f => !retired.includes(f.pack));
+    }
+    library.packs = fresh.packs; library.packFiles = (library.packFiles || []).concat((fresh.packFiles || []).filter(f => !retired.includes(f.pack))); library.version = fresh.version;
   } else library = fresh;
 }
 for (const { id, data } of store.all('room')) {
@@ -562,6 +567,7 @@ function roomAct(room, who, action) {
         // 等人阶段调整人数：加座位是空的真人座位；减座位从后往前删空座位
         if (st.phase !== 'lobby') fail(400, '轮抓已经开始，不能改人数');
         const n = Math.max(2, Math.min(12, Math.floor(+action.n || 0)));
+        if (st.witch && n !== 7) fail(400, '魔女杯 4包7人固定 7 个座位，不能改人数');
         while (st.seats.length < n) st.seats.push(E.emptySeat(st.seats.length, '空位' + (st.seats.length + 1), false));
         while (st.seats.length > n) {
           const i = st.seats.length - 1;
@@ -827,6 +833,80 @@ setInterval(() => {
 }, 3600e3).unref();
 
 // ---------------- 路由 ----------------
+function shuffled(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+// 魔女杯 4 包 7 人：3 个完整包 + 1 个残缺包。
+// 残缺包随机一个角色只留 1 个公开技能，另外 5 个技能不进池；3 个完整包随机 2 个进明池；
+// 剩下 1 个完整包 + 残缺包其余 3 个角色 = 7 个暗池角色，随机分给 7 个座位。
+function buildWitchPool(cards) {
+  const groups = new Map();
+  for (const c of cards) {
+    if (c.location) continue;
+    const pack = E.cardPack(c);
+    if (!groups.has(pack)) groups.set(pack, []);
+    groups.get(pack).push(c);
+  }
+  const packs = [...groups.keys()];
+  if (packs.length !== 4) throw new Error(`魔女杯模式必须正好选 4 个卡包，当前是 ${packs.length} 个`);
+  const charsOf = pack => {
+    const map = new Map();
+    for (const c of groups.get(pack)) {
+      const ch = c.character || '?';
+      if (!map.has(ch)) map.set(ch, []);
+      map.get(ch).push(c);
+    }
+    return map;
+  };
+  for (const pack of packs) {
+    const cs = charsOf(pack);
+    if (cs.size !== 4) throw new Error(`「${pack}」有 ${cs.size} 个角色，不能用于 4 包 7 人魔女杯（必须 4 个角色）`);
+    for (const [ch, list] of cs) if (list.length !== 6) throw new Error(`「${pack}」的「${ch}」有 ${list.length} 个技能，标准包应为 6 个`);
+  }
+  const partialPack = packs[Math.floor(Math.random() * packs.length)];
+  const partialChars = [...charsOf(partialPack).keys()];
+  const teaserChar = partialChars[Math.floor(Math.random() * partialChars.length)];
+  const teaserCards = charsOf(partialPack).get(teaserChar);
+  const teaser = teaserCards[Math.floor(Math.random() * teaserCards.length)];
+  const removed = teaserCards.filter(c => c.id !== teaser.id).map(c => c.id);
+  const partialDarkChars = partialChars.filter(ch => ch !== teaserChar);
+
+  const fullPacks = packs.filter(p => p !== partialPack);
+  const openPacks = shuffled(fullPacks).slice(0, 2);
+  const darkPack = fullPacks.find(p => !openPacks.includes(p));
+
+  const openCards = openPacks.flatMap(p => groups.get(p)).map(c => c.id);
+  const publicCardIds = openCards.concat([teaser.id]);
+  const darkCharacters = [...charsOf(darkPack).keys()].map(ch => ({ pack: darkPack, character: ch }))
+    .concat(partialDarkChars.map(ch => ({ pack: partialPack, character: ch })));
+  const assignments = shuffled(darkCharacters).map((x, seat) => ({
+    seat,
+    character: x.character,
+    pack: x.pack,
+    cardIds: charsOf(x.pack).get(x.character).map(c => c.id),
+  }));
+
+  return {
+    cards: cards.filter(c => !removed.includes(c.id)),
+    witch: {
+      mode: 'witch4x7',
+      packs: packs.map(pack => ({
+        pack,
+        role: pack === partialPack ? 'partial' : openPacks.includes(pack) ? 'open' : 'dark',
+        characters: [...charsOf(pack).keys()],
+      })),
+      openPacks,
+      darkPack,
+      partial: { pack: partialPack, character: teaserChar, publicCardId: teaser.id, removed },
+      publicCardIds,
+      assignments,
+    },
+  };
+}
+
 const routes = {
   'GET /api/health': () => ({ ok: true, uptime: Math.round(process.uptime()), rooms: rooms.size, games: games.size, store: store.type, clients: [...subs.values()].reduce((a, s) => a + s.size, 0) }),
   'GET /api/info': (q, ctx) => {
@@ -931,10 +1011,18 @@ const routes = {
     const gm = gmIdentity(b.key); if (!gm) fail(403, '请先登录 GM');
     if (gm.role === 'host') checkCreateRate(ctx.ip);
     capCheck(rooms, LIMITS.rooms);
-    const cards = (b.cardIds || []).map(id => library.cards[id]).filter(Boolean);
+    let cards = (b.cardIds || []).map(id => library.cards[id]).filter(Boolean);
     if (!cards.length) fail(400, '服务器素材库里找不到这些卡，请GM先登录同步素材库');
-    const seats = (b.seats || []).map(s => ({ name: str(s.name, 20), bot: !!s.bot }));
-    const st = E.newDraft({ cards, config: Object.assign({}, b.config, { draftOnly: b.mode === 'draft' }), seatsInit: seats });
+    const config = Object.assign({}, b.config, { draftOnly: b.mode === 'draft' });
+    let seats = (b.seats || []).map(s => ({ name: str(s.name, 20), bot: !!s.bot }));
+    let witch = null;
+    if (config.witch) {
+      try { const prep = buildWitchPool(cards); cards = prep.cards; witch = prep.witch; } catch (e) { fail(400, e.message); }
+      config.seats = 7;
+      while (seats.length < 7) seats.push({ name: '空位' + (seats.length + 1), bot: false });
+      seats = seats.slice(0, 7);
+    }
+    const st = E.newDraft({ cards, config, seatsInit: seats, witch });
     (b.seats || []).forEach((s, i) => { if (st.seats[i] && s.style) st.seats[i].style = str(s.style, 20); });
     const id = shortId('R');
     const room = { id, name: str(b.name, 40) || ('房间 ' + id), private: false, owner: null, host: gm.name || null, state: st, taken: {}, tokens: {}, createdAt: Date.now() };

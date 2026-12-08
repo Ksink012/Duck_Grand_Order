@@ -410,23 +410,25 @@ function nextRound(g) {
   console.log('✓ 残灵吸收：被宣战打断后进度留下、可被其他组接手');
 }
 {
-  // 卡包：内置素材 = 「魔法少女」包（15角色×6 + 1 = 91 条 + 地点大奖）+ 时缝杯 73 个卡包；
-  // 不同卡包的同名条目不合并
+  // 卡包：内置素材已移除「魔法少女」与「027-超圣杯杀九人组（特殊包）」；
+  // 剩下 72 个卡包全部是 4 角色×6 技能；不同卡包的同名条目不合并
   const { seed, E } = loadEngines(path.join(__dirname, '..', '..', 'index.html'));
   const cs = Object.values(seed.cards);
-  assert.ok(seed.version >= 3 && seed.packs.includes('魔法少女'));
-  const mg = cs.filter(c => E.cardPack(c) === '魔法少女');
-  const normal = mg.filter(c => !c.location), prizes = mg.filter(c => c.location);
-  assert.strictEqual(normal.length, 91); assert.strictEqual(new Set(normal.map(c => c.character)).size, 16);
-  assert.ok(prizes.length >= 20, '地点大奖绑定在魔法少女包');
-  assert.ok(normal.some(c => c.name === '杀气改造' && c.hr && c.character === '魂'), '解析出角色和高稀有度');
-  assert.ok(seed.packs.length >= 74, `内置 73 个时缝杯卡包（现有 ${seed.packs.length}）`);
+  assert.ok(seed.version >= 5 && !seed.packs.includes('魔法少女'), '魔法少女已退役');
+  assert.ok(!seed.packs.includes('027-超圣杯杀九人组（特殊包）'), '超圣杯杀九人组已退役');
+  const p002 = cs.filter(c => E.cardPack(c) === '002-飞鸟无声落地');
+  assert.strictEqual(p002.length, 24); assert.strictEqual(new Set(p002.map(c => c.character)).size, 4);
+  assert.ok(seed.packs.length >= 72, `内置 72 个时缝杯卡包（现有 ${seed.packs.length}）`);
+  for (const pack of seed.packs) {
+    const cards = cs.filter(c => E.cardPack(c) === pack && !c.location);
+    assert.strictEqual(new Set(cards.map(c => c.character)).size, 4, `${pack} 必须是 4 个角色`);
+  }
   const ming = cs.filter(c => E.cardPack(c) === '072-魔女杯·明池');
   assert.ok(ming.length >= 24 && ming.every(c => c.pool === 'open'), '明池包进明池');
   assert.ok(cs.filter(c => E.cardPack(c) === '073-魔女杯·暗池').every(c => c.pool === 'dark'), '暗池包进暗池');
   const lib = JSON.parse(JSON.stringify(seed));
-  const r = E.mergeLibrary(lib, [{ name: '杀气改造', character: '魂', body: 'x', pack: '别的包' }]);
+  const r = E.mergeLibrary(lib, [{ name: p002[0].name, character: p002[0].character, body: 'x', pack: '别的包' }]);
   assert.strictEqual(r.added, 1, '另一个卡包里的同名条目单独保存');
-  console.log('✓ 卡包：魔法少女 91 条 + 地点大奖 + 时缝杯 73 包，卡包之间互不合并');
+  console.log('✓ 卡包：72 包全部 4 角色；两个非 4 人包已移除，卡包之间互不合并');
 }
 console.log('全部通过');
