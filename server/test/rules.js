@@ -420,9 +420,16 @@ function nextRound(g) {
   assert.strictEqual(p002.length, 24); assert.strictEqual(new Set(p002.map(c => c.character)).size, 4);
   assert.ok(seed.packs.length >= 72, `内置 72 个时缝杯卡包（现有 ${seed.packs.length}）`);
   for (const pack of seed.packs) {
+    if (pack === '074-魔女杯·完整91池') continue;
     const cards = cs.filter(c => E.cardPack(c) === pack && !c.location);
     assert.strictEqual(new Set(cards.map(c => c.character)).size, 4, `${pack} 必须是 4 个角色`);
   }
+  const w91 = cs.filter(c => E.cardPack(c) === '074-魔女杯·完整91池');
+  assert.strictEqual(w91.length, 91, '魔女杯完整池 91 条');
+  assert.strictEqual(w91.filter(c => c.pool === 'dark').length, 42, '魔女杯完整池暗池 42 条');
+  assert.strictEqual(w91.filter(c => c.pool === 'open' || c.witchSlot === 'plus').length, 49, '魔女杯完整池公开 49 条');
+  assert.strictEqual(new Set(w91.filter(c => c.pool === 'dark').map(c => c.character)).size, 7, '魔女杯暗池 7 角色');
+  assert.strictEqual(new Set(w91.map(c => c.character)).size, 16, '魔女杯 15 角色×6 + 独立 +1');
   const ming = cs.filter(c => E.cardPack(c) === '072-魔女杯·明池');
   assert.ok(ming.length >= 24 && ming.every(c => c.pool === 'open'), '明池包进明池');
   assert.ok(cs.filter(c => E.cardPack(c) === '073-魔女杯·暗池').every(c => c.pool === 'dark'), '暗池包进暗池');
