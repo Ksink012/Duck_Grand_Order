@@ -816,6 +816,8 @@ function cleanCards(list) {
     pools: Array.isArray(c.pools) ? c.pools.map(x => str(x, 20)).slice(0, 10) : [], body: str(c.body, 20000),
     kind: Array.isArray(c.kind) ? c.kind.map(x => str(x, 20)).slice(0, 30) : [], file: str(c.file, 255),
     pack: str(c.pack, 40) || '魔法少女', fx: str(c.fx, 4000),
+    witchSlot: c.witchSlot === 'open' || c.witchSlot === 'dark' || c.witchSlot === 'plus' ? c.witchSlot : '',
+    plus: !!c.plus,
   })).filter(c => c.id && c.name);
 }
 function capCheck(map, limit) {
@@ -839,10 +841,30 @@ function shuffled(list) {
   return a;
 }
 
-// 魔女杯 4 包 7 人：3 个完整包 + 1 个残缺包。
-// 残缺包随机一个角色只留 1 个公开技能，另外 5 个技能不进池；3 个完整包随机 2 个进明池；
-// 剩下 1 个完整包 + 残缺包其余 3 个角色 = 7 个暗池角色，随机分给 7 个座位。
+// 魔女杯：自带完整 91 条池（074-魔女杯·完整91池）：15 个角色×6 + 1 条独立 +1。
+// 公开 = 8 个明池角色 48 条 + +1 1 条 = 49 条；暗池 = 7 个角色 42 条，随机分给 7 个座位（每人 1 个角色 6 条）。
+// 兼容旧房间的 4包7人 逻辑：没有 witchSlot 标记时走旧分支。
 function buildWitchPool(cards) {
+  const WITCH_PACK = '074-魔女杯·完整91池';
+  const wc = cards.filter(c => c.witchSlot || E.cardPack(c) === WITCH_PACK);
+  if (wc.length) {
+    if (wc.length !== cards.length) throw new Error('魔女杯完整池混入了其它卡包的卡');
+    if (cards.length !== 91) throw new Error(`魔女杯完整池应为 91 条，当前是 ${cards.length} 条`);
+    const slotOf = c => c.witchSlot || (c.plus ? 'plus' : c.pool === 'open' ? 'open' : 'dark');
+    const publicCardIds = cards.filter(c => slotOf(c) !== 'dark').map(c => c.id);
+    const plusCard = cards.find(c => slotOf(c) === 'plus');
+    const darkChars = new Map();
+    for (const c of cards) {
+      if (slotOf(c) !== 'dark') continue;
+      const ch = c.character || '?';
+      if (!darkChars.has(ch)) darkChars.set(ch, []);
+      darkChars.get(ch).push(c.id);
+    }
+    if (darkChars.size !== 7) throw new Error(`魔女杯完整池应有 7 个暗池角色，当前是 ${darkChars.size} 个`);
+    for (const [ch, ids] of darkChars) if (ids.length !== 6) throw new Error(`暗池角色「${ch}」有 ${ids.length} 条，应为 6 条`);
+    const assignments = shuffled([...darkChars.keys()]).map((character, seat) => ({ seat, character, pack: WITCH_PACK, cardIds: darkChars.get(character).slice() }));
+    return { cards, witch: { mode: 'witch91', pack: WITCH_PACK, publicCardIds, plusCardId: plusCard ? plusCard.id : null, assignments } };
+  }
   const groups = new Map();
   for (const c of cards) {
     if (c.location) continue;
