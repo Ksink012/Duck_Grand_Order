@@ -114,6 +114,8 @@ function checkLoginRate(ip) { const r = loginFails.get(ip); if (r && r.n >= 10 &
 function noteLoginFail(ip) { const r = loginFails.get(ip) || { n: 0, t: Date.now() }; if (Date.now() - r.t > 10 * 60e3) { r.n = 0; r.t = Date.now(); } r.n++; loginFails.set(ip, r); }
 // 创建房间/对局限速（防刷）
 const createHits = new Map();
+const uploadHits = new Map();
+function checkUploadRate(ip) { const now = Date.now(); const a = (uploadHits.get(ip) || []).filter(t => now - t < 3600e3); if (a.length >= 120) fail(429, '上传太频繁了'); a.push(now); uploadHits.set(ip, a); }
 function checkCreateRate(ip) { const now = Date.now(); const a = (createHits.get(ip) || []).filter(t => now - t < 3600e3); if (a.length >= 60) fail(429, '创建太频繁了，稍后再试'); a.push(now); createHits.set(ip, a); }
 
 // ---------------- 账号 ----------------
@@ -352,6 +354,8 @@ function roomView(room, seat, gm, watch = false) {
     };
     delete v.draftCapture;
     v.watch = true; v.watchSeat = seat;
+    const r = seat != null && room.recs?.[seat];
+    if (r && st.phase === 'drafting' && r.pickNo === st.pickNo) v.gmRec = r;
     v.serverNow = Date.now();
     v.seats = v.seats.map((s, i) => Object.assign({}, s, { taken: !!room.taken[i] }));
     v.room = { id: room.id, name: room.name, mode: roomMode(room) };
@@ -359,7 +363,14 @@ function roomView(room, seat, gm, watch = false) {
     return v;
   }
   const v = gm ? Object.assign({}, E.viewFor(st, null, true)) : E.viewFor(st, seat, false);
+  const recs = Object.fromEntries(Object.entries(room.recs || {}).filter(([, r]) => st.phase === 'drafting' && r.pickNo === st.pickNo));
+  if (gm) v.gmRecs = recs; else if (seat != null && recs[seat]) v.gmRec = recs[seat];
   delete v.draftCapture;
+  // 玩家只拿到别人对自己的评价（夯～拉完了、区），看不到别人被怎么评
+  if (!gm) {
+    v.ratings = (v.ratings || []).filter(r => r.seat === seat);
+    v.holds = v.holds && v.holds[seat] ? { [seat]: v.holds[seat] } : {};
+  }
   if (gm && st.draftCapture) v.draftCaptureInfo = { count: st.draftCapture.picks.length };
   v.serverNow = Date.now();
   v.seats = v.seats.map((s, i) => Object.assign({}, s, { taken: !!room.taken[i] }));
@@ -403,9 +414,9 @@ function roomAuth(room, body, readOnly = false) {
   if (!room.private) seatActivity.set(body.token, Date.now());
   return { gm: false, seat };
 }
-function touchRoom(room) { room.touched = Date.now(); syncTimer(room); markDirty('room', room.id); broadcast('room:' + room.id); }
+function touchRoom(room) { room.touched = Date.now(); captureTouch(room); syncTimer(room); markDirty('room', room.id); broadcast('room:' + room.id); }
 function deleteRoom(room) {
-  if (room.state.draftCapture) store.put('draftCapture', room.id, draftCaptureExport(room.state));
+  if (room.state.draftCapture && !store.get('draftCapture', room.id)) store.put('draftCapture', room.id, draftCaptureExport(room.state));
   rooms.delete(room.id);
   for (const t of Object.keys(room.tokens)) seatActivity.delete(t);
   markDirty('room', room.id);
@@ -497,10 +508,17 @@ function expireSeats(room, now = Date.now()) {
 }
 
 setInterval(() => { for (const room of rooms.values()) expireSeats(room); }, 1000).unref();
+// 观战评价：过期/上一抓留下的改抓窗口由服务器收掉
+setInterval(() => {
+  for (const room of rooms.values()) {
+    if (room.state.phase !== 'drafting' || !room.state.holds || !Object.keys(room.state.holds).length) continue;
+    try { if (E.releaseHolds(room.state)) touchRoom(room); } catch (e) { console.error('评价窗口结算失败', room.id, errMsg(e)); }
+  }
+}, 500).unref();
 
 // 倒计时：每到新的一抓/新阶段重新计时，由服务器负责超时代抓（不依赖任何人的浏览器开着）
 function syncTimer(room) {
-  const st = room.state; const t = +st.config.timer || 0;
+  const st = room.state; const t = 0; // 轮抓不限时
   const key = st.phase + ':' + st.pickNo;
   if (!t || !['drafting', 'wishes', 'keeping'].includes(st.phase)) { room.timerKey = key; return; }
   if (room.timerKey !== key) { room.timerKey = key; st.pickStartedAt = Date.now(); }
@@ -508,7 +526,7 @@ function syncTimer(room) {
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
-    const st = room.state; const t = +st.config.timer || 0;
+    const st = room.state; const t = 0; // 轮抓不限时
     if (!t || !['drafting', 'wishes', 'keeping'].includes(st.phase) || !st.pickStartedAt) continue;
     if (now < st.pickStartedAt + t * 1000) continue;
     try {
@@ -521,13 +539,34 @@ setInterval(() => {
   }
 }, 1000).unref();
 
+const playerTag = accId => accId ? hex('draft-player:' + accId).slice(0, 16) : null;
+// 采集里记下每个座位是谁（入座/回座时更新），轮抓过半保存一份、结束再存一份
+function captureTouch(room) {
+  const cap = room.state.draftCapture; if (!cap) return;
+  cap.players ||= {};
+  // 只记轮抓进行中坐在座位上的人（建卡之后换人不影响这份数据）
+  if (['lobby', 'leftover', 'drafting', 'wishes', 'keeping'].includes(room.state.phase)) for (const [i, t] of Object.entries(room.taken || {})) if (t?.account) cap.players[i] = playerTag(t.account);
+  if (['building', 'done'].includes(room.state.phase) && !room.captureSaved) {
+    room.captureSaved = true;
+    if (store.get('draftCapture', room.id)) return; // 已经存过（比如服务器重启后）
+    try { store.put('draftCapture', room.id, draftCaptureExport(room.state)); } catch (e) { console.error('保存轮抓数据失败', room.id, errMsg(e)); }
+  }
+}
 function draftCaptureExport(st) {
   const capture = st.draftCapture;
   const ids = new Set(capture.picks.flatMap(p => p.offered));
+  const players = capture.players || {};
   const seats = st.seats.map((s, i) => ({
     seat: i + 1,
+    player: players[i] || null, // 账号的匿名编号（同一个人跨房间相同）；AI 座位为 null
+    bot: !!s.bot,
+    style: s.bot ? s.style || null : null,
+    wishes: s.build?.wishes ? s.build.wishes.slice() : null,
     kept: s.kept ? s.kept.slice() : null,
-    class: s.build?.clsFixed ? s.build.cls : null
+    class: s.build?.clsFixed ? s.build.cls : null,
+    // 这个人从第 1 抓到最后一抓的完整序列：每一步都有当时的包、可选项、已抓、选了什么
+    sequence: capture.picks.filter(p => p.seat === i + 1).sort((a, b) => a.pick - b.pick),
+    ratings: (capture.ratingLog || []).filter(r => r.seat === i + 1), // 观战评价（夯～拉完了、区）：第几抓、评了什么
   }));
   for (const seat of seats) for (const id of seat.kept || []) ids.add(id);
   const cards = Object.fromEntries(Array.from(ids, id => {
@@ -536,8 +575,8 @@ function draftCaptureExport(st) {
   }));
   const { picks, keep, hrRule, passMode } = st.config;
   return {
-    schemaVersion: 1, sampleId: capture.id, startedAt: capture.startedAt, phase: st.phase,
-    rules: { picks, keep, hrRule, passMode }, cards, seats, picks: capture.picks
+    schemaVersion: 2, sampleId: capture.id, startedAt: capture.startedAt, phase: st.phase,
+    rules: { picks, keep, hrRule, passMode, seats: st.seats.length, witch: !!st.witch }, cards, seats, picks: capture.picks
   };
 }
 
@@ -547,7 +586,6 @@ function roomAct(room, who, action) {
   if (who.gm) {
     switch (action.type) {
       case 'startDraftCapture':
-        if (!st.draftCapture && st.phase !== 'lobby') fail(409, '请在轮抓开始前开启样本采集');
         st.draftCapture ||= { id: token(), startedAt: new Date().toISOString(), picks: [], sources: {} };
         break;
       case 'delete':
@@ -604,6 +642,26 @@ function roomAct(room, who, action) {
         } catch (e) { fail(400, errMsg(e)); }
         break;
       }
+      case 'recommend': {
+        const seat = +action.seat;
+        if (!st.seats[seat]) fail(400, '没有这个座位');
+        if (st.phase !== 'drafting') fail(409, '只有抓牌阶段可以推荐');
+        room.recs ||= {};
+        if (action.card == null) { delete room.recs[seat]; if (st.draftCapture?.recs) delete st.draftCapture.recs[seat]; break; }
+        if (!E.packOf(st, seat).includes(action.card)) fail(400, '这张不在 TA 现在的包里');
+        if (!E.legalPicks(st, seat).includes(action.card)) fail(400, '这张 TA 这一抓不能拿（高稀有度规则或技能封锁），换一张推荐');
+        const rec = { card: action.card, pickNo: st.pickNo, note: str(action.note, 60) || '', at: Date.now() };
+        room.recs[seat] = rec;
+        (st.draftCapture ||= { id: token(), startedAt: new Date().toISOString(), picks: [], sources: {} }).recs ||= {};
+        st.draftCapture.recs[seat] = { card: rec.card, pickNo: rec.pickNo };
+        break;
+      }
+      case 'rateWindow': {
+        st.config.rateWindow = !!action.on;
+        if (!action.on && st.holds) { for (const k of Object.keys(st.holds)) st.holds[k].until = 0; E.releaseHolds(st); }
+        st.log.push({ t: Date.now(), msg: `GM ${action.on ? "开启" : "关闭"}了观战评价` });
+        break;
+      }
       case 'nextRound': {
         try { E.nextRound(st); } catch (e) { fail(400, errMsg(e)); }
         break;
@@ -639,7 +697,12 @@ function roomAct(room, who, action) {
       if (!game || !group || game.state.phase !== 'lobby') fail(409, '当前无法提交篡者卡');
       gameAct(game, { group, role: 'u' }, { type: 'setUsurper', usurper: cleanUsurper(action.usurper) });
       (room.usurperSent = room.usurperSent || {})[who.seat] = Date.now();
-    } else E.act(st, who.seat, action);
+    } else if (action.type === 'holdDone') {
+      E.endHold(st, who.seat);
+    } else {
+      action = Object.assign({}, action); delete action.hold;
+      E.act(st, who.seat, action);
+    }
   }
   touchRoom(room);
   return {};
@@ -1035,7 +1098,7 @@ const routes = {
     capCheck(rooms, LIMITS.rooms);
     let cards = (b.cardIds || []).map(id => library.cards[id]).filter(Boolean);
     if (!cards.length) fail(400, '服务器素材库里找不到这些卡，请GM先登录同步素材库');
-    const config = Object.assign({}, b.config, { draftOnly: b.mode === 'draft' });
+    const config = Object.assign({}, b.config, { draftOnly: b.mode === 'draft', timer: 0 });
     let seats = (b.seats || []).map(s => ({ name: str(s.name, 20), bot: !!s.bot }));
     let witch = null;
     if (config.witch) {
@@ -1079,11 +1142,44 @@ const routes = {
     if (r.deleted) return { ok: true, deleted: true };
     return { ok: true, view: roomView(room, who.seat, who.gm) };
   },
+  // 观战的人给正在看的那一家这一抓打分（从夯到拉），玩家屏幕上会弹出大字
+  'POST /api/room/rate': (b) => {
+    const room = rooms.get(b.room); if (!room) fail(410, '房间不存在或已被删除');
+    const who = roomAuth(room, b, true);
+    if (!who.watch || who.seat == null) fail(403, '先选定要看的那一家才能评价');
+    if (room.state.config.rateWindow === false) fail(409, 'GM 关闭了观战评价');
+    try { E.rateSeat(room.state, who.seat, str(b.tier, 8), who.acc.name); } catch (e) { fail(409, errMsg(e)); }
+    touchRoom(room);
+    return { ok: true, view: roomView(room, who.seat, false, true) };
+  },
+  'POST /api/draft/upload': (b, ctx) => {
+    checkUploadRate(ctx.ip);
+    const d = b.data;
+    if (!d || typeof d !== 'object' || !Array.isArray(d.picks) || !Array.isArray(d.seats)) fail(400, '数据格式不对');
+    if (typeof d.sampleId !== 'string' || !/^[A-Za-z0-9_-]{4,40}$/.test(d.sampleId)) fail(400, '数据编号不对');
+    if (d.picks.length > 3000 || JSON.stringify(d).length > 4e6) fail(413, '数据太大');
+    const acc = accountOf(b.session), browser = browserIdentity(ctx, true);
+    const uploader = acc ? playerTag(acc.id) : browser ? 'b' + browser.slice(0, 15) : null;
+    // 单人局里真人坐 1 号位：标上上传者的匿名编号，其他座位是 AI
+    const seats = d.seats.slice(0, 12).map((s, i) => Object.assign({}, s, { player: i === 0 && !s.bot ? uploader : null }));
+    store.put('draftCapture', 'S-' + d.sampleId, Object.assign({}, d, { seats, mode: 'solo-local', uploader, receivedAt: new Date().toISOString() }));
+    return { ok: true };
+  },
+  // 管理员：下载全部轮抓数据集（房间 + 本机单人上传 + 还在进行中的房间）
+  'POST /api/draft/dataset': (b) => {
+    if (gmIdentity(b.key)?.role !== 'admin') fail(403, '只有管理员可以下载轮抓数据集');
+    const saved = store.all('draftCapture').map(r => Object.assign({ storeId: r.id }, r.data));
+    const live = [...rooms.values()].filter(r => r.state.draftCapture && r.state.phase !== 'lobby' && !store.get('draftCapture', r.id))
+      .map(r => Object.assign({ storeId: r.id, inProgress: true }, draftCaptureExport(r.state)));
+    return { exportedAt: new Date().toISOString(), count: saved.length + live.length, samples: saved.concat(live) };
+  },
   'POST /api/room/draft-capture': (b) => {
     if (!isGM(b.key)) fail(403, '只有 GM 可以下载轮抓样本');
     if (typeof b.room !== 'string' || !/^[A-Z2-9]{6,7}$/.test(b.room)) fail(400, '房间号无效');
     const state = rooms.get(b.room)?.state;
-    const data = state ? (state.draftCapture && draftCaptureExport(state)) : store.get('draftCapture', b.room);
+    // 轮抓结束后用当时存下的那份（之后改座位不影响）；还在进行中就现算
+    const room = rooms.get(b.room);
+    const data = store.get('draftCapture', b.room) || (state && state.draftCapture && draftCaptureExport(state));
     if (!data) fail(404, '该房间没有开启样本采集');
     return data;
   },

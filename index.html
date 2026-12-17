@@ -140,7 +140,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 .card .ex .c-red,.card .ex .c-blue,.card .ex .c-green{font-weight:600}
 .card.mini:hover{transform:translateY(-4px);box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 16px 26px -12px rgba(0,0,0,.8)}
 .card .edge{position:absolute;left:0;top:0;bottom:0;width:6px;border-radius:6px 0 0 6px;background:var(--cc,transparent)}
-.card.hrc{box-shadow:0 0 0 2px var(--gilt),0 8px 18px -10px rgba(0,0,0,.7)}
+.card.hrc{box-shadow:0 0 0 2px var(--gilt),0 8px 18px -10px rgba(0,0,0,.7);background:linear-gradient(160deg,#f6e7bf 0%,#efe2c4 38%,var(--paper) 75%);overflow:hidden}
+.card.hrc::after{content:'★';position:absolute;right:-14px;bottom:-34px;font-size:120px;line-height:1;color:rgba(176,132,48,.13);pointer-events:none;z-index:0}
+.card.hrc>*{position:relative;z-index:1}
+.card.hrc>.edge,.card.hrc>.chk,.card.hrc>.lock{position:absolute}
+.card.hrc .ct .star{color:#9a6c12;font-weight:600}
 .card.sel,.card.mini.sel:hover{transform:translateY(-8px);box-shadow:0 0 0 3px var(--seal),0 18px 30px -12px rgba(0,0,0,.85)}
 .card.hrc.sel,.card.mini.hrc.sel:hover{box-shadow:0 0 0 2px var(--gilt),0 0 0 5px var(--seal),0 18px 30px -12px rgba(0,0,0,.85)}
 .card.illegal{opacity:.35;cursor:zoom-in}
@@ -239,6 +243,101 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 }
 .peekhint{text-align:center;color:rgba(236,228,214,.55);font-size:12px;margin-top:12px}
 @keyframes peekBg{from{opacity:0}}
+/* 卡面小标签：层数效果 / GM 推荐 / TA 选的 */
+.card .cbadges{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+/* 小卡：层数标签放在底部 CD 那一排，靠右 */
+.card.mini .foot{display:flex;align-items:center;gap:6px}
+.card.mini .foot .fk{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.card.mini .foot .cbadges{margin:0;flex:none;flex-wrap:nowrap;justify-content:flex-end}
+.card .cbadge{font-size:10.5px;line-height:1.5;padding:0 6px;border-radius:999px;border:1px solid var(--pline);color:var(--pmuted);white-space:nowrap}
+.card .cbadge.stk.on{background:#5b3a63;border-color:#5b3a63;color:#f3e6f7}
+.card .cbadge.rec{background:var(--gilt);border-color:var(--gilt);color:#1b1517;font-weight:600}
+.card.gmrec{box-shadow:0 0 0 3px #f0cc63,0 0 22px 6px rgba(240,204,99,.75),0 0 50px 14px rgba(240,204,99,.3),0 8px 18px -10px rgba(0,0,0,.7);animation:gmGlow 2.4s ease-in-out infinite}
+@keyframes gmGlow{50%{box-shadow:0 0 0 3px #ffe39a,0 0 30px 10px rgba(255,220,120,.9),0 0 70px 22px rgba(240,204,99,.4),0 8px 18px -10px rgba(0,0,0,.7)}}
+.card.gmrec.sel{animation:none;box-shadow:0 0 0 3px var(--seal),0 0 0 6px var(--gilt),0 18px 30px -12px rgba(0,0,0,.85)}
+/* 已抓的层数效果条 */
+.stacks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px}
+.stkchip{display:inline-flex;align-items:baseline;gap:6px;background:rgba(160,110,180,.12);border:1px solid rgba(190,140,210,.35);color:var(--text);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:13px;min-height:34px}
+.stkchip:hover{border-color:rgba(210,170,230,.7)}
+.stkchip b{font-family:var(--serif);font-size:15px;color:#d9b8e8}
+.stkchip small{font-size:11px;color:var(--gilt)}
+.gmrecn{border-left-color:var(--gilt)}
+.iconbtn{font-size:15px;padding:4px 8px;line-height:1}
+/* 观战评价：从夯到拉 */
+.rtq{--rc:#d4282a}
+/* 「区」：应急按钮（黄黑警示框 + 保护盖，掀开后再按一次） */
+.qubox{display:flex;align-items:center;gap:10px;padding:5px 12px 5px 5px;border-radius:30px;background:repeating-linear-gradient(-45deg,#e2b422 0 8px,#1b1517 8px 16px);box-shadow:inset 0 0 0 2px #1b1517}
+.qubox small{font-size:12px;color:#fff;background:#1b1517;padding:3px 8px;border-radius:10px;white-space:nowrap}
+.qubox small a{color:var(--gilt);cursor:pointer;text-decoration:underline}
+.qubtn{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:3px solid #1b1517;background:radial-gradient(circle at 35% 30%,#ff6b5e,#c81e1e 55%,#7a0d0d);color:#fff;font:900 20px/1 "Microsoft YaHei","PingFang SC","Noto Sans SC",SimHei,sans-serif;cursor:pointer;box-shadow:0 3px 0 #4a0808,0 0 0 2px rgba(255,255,255,.15) inset}
+.qubtn:active{transform:translateY(2px);box-shadow:0 1px 0 #4a0808}
+.qubox.armed .qubtn{animation:quPulse 1s ease-in-out infinite}
+.qucover{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:3px solid #1b1517;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(200,210,220,.25));color:#1b1517;font-size:10px;font-weight:700;cursor:pointer;position:relative;backdrop-filter:blur(2px)}
+.qucover i{position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,107,94,.7),rgba(200,30,30,.6));z-index:-1}
+.qubox.off{filter:grayscale(1);opacity:.55}
+.qubox.off .qubtn{cursor:not-allowed}
+@keyframes quPulse{50%{box-shadow:0 3px 0 #4a0808,0 0 0 8px rgba(212,40,42,.35)}}
+/* 「区」：彩虹霓虹 + 闪烁，停留更久 */
+.rateburst.qu .rb{animation:quNeon 1.6s linear infinite,quFlick 2.2s steps(1) infinite}
+.rateburst.qu b{background:linear-gradient(90deg,#ff2d55,#ff9500,#ffe14d,#3dff8f,#2de2ff,#6b6bff,#ff3df2,#ff2d55);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:2px rgba(255,255,255,.85);text-shadow:none;animation:rbIn 3.8s cubic-bezier(.2,.7,.2,1) both,quSlide 1.1s linear infinite}
+.rateburst.qu span{animation-duration:3.8s}
+@keyframes quSlide{to{background-position:-200% 0}}
+@keyframes quNeon{0%{filter:hue-rotate(0deg) drop-shadow(0 0 3px #fff) drop-shadow(0 0 14px #ff2df2) drop-shadow(0 0 34px #2de2ff)}100%{filter:hue-rotate(360deg) drop-shadow(0 0 3px #fff) drop-shadow(0 0 14px #ff2df2) drop-shadow(0 0 34px #2de2ff)}}
+@keyframes quFlick{0%,100%{opacity:1}8%{opacity:.45}9%{opacity:1}31%{opacity:.6}32%{opacity:1}33%{opacity:.3}35%{opacity:1}62%{opacity:.55}63%{opacity:1}}
+.rt0{--rc:#e0473c}.rt1{--rc:#ee8a2e}.rt2{--rc:#e8c547}.rt3{--rc:#d9d2bf}.rt4{--rc:#8c8478}
+.raterow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;margin:0 0 10px;border:1px solid var(--line2);border-radius:8px;background:rgba(236,228,214,.04)}
+.ratebtn{font:900 16px/1 "Microsoft YaHei","PingFang SC","Noto Sans SC","Heiti SC",SimHei,sans-serif;padding:8px 14px;border-radius:6px;border:2px solid var(--rc);background:transparent;color:var(--rc);cursor:pointer;min-height:38px}
+.ratebtn:hover{background:var(--rc);color:#1b1517}
+.ratetag{font:900 18px/1 "Microsoft YaHei","PingFang SC","Noto Sans SC",SimHei,sans-serif;color:var(--rc)}
+.ratenote{border-left-color:var(--rc)}
+.ratenote b{color:var(--text)}
+/* 评价大字：直接压在画面上的白色粗黑体大字（不是弹窗：不变暗、不挡操作） */
+.rateburst{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;pointer-events:none}
+.rateburst .rb{display:flex;flex-direction:column;align-items:center;gap:18px}
+.rateburst b{font:900 clamp(96px,17vw,260px)/1 "Microsoft YaHei","PingFang SC","Noto Sans SC","Source Han Sans SC","Heiti SC",SimHei,sans-serif;color:rgba(255,255,255,.9);letter-spacing:.14em;padding-left:.14em;white-space:nowrap;text-shadow:0 2px 6px rgba(0,0,0,.35),0 10px 50px rgba(0,0,0,.45);animation:rbIn 2.6s cubic-bezier(.2,.7,.2,1) both}
+.rateburst span{display:flex;align-items:center;gap:12px;font:600 15px/1 "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;color:rgba(255,255,255,.85);letter-spacing:.4em;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 12px rgba(0,0,0,.8);animation:rbSub 2.6s ease both}
+.rateburst span::before,.rateburst span::after{content:'';width:46px;height:2px;background:var(--rc);opacity:.9}
+@keyframes rbIn{0%{opacity:0;letter-spacing:.5em;filter:blur(14px);transform:scale(1.08)}22%{opacity:1;letter-spacing:.14em;filter:blur(0);transform:none}78%{opacity:1;filter:blur(0)}100%{opacity:0;filter:blur(10px);transform:scale(.98)}}
+@keyframes rbSub{0%,12%{opacity:0;transform:translateY(8px)}30%{opacity:1;transform:none}78%{opacity:1}100%{opacity:0}}
+.iconbtn[aria-pressed="false"]{opacity:.55}
+.room-connection:empty,.room-connection #roomConnection:empty{display:none}
+.room-connection .rlab{font-weight:400}
+.room-connection .rlab+#roomConnection::before{content:" · "}
+/* 抓牌时 GM 推荐和层数效果吸在顶部导航下面 */
+.pickstick{position:sticky;top:calc(var(--topH, 112px) - 12px);z-index:15;background:var(--table);margin:-8px -14px 16px;padding:8px 14px 2px;box-shadow:0 10px 14px -12px rgba(0,0,0,.8)}
+.pickstick>.notice{margin:0 0 8px}
+.pickstick .stacks{margin:0 0 8px}
+.pickstick .wstrip{margin:0 0 10px}
+@media (max-width:640px){.pickstick{padding-top:6px}.pickstick .gmrecn{padding:8px 10px;font-size:13px}.pickstick .gmrecn .muted{display:none}.pickstick .gmrecn .btn{padding:2px 8px;min-height:0;margin-left:4px}.pickstick .stacks{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px}.pickstick .stacks::-webkit-scrollbar{display:none}.pickstick .stacks>.muted{display:none}.pickstick .stkchip{flex:none;min-height:30px;padding:3px 10px}}
+/* 观战：顶部状态条 + 座位卡片 */
+.wstrip{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:10px 14px;margin:0 0 14px;border:1px solid var(--line2);border-radius:8px;background:rgba(236,228,214,.03)}
+.wstrip .wtag{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--seal);color:#fff;letter-spacing:1px}
+.wstrip a{cursor:pointer;color:var(--text);text-decoration:underline dotted}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.wcard{border:1px solid var(--line2);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.wcard.ready{border-color:rgba(134,184,143,.45)}
+.wcard .wno{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--line2);font-size:11px;color:var(--muted)}
+.wcard .wname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wcard .btn{align-self:flex-start}
+.wbar{height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+.wbar i{display:block;height:100%;background:var(--gilt)}
+/* GM 面板：推荐 */
+.grec{display:block;font-size:11.5px;color:var(--gilt);overflow:hidden;text-overflow:ellipsis}
+.gpkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 8px;margin-top:6px}
+.gpkc{display:flex;align-items:center;gap:6px;min-width:0;height:32px;padding:0 4px 0 10px;border:1px solid var(--line);border-radius:6px}
+.gpkc:hover{border-color:var(--line2);background:rgba(236,228,214,.03)}
+.gpkc a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--text);cursor:pointer}
+.gpkc a i{font-style:normal;color:var(--gilt);margin-right:3px;font-size:11px}
+.gpkc em{font-style:normal;font-size:11px;color:var(--ok)}
+.gpkc.sel{border-color:rgba(134,184,143,.5)}
+.gpkc.rec{border-color:var(--gilt);background:rgba(198,160,75,.08)}
+.gpkc .grecb{opacity:0;flex:none}
+.gpkc:hover .grecb,.gpkc .grecb.on,.gpkc .grecb:focus-visible{opacity:1}
+@media (hover:none){.gpkc .grecb{opacity:1}}
+.grecb{background:none;border:1px solid var(--line2);color:var(--muted);border-radius:999px;font-size:11px;padding:2px 8px;cursor:pointer}
+.grecb:hover{border-color:var(--gilt);color:var(--gilt)}
+.grecb.on{background:var(--gilt);border-color:var(--gilt);color:#1b1517}
+.gchip.rec{border-color:var(--gilt);color:var(--gilt)}
 /* GM 轮抓面板：进度条 + 数字 + 每座位一行（点开看细节） */
 .gmb .gtop{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .gmb .gtop .muted{display:flex;align-items:center;gap:8px}
@@ -1435,7 +1534,7 @@ body[data-tab=game] main{max-width:1800px}
   }
 
   // ---------- 轮抓状态 ----------
-  const DEFAULTS = { seats: 7, picks: 10, keep: 7, packSize: 0, passMode: 'left', hrRule: true, timer: 0, balance: true, manualRounds: false };
+  const DEFAULTS = { seats: 7, picks: 10, keep: 7, packSize: 0, passMode: 'left', hrRule: true, timer: 0, balance: true, manualRounds: false, rateWindow: true };
 
   function newDraft(opts) {
     const cfg = Object.assign({}, DEFAULTS, opts.config || {});
@@ -1476,6 +1575,8 @@ body[data-tab=game] main{max-width:1800px}
 
   function start(state) {
     if (state.phase !== 'lobby') throw new Error('轮抓已经开始');
+    // 轮抓数据采集：每一局都采（训练轮抓模型用），只在服务器/本机保存，不下发给玩家
+    state.draftCapture = state.draftCapture || { id: uid('cap'), startedAt: new Date().toISOString(), picks: [], sources: {} };
     // 地点大奖不进卡包：单独留作对局里的大奖奖池
     const all = Object.values(state.cards);
     const cards = all.filter(c => !c.location);
@@ -1888,9 +1989,16 @@ body[data-tab=game] main{max-width:1800px}
         }
         if (replacing) s.records = s.records.filter(r => r.pickNo !== state.pickNo);
         s.selection = action.card;
-        if (state.draftCapture) state.draftCapture.sources[seat] = action.by === 'gm' ? 'gm' : 'human';
+        if (state.draftCapture) {
+          const cap = state.draftCapture;
+          cap.sources[seat] = action.by === 'gm' ? 'gm' : 'human';
+          (cap.times = cap.times || {})[seat] = Date.now();
+          if (replacing) (cap.swaps = cap.swaps || {})[seat] = ((cap.swaps || {})[seat] || 0) + 1;
+        }
         if (action.by === 'gm') log(state, `GM替${s.name}${replacing ? '改' : '指定'}抓【${state.cards[action.card].name}】`);
         computePending(state, seat);
+        const h = state.holds && state.holds[seat];
+        if (h && h.pickNo === state.pickNo && h.stage === 'change' && replacing) delete state.holds[seat]; // 被评价后改了抓：这一手定了
         break;
       }
       case 'record': {
@@ -1913,6 +2021,7 @@ body[data-tab=game] main{max-width:1800px}
         // 撤回本抓的选择（记录也撤回）
         s.records = s.records.filter(r => r.pickNo !== state.pickNo);
         s.selection = null; s.pending = null;
+        if (state.holds) delete state.holds[seat];
         if (state.draftCapture) delete state.draftCapture.sources[seat];
         if (action.by === 'gm') log(state, `GM撤销了${s.name}这一抓`);
         break;
@@ -1969,13 +2078,70 @@ body[data-tab=game] main{max-width:1800px}
 
   function seatReady(state, i) {
     const s = state.seats[i];
-    if (state.phase === 'drafting') return !!s.selection && !s.pending;
+    if (state.phase === 'drafting') return !!s.selection && !s.pending && !holdActive(state, i);
     if (state.phase === 'wishes') return validWishes(s.build?.wishes);
     if (state.phase === 'keeping') return !!s.kept;
     if (state.phase === 'building') return !!(s.build && s.build.submitted);
     return true;
   }
 
+  // 观战评价（可有可无）：选定后、这一抓结算前，观战的人可以评一次；
+  // 被评价的玩家可以改抓（不限时），改完或点「不改了」才算这一手选好
+  const RATE_TIERS = ['夯', '顶级', '人上人', 'NPC', '拉完了'];
+  function holdActive(state, i, now = Date.now()) {
+    const h = state.holds && state.holds[i];
+    return !!h && h.pickNo === state.pickNo && (h.until == null || h.until > now);
+  }
+  // 观战的人能评的是哪一抓：这一抓已选定就评这一抓；还没选就评刚结算的上一抓
+  function rateTarget(state, seat) {
+    const s = state.seats[seat]; if (!s || state.phase !== 'drafting') return null;
+    if (s.selection) return { pick: state.pickNo, card: s.selection, open: true };
+    if (s.picks.length && state.pickNo > 1) return { pick: state.pickNo - 1, card: s.picks[s.picks.length - 1], open: false };
+    return null;
+  }
+  const ratedPick = (state, seat, pick) => (state.ratings || []).some(r => r.seat === seat && r.pick === pick);
+  // 普通评价（夯～拉完了）：每抓一次，只弹大字，不影响流程
+  // 「区」：每位玩家整场轮抓只能被评一次，只能用在还没结算的这一抓上，被评后 TA 可以改这一抓
+  function rateSeat(state, seat, tier, by) {
+    if (state.phase !== 'drafting') throw new Error('现在不是轮抓阶段');
+    const qu = tier === '区';
+    if (!qu && !RATE_TIERS.includes(tier)) throw new Error('没有这个评价');
+    const s = state.seats[seat]; const t = rateTarget(state, seat);
+    if (!t) throw new Error('TA 还没有确定的一抓可以评价');
+    if (ratedPick(state, seat, t.pick)) throw new Error('这一抓已经评价过了');
+    if (qu) {
+      if (!t.open) throw new Error('「区」只能用在还没结算的这一抓上');
+      if (state.quUsed && state.quUsed[seat] != null) throw new Error('TA 在这场轮抓里已经被评过「区」了');
+      (state.quUsed = state.quUsed || {})[seat] = state.pickNo;
+    }
+    const r = { seat, pick: t.pick, tier, by: String(by || '').slice(0, 24), card: t.card, at: Date.now() };
+    (state.ratings = state.ratings || []).push(r);
+    if (state.ratings.length > 300) state.ratings.shift();
+    if (qu) (state.holds = state.holds || {})[seat] = { stage: 'change', pickNo: state.pickNo, until: null, rating: { tier, by: r.by, card: t.card } };
+    if (state.draftCapture) {
+      (state.draftCapture.ratingLog = state.draftCapture.ratingLog || []).push({ seat: seat + 1, pick: t.pick, tier, card: t.card });
+      if (qu) (state.draftCapture.ratings = state.draftCapture.ratings || {})[seat] = { tier, pickNo: state.pickNo, before: t.card };
+    }
+    log(state, `${s.name}第${t.pick}抓被评价为「${tier}」`);
+    state.updatedAt = Date.now();
+  }
+  // 玩家点「不改了」：提前结束窗口
+  function endHold(state, seat) {
+    if (state.holds && state.holds[seat]) delete state.holds[seat];
+    state.updatedAt = Date.now();
+    advance(state);
+  }
+  // 服务器每秒调用：到点的窗口收掉，能结算就结算；返回是否有变化
+  function releaseHolds(state, now = Date.now()) {
+    if (!state.holds) return false;
+    let changed = false;
+    for (const k of Object.keys(state.holds)) {
+      const h = state.holds[k];
+      if (h.pickNo !== state.pickNo || (h.until != null && h.until <= now)) { delete state.holds[k]; changed = true; }
+    }
+    if (changed && state.phase === 'drafting') { state.updatedAt = Date.now(); advance(state); }
+    return changed;
+  }
   function advance(state) {
     let guard = 0;
     while (guard++ < 200) {
@@ -2016,6 +2182,12 @@ body[data-tab=game] main{max-width:1800px}
           pick: state.pickNo, seat: i + 1, pack: state.holder[i] + 1,
           offered: pk.slice(), legal: legalPicks(state, i), priorPicks: s.picks.slice(),
           selected: s.selection, source: state.draftCapture.sources[i] || 'unknown',
+          rare: pk.map(id => !!fxRare(state, i, id)), lastHR: !!s.lastHR,
+          roundStartedAt: state.pickStartedAt || null, selectedAt: (state.draftCapture.times || {})[i] || null,
+          swaps: (state.draftCapture.swaps || {})[i] || 0,
+          rating: (state.draftCapture.ratings || {})[i] && state.draftCapture.ratings[i].pickNo === state.pickNo ? { tier: state.draftCapture.ratings[i].tier, before: state.draftCapture.ratings[i].before, changed: state.draftCapture.ratings[i].before !== s.selection } : null,
+          recorded: s.records.filter(r => r.pickNo === state.pickNo).map(r => r.card),
+          gmRec: (state.draftCapture.recs || {})[i] && state.draftCapture.recs[i].pickNo === state.pickNo ? state.draftCapture.recs[i].card : null,
         });
       }
       // 先结算轮抓技能效果（此时卡仍在原位，溟痕/复制要按原位插入）
@@ -2038,7 +2210,8 @@ body[data-tab=game] main{max-width:1800px}
       picked.push({ seat: i, card: s.selection, pickNo: state.pickNo });
       s.selection = null; s.pending = null;
     });
-    if (state.draftCapture) state.draftCapture.sources = {};
+    if (state.draftCapture) { state.draftCapture.sources = {}; state.draftCapture.times = {}; state.draftCapture.swaps = {}; state.draftCapture.ratings = {}; }
+    state.holds = {}; state.rated = {};
     state.events.push({ type: 'pickResolved', pickNo: state.pickNo, picked });
     log(state, `第${state.pickNo}抓完成`);
     if (state.pickNo >= state.config.picks) {
@@ -2275,6 +2448,7 @@ body[data-tab=game] main{max-width:1800px}
       }
       while (s.pending && s.pending.length) { const p = s.pending.shift(); if (!p.optional) s.records.push({ card: p.options[0], via: p.via, pickNo: state.pickNo, snapshot: snap(state.cards[p.options[0]]) }); }
       s.pending = null;
+      if (state.holds) delete state.holds[seat]; // 超时/GM 代抓：评价窗口一起收掉
       log(state, `${s.name} 超时，由AI代抓`);
     } else if (state.phase === 'wishes' && !seatReady(state, seat)) {
       s.build = Object.assign({}, s.build, { wishes: botWishes(state) });
@@ -2495,7 +2669,7 @@ body[data-tab=game] main{max-width:1800px}
     return state.field.map(id => { const c = state.cards[id]; return `【${c.name}】${c.hr ? '{高稀有度}' : ''}——${c.character}${c.source ? '（' + c.source + '）' : ''}\n${c.body}`; }).join('\n\n');
   }
 
-  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, assignLeftover, legalPicks, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser, fxEnsure, fxSeatFx, fxZone, fxRare, fxLegal, fxMasked, fxOnPick, fxLogHtml, fxMakeMinghen, fxCloneCard, fxLastHR };
+  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, assignLeftover, legalPicks, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser, fxEnsure, fxSeatFx, fxZone, fxRare, fxLegal, fxMasked, fxOnPick, fxLogHtml, fxMakeMinghen, fxCloneCard, fxLastHR, RATE_TIERS, rateSeat, rateTarget, endHold, releaseHolds, holdActive };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SGEngine = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -5816,7 +5990,7 @@ body[data-tab=game] main{max-width:1800px}
   function setConn(ok) {
     if (S.connected === ok) return;
     S.connected = ok; renderTop();
-    const indicator = $('#roomConnection'); if (indicator) indicator.textContent = ok ? '已连接' : '重连中…';
+    const indicator = $('#roomConnection'); if (indicator) indicator.textContent = ok ? '' : '重连中…';
   }
   const isRoomPlayer = o => !!(o && !o.gm && !o.watch && !o.solo);
   function setRoom(o) {
@@ -5964,12 +6138,45 @@ body[data-tab=game] main{max-width:1800px}
         E.act(S.draft, 0, action);
         saveSolo();
         nextPick(before, S.draft);
-        if (S.draft.phase !== before.phase) onPhaseChange(S.draft.phase);
+        if (S.draft.phase !== before.phase) { onPhaseChange(S.draft.phase); if (['wishes', 'keeping', 'building', 'done'].includes(S.draft.phase)) soloUpload(S.draft); }
         render();
       }
       return true;
     } catch (e) { toast(e.message, 1); return false; }
   }
+  // 本机单人轮抓的数据：抓完、选完保留时整理好传到服务器（和房间的采集是同一种格式）
+  function soloCaptureExport(st) {
+    const cap = st.draftCapture; if (!cap) return null;
+    const ids = new Set(cap.picks.flatMap(p => p.offered));
+    st.seats.forEach(s => (s.kept || []).forEach(id => ids.add(id)));
+    const cards = Object.fromEntries([...ids].filter(id => st.cards[id]).map(id => { const { name, character, type, hr, body } = st.cards[id]; return [id, { name, character, type, hr, body }]; }));
+    const seats = st.seats.map((s, i) => ({
+      seat: i + 1, player: null, bot: !!s.bot, style: s.bot ? s.style || null : null,
+      wishes: s.build?.wishes ? s.build.wishes.slice() : null, kept: s.kept ? s.kept.slice() : null,
+      class: s.build?.clsFixed ? s.build.cls : null,
+      sequence: cap.picks.filter(p => p.seat === i + 1).sort((a, b) => a.pick - b.pick),
+    }));
+    const { picks, keep, hrRule, passMode } = st.config;
+    return { schemaVersion: 2, sampleId: String(cap.id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), startedAt: cap.startedAt, phase: st.phase,
+      rules: { picks, keep, hrRule, passMode, seats: st.seats.length, witch: !!st.witch }, cards, seats, picks: cap.picks };
+  }
+  // 传不上去（没网/没服务器）就先存着，下次打开页面再传
+  function soloUpload(st) {
+    try {
+      const data = soloCaptureExport(st); if (!data || !data.picks.length) return;
+      const q = (LS.get('capQueue', []) || []).filter(x => x.sampleId !== data.sampleId).concat(data).slice(-3);
+      LS.set('capQueue', q); flushCapQueue();
+    } catch (e) { /* 采集出错不影响游戏 */ }
+  }
+  async function flushCapQueue() {
+    if (!S.server) return;
+    const q = LS.get('capQueue', []) || [];
+    for (const data of q) {
+      try { await api('/api/draft/upload', { data }); LS.set('capQueue', (LS.get('capQueue', []) || []).filter(x => x.sampleId !== data.sampleId)); }
+      catch (e) { if (!e.status || e.status >= 500 || e.status === 429) return; LS.set('capQueue', (LS.get('capQueue', []) || []).filter(x => x.sampleId !== data.sampleId)); }
+    }
+  }
+  function setTopH() { const t = document.getElementById('top'); if (t) document.documentElement.style.setProperty('--topH', (t.offsetHeight + 12) + 'px'); }
   function onPhaseChange(ph) {
     S.sel = null; S.peekId = null; S.keepSel = [];
     if (ph === 'wishes' || ph === 'keeping') {
@@ -6018,7 +6225,12 @@ body[data-tab=game] main{max-width:1800px}
     const variant = o.full ? 'full' : o.lib ? 'lib' : 'mini';
     const rare = o.rare != null ? !!o.rare : !!c.hr;
     const hidden = !!o.masked;
-    const cls = ['card', variant, rare ? 'hrc' : '', o.sel ? 'sel' : '', o.reading ? 'reading' : '', o.illegal ? 'illegal' : ''].join(' ');
+    const cls = ['card', variant, rare ? 'hrc' : '', o.sel ? 'sel' : '', o.reading ? 'reading' : '', o.illegal ? 'illegal' : '', o.gmrec ? 'gmrec' : ''].join(' ');
+    const badgeHTML = list => list.map(b => `<span class="cbadge ${b.cls || ''}" ${b.title ? `title="${esc(b.title)}"` : ''}>${esc(b.t)}</span>`).join('');
+    // 小卡：层数标签放到底部 CD 那一排靠右，其他标签（GM 推荐、TA 选的）留在顶部
+    const allB = o.badges || [];
+    const footB = variant === 'mini' ? badgeHTML(allB.filter(b => /\bstk\b/.test(b.cls || ''))) : '';
+    const badges = badgeHTML(variant === 'mini' ? allB.filter(b => !/\bstk\b/.test(b.cls || '')) : allB);
     const cc = cardColor(c);
     const type = c.type === 'noble' ? '宝具' : '技能';
     const kinds = (c.kind || []).join(' ');
@@ -6028,8 +6240,8 @@ body[data-tab=game] main{max-width:1800px}
     const body = hidden ? '本包中的技能信息被隐藏，仅显示是否为★高稀有度。' : fmtBody(c.body);
     let inner = `<div class="edge" style="--cc:${cc || 'transparent'}"></div>
       ${o.check ? '<div class="chk">✓</div>' : ''}
-      <div class="ct"><span>${type}</span>${rare ? '<span class="star">★ 高稀有</span>' : ''}</div>`;
-    if (variant === 'mini') inner += `<div class="nm">${nm}</div><div class="who">${who}</div><div class="ex">${body}</div><div class="foot">${esc(kinds) || '&nbsp;'}</div>${o.blocked ? `<div class="lock">${esc(o.blockReason || '这张被技能封锁，不能抓')}</div>` : o.illegal ? '<div class="lock">这一抓不能拿★</div>' : ''}`;
+      <div class="ct"><span>${type}</span>${rare ? '<span class="star">★ 高稀有</span>' : ''}</div>${badges ? `<div class="cbadges">${badges}</div>` : ''}`;
+    if (variant === 'mini') inner += `<div class="nm">${nm}</div><div class="who">${who}</div><div class="ex">${body}</div><div class="foot"><span class="fk">${esc(kinds) || '&nbsp;'}</span>${footB ? `<span class="cbadges">${footB}</span>` : ''}</div>${o.blocked ? `<div class="lock">${esc(o.blockReason || '这张被技能封锁，不能抓')}</div>` : o.illegal ? '<div class="lock">这一抓不能拿★</div>' : ''}`;
     else if (variant === 'lib') inner += `<div class="nm">${nm}</div><div class="who">${who}</div><div class="body">${body}</div>${meta ? `<div class="foot">${esc(meta)}</div>` : ''}`;
     else inner += `<div class="nm">【${nm}】</div><div class="who">${who}</div>${kinds || meta ? `<div class="tags">${esc([kinds, meta].filter(Boolean).join('　'))}</div>` : ''}<div class="body">${body}</div>`;
     return `<div class="${cls}" ${o.act ? `data-a="${o.act}" data-id="${c.id}"` : ''} >${inner}</div>`;
@@ -6101,7 +6313,9 @@ body[data-tab=game] main{max-width:1800px}
       <div class="conn ${isOnline() && S.connected ? 'on' : ''}"><i></i>${isOnline() ? `${S.online.solo ? '单人（服务器运算）' : `联机 · 房间 ${esc(S.online.room)}`}${S.online.gm ? ' · GM' : ''}${S.connected ? '' : ' · 重连中…'}` : S.mode === 'room' ? '联机大厅' : '单机 · 本地'}${ph ? ' · ' + ph : ''}</div>
       ${accountCorner()}
       ${S.tab === 'lib' ? '' : `<nav class="tabs subnav" aria-label="${S.mode === 'room' ? '房间流程' : '单人流程'}">${navHTML(d)}</nav>`}`;
-    document.documentElement.style.setProperty('--topH', ($('#top').offsetHeight + 12) + 'px');
+    setTopH();
+    // 顶栏高度会随窗口宽度变（手机上两行）：变了就重新量，吸顶的东西才贴得住
+    if (!setTopH.ro && window.ResizeObserver) { setTopH.ro = new ResizeObserver(setTopH); setTopH.ro.observe($('#top')); }
     if (keepId) { const el = $('#' + keepId); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* */ } } }
   }
   // 右上角账号：没登录显示「登录」，登录后显示名字；点开是一个小面板（登录/注册表单，或我的对局、改密码、退出）
@@ -6184,7 +6398,7 @@ body[data-tab=game] main{max-width:1800px}
     document.body.dataset.tab = S.tab;
     const gfx = S.tab === 'game' && window.SGFx && window.SGGameUI;
     if (gfx) SGFx.before();
-    const sessionBar = S.tab === 'draft' && isOnline() && !S.online.solo ? `<div class="row room-session"><div class="row"><button class="btn" data-a="tab" data-k="online">房间大厅</button><span class="room-connection" role="status">${S.online.watch ? '观战' : S.online.gm ? '主持人' : `${S.online.seat + 1} 号位`} · <span id="roomConnection">${S.connected ? '已连接' : '连接中…'}</span></span>${eyesHTML()}</div><button class="btn" data-a="leave">离开</button></div>` : '';
+    const sessionBar = S.tab === 'draft' && isOnline() && !S.online.solo ? `<div class="row room-session"><div class="row"><button class="btn" data-a="tab" data-k="online">房间大厅</button><span class="room-connection" role="status">${S.online.watch ? '<b class="rlab">观战</b>' : S.online.gm ? '<b class="rlab">主持人</b>' : ''}<span id="roomConnection">${S.connected ? '' : '连接中…'}</span></span>${eyesHTML()}</div><button class="btn" data-a="leave">离开</button></div>` : '';
     $('#main').innerHTML = sessionBar + fn();
     const reader = $('#main .rcard[data-focus]');
     if (reader && reader.dataset.focus === previousReader?.dataset.focus) reader.scrollTop = readerScroll;
@@ -6600,7 +6814,7 @@ body[data-tab=game] main{max-width:1800px}
           <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px;max-height:132px;overflow:auto;display:${witchOn ? 'none' : ''}">
             ${st.mode === 'pool'
               ? packs.map(p => `<label class="chk"><input type="checkbox" data-on="pickPack" data-k="${esc(p)}" ${selPacks.has(p) ? 'checked' : ''}> ${esc(p)}</label>`).join('')
-              : setupPacks().map(p => `<button type="button" class="btn sm ${pinned.has(p) ? 'pri' : 'ghost'}" data-a="pinPack" data-k="${esc(p)}" title="${pinned.has(p) ? '已锁定：换一批不会换掉' : '点一下锁定这个包'}">${pinned.has(p) ? '🔒' : '📌'} ${esc(p)}</button>`).join('')}
+              : setupPacks().map(p => `<button type="button" class="btn sm ${pinned.has(p) ? 'pri' : 'ghost'}" data-a="pinPack" data-k="${esc(p)}" title="${pinned.has(p) ? '已锁定：换一批不会换掉' : '点一下锁定这个包'}">${pinned.has(p) ? '已锁 · ' : ''}${esc(p)}</button>`).join('')}
           </div>
           <div class="stat"><b>${poolN}</b><span>条进入轮抓池${witchOn ? '（内置完整 91 池 = 公开 49 条 + 暗池 42 条）' : ''}，其中★ ${hr} 条${prizes.length ? `；另有 ${prizes.length} 条地点大奖不参与轮抓（整包 ${all.length} 条）` : ''}</span></div>
           <div class="notice ${okSize ? '' : 'red'}" style="margin-bottom:22px">${okSize ? `轮抓池 <b>${poolN}</b> 条 ÷ ${seats} 座 = <b>每包 ${size} 张</b>，一共 ${seats}×${size}=${seats * size} 张发进包；抓 ${cfg.picks} 轮后每包剩 ${size - cfg.picks} 张${poolN - seats * size > 0 ? `，余下 <b>${poolN - seats * size}</b> 张凑不齐一包：${{ assign: '开局后由 GM 逐张决定塞进哪个包还是丢掉（不进地图池）', random: '随机塞进各包（不进地图池）', discard: '直接丢掉，不进任何池', field: '开局直接进场内池（旧规则）' }[cfg.leftover || 'assign']}` : '，正好整除'}` : `<b>条目不够</b>：至少要 ${seats}×${cfg.picks}=${seats * cfg.picks} 条。`}${prizes.length ? `<br>「${esc(packLabel)}」一共 <b>${all.length}</b> 条，其中 <b>${prizes.length}</b> 条是地点大奖：不参与轮抓、开局直接放进各地点的奖池，所以轮抓池是 <b>${poolN}</b> 条。` : witchOn ? `<br><b>魔女杯</b>：自带完整 91 条（15 角色×6 + 1 +1），7 人 × 每包 13 张正好整除；明池 49 条公开，暗池 7 角色随机分给 7 人。` : `<br>「${esc(packLabel)}」没有地点大奖，${all.length} 条全部进轮抓池。`}${witchOn ? `<br>提示：把抓取轮数设为 <b>13</b> 可抓完整包；当前抓 ${cfg.picks} 轮。` : ''}</div>
@@ -6625,11 +6839,12 @@ body[data-tab=game] main{max-width:1800px}
               <label class="f">每包条数（0=自动）<input type="number" min="0" max="40" value="${cfg.packSize}" data-on="cfg" data-k="packSize"></label>
               <label class="f">凑不齐一包的余数卡<select data-on="cfg" data-k="leftover">${[['assign', '手动分配（GM 逐张：塞进包 / 丢掉）'], ['random', '随机塞进包'], ['discard', '丢掉，不进任何池'], ['field', '进场内池（旧规则）']].map(([k, n]) => `<option value="${k}" ${(cfg.leftover || 'assign') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
               <label class="f">传包方向<select data-on="cfg" data-k="passMode">${[['left', '始终传给下一位'], ['right', '始终传给上一位'], ['alternate', '每轮交替']].map(([k, n]) => `<option value="${k}" ${cfg.passMode === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-              ${forOnline ? `<label class="f">每抓限时（秒，0=不限）<input type="number" min="0" max="600" value="${cfg.timer}" data-on="cfg" data-k="timer"></label>` : '<span></span>'}
+              <span></span>
             </div>
             <label class="chk"><input type="checkbox" data-on="cfgB" data-k="hrRule" ${cfg.hrRule ? 'checked' : ''}> 高稀有度限制（连续两抓不能主动拿★）</label>
             <label class="chk"><input type="checkbox" data-on="cfgB" data-k="balance" ${cfg.balance ? 'checked' : ''}> 各包平均分配★、同角色尽量拆开</label>
-            ${forOnline ? `<label class="chk"><input type="checkbox" data-on="cfgB" data-k="manualRounds" ${cfg.manualRounds ? 'checked' : ''}> GM 手动结算每轮（不勾就是全员选完自动进下一抓）</label>` : '<div class="small dim" style="margin:4px 0 6px">单人轮抓没有 GM，每抓都自动进入下一轮。</div>'}
+            ${forOnline ? `<label class="chk"><input type="checkbox" data-on="cfgB" data-k="manualRounds" ${cfg.manualRounds ? 'checked' : ''}> GM 手动结算每轮（不勾就是全员选完自动进下一抓）</label>
+            <label class="chk"><input type="checkbox" data-on="cfgB" data-k="rateWindow" ${cfg.rateWindow !== false ? 'checked' : ''}> 观战评价（选定后观战的人可以评「夯～拉完了」；被评价的玩家可以改抓，改完或点「不改了」才进下一抓；没人评不影响流程）</label>` : '<div class="small dim" style="margin:4px 0 6px">单人轮抓没有 GM，每抓都自动进入下一轮。</div>'}
           </div>
           ${forOnline ? `<div class="panel"><h3>座位</h3><div class="small">创建房间后先等人：把邀请发给大家，大家在「联机」页点 <b>进入房间</b> 就自动入座（人多了会自动加座位）。人到齐后在房间里点「开始轮抓」，<b>没坐满的座位由AI补上</b>。人数在房间里也还能改。</div></div>` : `<div class="panel">
             <h3>座位</h3>
@@ -6759,7 +6974,7 @@ body[data-tab=game] main{max-width:1800px}
     if (d.draftCaptureInfo) {
       return `<div class="banner"><span>本房已采集 ${d.draftCaptureInfo.count} 条选牌记录</span><span class="sp"></span><button class="btn sm" data-a="downloadDraftCapture">下载本次轮抓样本收集结果</button></div>`;
     }
-    return d.phase === 'lobby' ? '<div class="row" style="margin-bottom:12px"><button class="btn sm" data-a="startDraftCapture">本次采集轮抓样本</button></div>' : '';
+    return ''; // 现在每一局都会自动采集，不用再手动开启
   }
   function renderDraftContent(d) {
     if (isOnline()) {
@@ -6782,17 +6997,44 @@ body[data-tab=game] main{max-width:1800px}
     return `<div class="ring">${d.seats.map((s, i) => {
       const ready = s.ready != null ? s.ready : E.seatReady(d, i);
       const cnt = s.pickCount != null ? s.pickCount : s.picks.length;
-      return `<div class="seat ${i === me ? 'me' : ''} ${ready ? 'ready' : ''}"><span class="d"></span><span class="n">${i + 1}. ${esc(s.name)}${s.bot ? ' <span class="dim small">AI</span>' : ''}</span><span class="c">${cnt}</span></div>`;
+      return `<div class="seat ${i === me ? 'me' : ''} ${ready ? 'ready' : ''}"><span class="d"></span><span class="n">${i + 1}. ${esc(s.name)}${s.bot ? ' <span class="dim small">AI</span>' : ''}</span></div>`;
     }).join(`<span class="arrow">${dir > 0 ? '→' : '←'}</span>`)}</div>`;
   }
   function timerHTML(d) {
+    return ''; // 轮抓不限时（倒计时已关闭）
+    // eslint-disable-next-line no-unreachable
     if (!d.config.timer || !d.pickStartedAt) return '';
-    return `<span class="pill warn" data-countdown="${d.pickStartedAt + d.config.timer * 1000}">⏱</span>`;
+    return `<span class="pill warn" data-countdown="${d.pickStartedAt + d.config.timer * 1000}"></span>`;
   }
+  // 观战评价「从夯到拉」：弹出的大字（每个评价只弹一次）
+  const RATE_TIERS = ['夯', '顶级', '人上人', 'NPC', '拉完了'];
+  const rateCls = t => t === '区' ? 'rtq' : 'rt' + RATE_TIERS.indexOf(t);
+  function rateBurst(d, seat) {
+    // 评价大字只给正在轮抓的本人看（观战、GM 不弹）
+    const list = (d.ratings || []).filter(r => r.seat === seat);
+    if (!list.length) return;
+    const key = d.id + ':' + seat;
+    S.rateSeen = S.rateSeen || {};
+    // 刚打开页面时，几秒前的旧评价不再弹
+    if (S.rateSeen[key] == null) S.rateSeen[key] = Date.now() + (S.clockSkew || 0) - 6000;
+    const r = list[list.length - 1];
+    if (r.at <= S.rateSeen[key]) return;
+    S.rateSeen[key] = r.at;
+    const h = { rating: r };
+    setTimeout(() => {
+      document.querySelectorAll('.rateburst').forEach(x => x.remove());
+      const el = document.createElement('div');
+      el.className = 'rateburst ' + rateCls(h.rating.tier) + (h.rating.tier === '区' ? ' qu' : '');
+      el.innerHTML = `<div class="rb"><b>${esc(h.rating.tier)}</b><span>${esc(h.rating.by || '观战')} 评价</span></div>`;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), h.rating.tier === '区' ? 3900 : 2700);
+    }, 30);
+  }
+  const holdOf = (d, seat) => { const h = d.holds && d.holds[seat]; return h && h.pickNo === d.pickNo ? h : null; };
   function tickTimers() {
     document.querySelectorAll('[data-countdown]').forEach(el => {
       const left = Math.max(0, Math.ceil((+el.dataset.countdown - Date.now() - (S.clockSkew || 0)) / 1000));
-      el.textContent = `⏱ ${left}s`;
+      el.textContent = `${left}s`;
       el.classList.toggle('err', left <= 10);
     });
   }
@@ -6836,23 +7078,81 @@ body[data-tab=game] main{max-width:1800px}
     const current = s.selection && d.cards[s.selection];
     const pending = s.pending?.[0];
     const dir = d.config.passMode === 'alternate' ? (d.pickNo % 2 === 1 ? '下一位' : '上一位') : (d.config.passMode === 'right' ? '上一位' : '下一位');
-    const sound = `<button class="btn sm ghost" data-a="draftSound" aria-pressed="${soundEnabled()}">提示音 ${soundEnabled() ? '开' : '关'}</button>`;
-    const myPacks = `<button class="btn" data-a="myPacks" title="查看自己历轮拿到的包">📦 包记录${(d.packLog || []).length ? ` <span class="pill">${d.packLog.length}</span>` : ''}</button>`;
-    const head = draftHead(d, `第${cn(d.pickNo)}抓`, `共${cn(d.config.picks)}抓`, `这包还剩 <b>${pack.length}</b> 张，抓完传给${dir} ${timerHTML(d)} ${myPacks} ${sound}`);
-    const status = current ? `<div class="notice"><b>本轮已抓【${esc(current.name)}】</b>　${pending ? '还需要处理记录。' : '等待其他玩家。'} 可以继续查看，确认换抓时才会替换。</div>` : '';
+    const sound = `<button class="btn sm ghost iconbtn" data-a="draftSound" aria-pressed="${soundEnabled()}" title="新一抓开始时响一声，方便切出去时知道轮到你了">新一抓提醒：${soundEnabled() ? '开' : '关'}</button>`;
+    const myPacks = `<button class="btn" data-a="myPacks" title="查看自己历轮拿到的包">包记录${(d.packLog || []).length ? ` <span class="pill">${d.packLog.length}</span>` : ''}</button>`;
+    const head = draftHead(d, `第${cn(d.pickNo)}抓`, `共${cn(d.config.picks)}抓`, `<span title="抓完传给${dir}">剩 <b>${pack.length}</b> 张</span> ${timerHTML(d)} ${myPacks} ${sound}`);
+    const hold = current && holdOf(d, me);
+    rateBurst(d, me);
+    const status = !current ? '' : hold && hold.rating
+      ? `<div class="notice ratenote ${rateCls(hold.rating.tier)}"><b>【${esc(current.name)}】被「区」了</b>　<span class="muted">想改就点别的卡确认，不改就点</span> <button class="btn sm pri" data-a="holdDone">不改了</button></div>`
+      : `<div class="notice"><b>已抓【${esc(current.name)}】</b>　<span class="muted">${pending ? '还要处理记录' : '等其他人'}，想换就点别的卡再确认</span></div>`;
     const recordPrompt = pending ? `<div class="notice"><b>${pending.via === 'longArm' ? '长臂' : '夜天之书'}：[记录]一项</b>　点卡查看后确认记录。${pending.optional ? ' <button class="btn sm" data-a="record" data-id="">不记录</button>' : ''}</div>` : '';
     const pickAction = !fc || focus === s.selection ? '' : legal.includes(focus)
       ? `<button class="btn pri" data-a="confirmPick">${current ? '换抓为这张' : '抓取这张'} <span class="kbd">Enter</span></button>`
       : `<div class="muted small">${zone.locked?.[focus] ? esc(zone.locked[focus]) : '上一抓拿了★，这一抓不能主动拿★卡。'}</div>`;
     const recordAction = pending?.options.includes(focus) ? `<button class="btn" data-a="record" data-id="${esc(focus)}">记录这张</button>` : '';
-    return head + status + recordPrompt + `
+    const owned = stackOwned(d, me);
+    const rec = d.gmRec && pack.includes(d.gmRec.card) && d.cards[d.gmRec.card] ? d.gmRec : null;
+    const recNote = ''; // GM 推荐不写出来，只给那张卡发光的金边
+    const badgesOf = id => stackBadges(d, me, id, owned, maskedOf(id));
+    // 被评价提示也放进吸顶条（改不改要随时看得到）
+    const rateNote = hold && hold.rating ? status : '';
+    const stick = rateNote + recNote + stackBar(d, me, pack, maskedOf);
+    return head + (rateNote ? '' : status) + recordPrompt + (stick ? `<div class="pickstick">${stick}</div>` : '') + `
       <div class="split">
-        <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'selCard', sel: id === (s.selection || focus), reading: !!s.selection && id === focus && id !== s.selection, illegal: !legal.includes(id) && !zone.locked?.[id], blocked: !!zone.locked?.[id], blockReason: zone.locked?.[id], rare: rareOf(id), masked: maskedOf(id) })).join('')}</div>
+        <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'selCard', sel: id === (s.selection || focus), reading: !!s.selection && id === focus && id !== s.selection, illegal: !legal.includes(id) && !zone.locked?.[id], blocked: !!zone.locked?.[id], blockReason: zone.locked?.[id], rare: rareOf(id), masked: maskedOf(id), badges: badgesOf(id), gmrec: !!rec && rec.card === id })).join('')}</div>
         <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(focus)}">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true, rare: rareOf(fc.id), masked: maskedOf(fc.id) })}` : '<div class="hint">点一张卡看全文</div>'}${recordAction}${pickAction}</div><div class="desk">${myPicksPanel(d, me)}</div></aside>
       </div>
       <div class="mob">${myPicksPanel(d, me)}</div>
       ${E.fxLogHtml(d)}
       ${!isOnline() ? peekPanel(d) : ''}`;
+  }
+  // 层数效果（这一届很多）：认出卡上叠层的效果名，帮抓牌的人看清自己已经攒了哪些
+  const STACK_SKIP = new Set(['临时', '白', '黑', '红色', '蓝色', '绿色', '无色', '万色', '自由', '被动']);
+  const stackMemo = new Map();
+  function stackTags(c) {
+    if (!c) return [];
+    const key = c.id + ':' + (c.body || '').length;
+    if (stackMemo.has(key)) return stackMemo.get(key);
+    const out = new Set(), b = c.body || '';
+    for (const re of [/层\[([^\]\[]{1,8})\]/g, /\[([^\]\[]{1,8})\](?:的)?层数/g, /层【([^】]{1,8})】/g, /\d+层([\u4e00-\u9fa5]{1,4})>/g]) {
+      let m; while ((m = re.exec(b))) if (!STACK_SKIP.has(m[1])) out.add(m[1]);
+    }
+    const r = [...out]; stackMemo.set(key, r); return r;
+  }
+  // 某个座位已经抓到的层数效果：{ 名字: [卡id...] }（本轮已选的也算上）
+  function stackOwned(d, seat) {
+    const s = d.seats[seat], by = {};
+    for (const id of s.picks.concat(s.selection ? [s.selection] : [])) for (const t of stackTags(d.cards[id])) (by[t] = by[t] || []).push(id);
+    return by;
+  }
+  // 当前包里每张卡的标签：和已抓的层数效果同名的标出来（被隐藏的卡不看）
+  function stackBadges(d, seat, id, owned, masked) {
+    if (masked) return [];
+    return stackTags(d.cards[id]).filter(t => owned[t]).map(t => ({ t, cls: 'stk on', title: `你已经有 ${owned[t].length} 张带 [${t}] 的` }));
+  }
+  function stackBar(d, seat, pack, masked) {
+    const owned = stackOwned(d, seat);
+    const names = Object.keys(owned).sort((a, b) => owned[b].length - owned[a].length);
+    if (!names.length) return '';
+    const inPack = t => pack.filter(id => !masked(id) && stackTags(d.cards[id]).includes(t)).length;
+    return `<div class="stacks"><span class="muted small" title="你已经抓到的层数效果；+N 是这一包里还有几张">层数</span>${names.map(t => { const n = inPack(t); return `<button class="stkchip" data-a="stackShow" data-k="${esc(t)}" data-i="${seat}" title="点开看相关技能">${esc(t)}<b>${owned[t].length}</b>${n ? `<small title="这一包里还有 ${n} 张">+${n}</small>` : ''}</button>`; }).join('')}</div>`;
+  }
+  // 点层数效果：先给出效果说明，再列出自己已抓的、这一包里也有的
+  function stackModal(name, seat) {
+    const d = cur(); if (!d || !d.seats[seat]) return;
+    const owned = stackOwned(d, seat)[name] || [];
+    const pack = d.phase === 'drafting' && Array.isArray(d.packs?.[d.holder?.[seat]]) ? d.packs[d.holder[seat]] : [];
+    const zone = E.fxZone(d, seat);
+    const masked = id => E.fxMasked(d, seat, id, zone);
+    const here = pack.filter(id => !owned.includes(id) && !masked(id) && stackTags(d.cards[id]).includes(name));
+    const ruleRe = new RegExp('[\\[【]' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\]】][：:][^\\n]+');
+    let rule = '';
+    for (const id of owned.concat(here)) { const m = (d.cards[id]?.body || '').match(ruleRe); if (m) { rule = m[0]; break; } }
+    modal(`<h2>[${esc(name)}]</h2>${rule ? `<div class="notice">${fmtBody(rule)}</div>` : '<div class="sub">层数效果</div>'}
+      <h3>已抓（${owned.length}）</h3><div class="hand">${owned.map(id => cardHTML(d.cards[id], { act: 'peekCard' })).join('') || '<div class="dim small">还没有</div>'}</div>
+      ${here.length ? `<h3 style="margin-top:18px">这一包里也有（${here.length}）</h3><div class="hand">${here.map(id => cardHTML(d.cards[id], { act: 'peekCard' })).join('')}</div>` : ''}
+      <div class="row" style="margin-top:16px"><span class="sp"></span><button class="btn" data-close>关闭</button></div>`);
   }
   function legalLocal(d, me, pack) {
     return E.fxLegal(d, me);
@@ -6885,7 +7185,7 @@ body[data-tab=game] main{max-width:1800px}
       <div class="split">
         <div class="hand">${s.picks.map(id => cardHTML(d.cards[id], { act: 'keepCard', sel: sel.includes(id), check: true })).join('')}</div>
         <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(fc?.id)}">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true })}` : '<div class="hint">点卡片选中或取消，<br>右边会显示全文</div>'}</div>
-          <div class="row" style="margin-top:12px"><button class="btn" data-a="keepAuto">AI 推荐</button><span class="sp"></span><button class="btn pri" data-a="keepGo" ${sel.length === Math.min(k, s.picks.length) ? '' : 'disabled'}>保留这${cn(k)}项</button></div>
+          <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn pri" data-a="keepGo" ${sel.length === Math.min(k, s.picks.length) ? '' : 'disabled'}>保留这${cn(k)}项</button></div>
         </aside>
       </div>`;
   }
@@ -6917,8 +7217,13 @@ body[data-tab=game] main{max-width:1800px}
     const head = `<div class="banner"><div><h2>${esc(d.room?.name || d.name || '观战')}</h2><div class="muted">${draftProgress(d)}${d.watchSeat != null ? ` · 只读看 ${d.watchSeat + 1} 号位（视角已锁定）` : ''}</div></div><span class="sp"></span>
       ${d.game ? `<button class="btn" data-a="gameSpectate" data-k="${esc(d.game)}">观战对局</button>` : ''}</div>`;
     if (d.watchSeat != null && seats[d.watchSeat]) return head + renderWatchSeat(d, d.watchSeat);
-    return head + `<div class="notice" style="margin-bottom:12px">观战是只读的：先选一家看，<b>选定后就锁定</b>，不能再看别家（刷新、重新进房间也还是这一家）。</div>
-      <div class="list watch-rows">${seats.map((s, i) => `<div class="li"><span class="no">${i + 1}</span><span class="t">${esc(s.name)}</span><span class="muted">${d.phase === 'lobby' ? (s.bot ? 'AI' : s.taken ? '已入座' : '空位') : `${s.pickCount} 项 · ${s.ready ? '已完成' : '操作中'}`}</span>${d.phase === 'lobby' ? '' : `<button class="btn sm ghost" data-a="watchSeat" data-i="${i}">看这一家</button>`}</div>`).join('')}</div>`;
+    const total = d.config?.picks || 0;
+    return head + `<div class="notice" style="margin-bottom:14px">观战只能看，不能操作。<b>选一家看</b>：看到的和 TA 本人一模一样（手里的包、已抓的牌）；<b>选定后就锁定</b>，之后不能换别家。</div>
+      <div class="wgrid">${seats.map((s, i) => `<div class="wcard ${s.ready ? 'ready' : ''}">
+        <div class="row"><span class="wno">${i + 1}</span><b class="wname">${esc(s.name)}</b>${s.bot ? '<span class="dim small">AI</span>' : ''}</div>
+        <div class="small muted">${d.phase === 'lobby' ? (s.bot ? 'AI 座位' : s.taken ? '已入座' : '空位') : `已抓 ${s.pickCount}${total ? ' / ' + total : ''} · ${s.ready ? '<span class="ok">这一手选好了</span>' : '还在选'}`}</div>
+        ${d.phase !== 'lobby' && total ? `<div class="wbar"><i style="width:${Math.min(100, Math.round(s.pickCount / total * 100))}%"></i></div>` : ''}
+        ${d.phase === 'lobby' ? '' : `<button class="btn sm" data-a="watchSeat" data-i="${i}">看这一家</button>`}</div>`).join('')}</div>`;
   }
   // 指定视角观战：看到的内容和本人完全一样，但不能操作
   function renderWatchSeat(d, seat) {
@@ -6927,11 +7232,39 @@ body[data-tab=game] main{max-width:1800px}
     const sel = s.selection && d.cards[s.selection];
     const head = draftHead(d, d.phase === 'drafting' ? `第${cn(d.pickNo)}抓` : '观战', `${seat + 1} 号位`, `已抓 ${s.picks.length} 项 ${timerHTML(d)}`);
     if (d.phase === 'lobby') return head + `<div class="notice">${seat + 1}. ${esc(s.name)}：还没开局。</div>`;
-    return head + `<div class="notice" style="margin-bottom:14px">你在看 <b>${seat + 1}. ${esc(s.name)}</b> 的视角：内容和本人一样，但<b>不能操作</b>。视角<b>已锁定</b>，不能切换（重新进入也还是这一家）。<button class="btn sm ghost" data-a="myPacks">这一家的包记录</button></div>
-      ${sel ? `<div class="notice"><b>本轮已抓【${esc(sel.name)}】</b></div>` : ''}
+    const zone = E.fxZone(d, seat);
+    const masked = id => E.fxMasked(d, seat, id, zone);
+    const owned = stackOwned(d, seat);
+    const rec = d.gmRec && pack.includes(d.gmRec.card) ? d.gmRec : null;
+    const focus = pack.includes(S.peekId) || s.picks.includes(S.peekId) ? S.peekId : null;
+    const fc = focus && d.cards[focus];
+    const hold = s.selection && holdOf(d, seat);
+    let rateRow = '';
+    const tgt = d.config.rateWindow === false ? null : E.rateTarget(d, seat);
+    if (tgt) {
+      const done = (d.ratings || []).find(r => r.seat === seat && r.pick === tgt.pick);
+      const quUsed = d.quUsed && d.quUsed[seat] != null;
+      const armed = S.quArmed === d.id + ':' + seat + ':' + tgt.pick;
+      const quWhy = quUsed ? 'TA 这场轮抓已经被区过了' : done ? '这一抓已经评过了' : !tgt.open ? '这一抓已经结算，区只能用在还没结算的那一抓' : '';
+      const qu = `<div class="qubox ${armed ? 'armed' : ''} ${quUsed || quWhy ? 'off' : ''}" title="${esc(quWhy || '整场轮抓只能对 TA 用一次：用了以后 TA 可以改这一抓')}">
+        ${quUsed ? '<span class="qubtn" aria-disabled="true">区</span><small>已用</small>'
+          : quWhy ? '<span class="qubtn" aria-disabled="true">区</span><small>整场一次</small>'
+          : armed ? '<button class="qubtn" data-a="rateQu">区</button><small>再按一次确认 · <a data-a="quCancel">盖上</a></small>'
+          : '<button class="qucover" data-a="quArm"><i></i>掀开</button><small>整场一次</small>'}</div>`;
+      const label = `<span class="muted small">第${cn(tgt.pick)}抓【${esc(d.cards[tgt.card]?.name || '')}】</span>`;
+      rateRow = `<div class="raterow">${label}${done
+        ? `<span class="muted small">已被评为</span><b class="ratetag ${rateCls(done.tier)}">${esc(done.tier)}</b>${hold && hold.rating ? '<span class="muted small">TA 在考虑要不要改</span>' : ''}`
+        : RATE_TIERS.map(t => `<button class="ratebtn ${rateCls(t)}" data-a="rateSeat" data-k="${t}">${t}</button>`).join('')}<span class="sp"></span>${qu}</div>`;
+    }
+    const strip = rateRow + `<div class="wstrip"><span class="wtag">观战 · 只读</span><b>${seat + 1}. ${esc(s.name)}</b>
+      <span class="muted">${d.phase === 'drafting' ? (sel ? `这一手选了 <a data-a="watchPeek" data-id="${esc(s.selection)}">【${esc(sel.name)}】</a>` : '还在选…') : d.phase === 'wishes' ? '在填职阶志愿' : d.phase === 'keeping' ? '在选保留' : ''}</span>
+      
+      <span class="sp"></span><button class="btn sm ghost" data-a="myPacks">这一家的包记录</button></div>`;
+    return head + `<div class="pickstick">${strip}${stackBar(d, seat, pack, masked)}</div>` + `
       <div class="split">
-        <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'peekCard', sel: id === s.selection })).join('') || '<div class="dim small">这个座位现在手里没有包</div>'}</div>
-        <aside class="reader"><div class="desk">${myPicksPanel(d, seat)}</div></aside>
+        <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'watchPeek', sel: id === s.selection, reading: id === focus && id !== s.selection, rare: E.fxRare(d, seat, id, zone), masked: masked(id), gmrec: !!rec && rec.card === id, badges: (id === s.selection ? [{ t: 'TA 选的', cls: 'rec' }] : []).concat(stackBadges(d, seat, id, owned, masked(id))) })).join('') || '<div class="dim small">这个座位现在手里没有包</div>'}</div>
+        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(focus)}">${fc ? cardHTML(fc, { full: true, rare: E.fxRare(d, seat, fc.id, zone), masked: masked(fc.id) }) : '<div class="hint">点一张卡看全文</div>'}</div>
+          <div class="desk">${myPicksPanel(d, seat)}</div></aside>
       </div>`;
   }
   // 包记录：玩家看自己的（只读），GM 看某一家（当前这一包可以直接指定抓）
@@ -6962,7 +7295,10 @@ body[data-tab=game] main{max-width:1800px}
       return `<details class="panel" style="margin-bottom:10px" ${now ? 'open' : ''}>
         <summary style="cursor:pointer;padding:2px 0"><b>第 ${r.pickNo} 抓</b>${now ? ' <span class="pill open">当前这包</span>' : ''} <span class="muted small">${pk.length} 张 · 点这里展开/收起</span></summary>
         <div class="list" style="margin-top:8px">${pk.map((id, idx) => packCardRow(d, id, editable && now
-          ? `<button class="btn sm ${sel === id ? 'pri' : 'ghost'}" data-a="pickForCard" data-i="${seat}" data-k="${esc(id)}">${sel === id ? '已抓这张' : '抓这张'}</button>`
+          ? `<span class="row" style="gap:6px;flex-wrap:nowrap">${(d.gmRecs || {})[seat]?.card === id
+              ? `<button class="btn sm pri" data-a="gmRec" data-i="${seat}" data-k="" title="取消推荐">已推荐 ✕</button>`
+              : `<button class="btn sm" data-a="gmRec" data-i="${seat}" data-k="${esc(id)}" title="高亮给 TA 看，不替 TA 选">推荐给 TA</button>`}
+            <button class="btn sm ${sel === id ? 'pri' : 'ghost'}" data-a="pickForCard" data-i="${seat}" data-k="${esc(id)}">${sel === id ? '已抓这张' : '替 TA 抓'}</button></span>`
           : '', { rare: rr ? rr[idx] : undefined })).join('') || '<div class="li"><span class="dim small">空</span></div>'}</div></details>`;
     }).join('');
     const mine = mySeat() === seat;
@@ -7029,6 +7365,7 @@ body[data-tab=game] main{max-width:1800px}
     const manual = d.config.manualRounds && d.phase === 'drafting'
       ? (d.awaitGM ? '<button class="btn pri" data-a="nextRound">结算本轮 →</button>' : `<button class="btn" disabled title="还有 ${waitList.length} 人没选好">结算本轮</button>`) : '';
     const watchBy = i => watchers.filter(w => w.as === i);
+    const recOf = i => (d.gmRecs || {})[i]?.card || null;
     const tile = (big, small, cls = '') => `<div class="gtile ${cls}"><b>${big}</b><span>${small}</span></div>`;
     const seg = (k, v, label) => `<button class="${filter === k ? 'on' : ''}" data-a="gmFilter" data-k="${k}">${label}<small>${v}</small></button>`;
 
@@ -7043,7 +7380,7 @@ body[data-tab=game] main{max-width:1800px}
       if (d.phase === 'drafting') {
         const sel = s.selection && d.cards[s.selection];
         mid = `<span class="gc">${s.picks.length}<small>/${d.config.picks}</small></span>
-          <span class="gsel">${sel ? `<a data-a="peekCard" data-id="${esc(s.selection)}">${sel.hr ? '★' : ''}${esc(sel.name)}</a>` : '<span class="dim">—</span>'}</span>
+          <span class="gsel">${sel ? `<a data-a="peekCard" data-id="${esc(s.selection)}">${sel.hr ? '★' : ''}${esc(sel.name)}</a>` : '<span class="dim">—</span>'}${recOf(i) ? `<small class="grec" title="GM 推荐（只是高亮给 TA 看）">荐 ${esc(d.cards[recOf(i)]?.name || '')}${recOf(i) === s.selection ? ' ✓' : ''}</small>` : ''}</span>
           <span class="gc">${pk.length}<small> 张</small></span>`;
       } else if (d.phase === 'wishes') {
         const w = s.build?.wishes || [];
@@ -7065,7 +7402,7 @@ body[data-tab=game] main{max-width:1800px}
           ${p ? `<div class="small muted">账号 <b class="txt">${esc(p.account || '—')}</b> · 入座 ${agoText(p.joinedAt)} · 最后操作 ${agoText(p.lastActive)}</div>` : ''}
           ${eyes.length ? `<div class="small muted">正在观战这个座位：${eyes.map(w => esc(w.name)).join('、')}</div>` : ''}
           <div class="gsec"><span class="muted small">已抓（${s.picks.length}）</span><div class="gchips">${s.picks.map(id => chip(d, id)).join('') || '<span class="dim small">—</span>'}</div></div>
-          ${pk.length ? `<div class="gsec"><span class="muted small">手里的包（${pk.length}）· 点卡名看全文</span><div class="gchips">${pk.map(id => chip(d, id, id === s.selection ? 'sel' : '')).join('')}</div></div>` : ''}
+          ${pk.length ? `<div class="gsec"><span class="muted small">手里的包（${pk.length}）· 点卡名看全文 · 点「荐」高亮推荐给 TA（不替 TA 选）</span><div class="gpkgrid">${pk.map(id => { const c = d.cards[id]; if (!c) return ''; const on = recOf(i) === id; return `<div class="gpkc ${id === s.selection ? 'sel' : ''} ${on ? 'rec' : ''}"><a data-a="peekCard" data-id="${esc(id)}" title="${esc(c.name)}">${c.hr ? '<i>★</i>' : ''}${esc(c.name)}</a>${id === s.selection ? '<em>已选</em>' : ''}<button class="grecb ${on ? 'on' : ''}" data-a="gmRec" data-i="${i}" data-k="${on ? '' : esc(id)}" title="${on ? '取消推荐' : '推荐给 TA（不替 TA 选）'}">${on ? '已荐 ✕' : '荐'}</button></div>`; }).join('')}</div></div>` : ''}
           ${(s.kept || []).length ? `<div class="gsec"><span class="muted small">保留（${s.kept.length}）</span><div class="gchips">${s.kept.map(id => chip(d, id)).join('')}</div></div>` : ''}
           ${s.records && s.records.length ? `<div class="gsec"><span class="muted small">记录</span><div class="gchips">${s.records.map(r => `<span class="gchip">${esc(r.snapshot.name)}</span>`).join('')}</div></div>` : ''}
         </div>` : '';
@@ -7083,7 +7420,7 @@ body[data-tab=game] main{max-width:1800px}
     const unseated = watchers.filter(w => w.as == null);
     return witchBar(d) + `<div class="gmb ${d.phase}">
       <div class="gtop"><div><div class="big">${phaseName}</div><div class="muted small">${hint} · ${d.phase === 'drafting' ? dir : ''}${timerHTML(d)}</div></div><span class="sp"></span>
-        ${waitList.length ? `<button class="btn" data-a="gmAutoAll" title="让 AI 替所有还没完成的座位完成这一步">AI 代所有未完成（${waitList.length}）</button>` : ''}${manual}</div>
+        ${waitList.length ? `<button class="btn" data-a="gmAutoAll" title="让 AI 替所有还没完成的座位完成这一步">AI 代所有未完成（${waitList.length}）</button>` : ''}${d.phase === 'drafting' ? `<button class="btn ${d.config.rateWindow !== false ? 'pri' : ''}" data-a="gmRateWindow" title="观战的人可以评价选定的牌，被评价的玩家可以改抓">观战评价：${d.config.rateWindow !== false ? '开' : '关'}</button>` : ''}${manual}</div>
       <div class="gprog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${nDone}" title="已完成 ${nDone}/${n}">${d.seats.map((s, i) => `<i class="${states[i].k}" title="${i + 1}. ${esc(s.name)}：${states[i].t}"></i>`).join('')}</div>
       <div class="gtiles">
         ${tile(`${nDone}<small>/${n}</small>`, '已完成')}
@@ -7413,7 +7750,7 @@ body[data-tab=game] main{max-width:1800px}
       ${S.roomError ? `<div class="notice room-status" role="status">${esc(S.roomError)}</div>` : ''}
       <section class="room-list" aria-label="房间列表">${entries || `<p class="muted" role="status">${S.loadingServer ? '正在查找房间…' : S.server ? '暂时没有公开房间。' : '这个地址未连接联机服务器。'}</p>`}</section>
       ${S.server ? `<details class="room-settings" ${settingsOpen ? 'open' : ''}><summary>主持人设置</summary><div class="split"><div class="small muted">玩家账号在右上角登录。这里是 GM / 主持人登录，用来创建和管理房间。</div>
-        <div class="panel col"><h3>主持人</h3>${S.gmIdentity ? `<div class="muted">${S.gmIdentity.role === 'admin' ? '管理员' : esc(S.gmIdentity.name)}</div><button class="btn" data-a="gmLogout">退出 GM</button>` : `<form class="col accf" onsubmit="return false">
+        <div class="panel col"><h3>主持人</h3>${S.gmIdentity ? `<div class="muted">${S.gmIdentity.role === 'admin' ? '管理员' : esc(S.gmIdentity.name)}</div>${S.gmIdentity.role === 'admin' && S.server ? '<button class="btn" data-a="downloadDataset" title="所有房间和单人轮抓自动采集的数据，按人整理">下载轮抓数据集</button>' : ''}<button class="btn" data-a="gmLogout">退出 GM</button>` : `<form class="col accf" onsubmit="return false">
           ${flField({ id: 'gmname', on: 'accF', k: 'gmname', value: (S.accF || {}).gmname, label: 'GM 账号（管理员可留空）', ac: 'username' })}
           ${flField({ id: 'gmk', on: 'accF', k: 'gm', value: (S.accF || {}).gm, label: 'GM 密码', type: 'password', ac: 'current-password' })}<button type="submit" class="btn pri" data-a="gmLogin">GM 登录</button></form>`}</div></div></details>` : ''}</div>`;
   }
@@ -7587,11 +7924,6 @@ body[data-tab=game] main{max-width:1800px}
     },
     peekCard(t) { const d = cur(); const c = (d && d.cards[t.dataset.id]) || S.lib.cards[t.dataset.id]; if (c) modal(`${cardHTML(c, { full: true })}<div class="peekhint">点空白处或按 Esc 关闭</div>`, null, 'peek'); },
     keepCard(t) { const id = t.dataset.id; S.peekId = id; const k = cur().config.keep; if (S.keepSel.includes(id)) S.keepSel = S.keepSel.filter(x => x !== id); else if (S.keepSel.length < k) S.keepSel.push(id); else toast(`最多保留${k}项`); render(); },
-    keepAuto() {
-      const d = cur(); const s = d.seats[mySeat()];
-      const sc = s.picks.map(id => { const c = d.cards[id]; return { id, v: (c.hr ? 3 : 0) + s.picks.filter(x => d.cards[x].character === c.character).length + (c.name === '夜天之书' ? 5 : 0) + (c.type === 'noble' ? 0.5 : 0) }; }).sort((a, b) => b.v - a.v);
-      S.keepSel = sc.slice(0, d.config.keep).map(x => x.id); render();
-    },
     keepGo() { dispatch({ type: 'keep', cards: S.keepSel }); },
     submitWishes() { dispatch({ type: 'wishes', wishes: bd(cur(), mySeat()).wishes }); },
     // 职介志愿：点一下加到末尾，再点一下移除
@@ -7719,6 +8051,34 @@ body[data-tab=game] main{max-width:1800px}
       LS.set('setup', S.setup); render();
     },
     packAll(t) { S.setup.packs = t.dataset.v === '1' ? libPacks().slice() : []; LS.set('setup', S.setup); render(); },
+    stackShow(t) { stackModal(t.dataset.k, +t.dataset.i); },
+    async rateSeat(t) {
+      try { const j = await api('/api/room/rate', Object.assign({ room: S.online.room, tier: t.dataset.k, watch: '1' }, S.online.as != null ? { as: S.online.as } : {})); if (j.view) applyView(j.view); }
+      catch (e) { toast(e.message, 1); }
+    },
+    holdDone() { dispatch({ type: 'holdDone' }); },
+    quArm(t) { const d = cur(); const seat = d && d.watchSeat; const tg = d && E.rateTarget(d, seat); if (tg) { S.quArmed = d.id + ':' + seat + ':' + tg.pick; render(); } },
+    quCancel() { S.quArmed = null; render(); },
+    async rateQu() {
+      S.quArmed = null;
+      try { const j = await api('/api/room/rate', Object.assign({ room: S.online.room, tier: '区', watch: '1' }, S.online.as != null ? { as: S.online.as } : {})); if (j.view) applyView(j.view); }
+      catch (e) { toast(e.message, 1); render(); }
+    },
+    async gmRateWindow() {
+      const on = cur()?.config?.rateWindow === false;
+      try { const j = await api('/api/room/act', { room: S.online.room, key: S.gmKey, action: { type: 'rateWindow', on } }); if (j.view) applyView(j.view); toast(on ? '已开启观战评价' : '已关闭观战评价，正在考虑改抓的座位按现在选的结算'); }
+      catch (e) { toast(e.message, 1); }
+    },
+    watchPeek(t) { S.peekId = S.peekId === t.dataset.id ? null : t.dataset.id; render(); },
+    async gmRec(t) {
+      const seat = +t.dataset.i, card = t.dataset.k || null;
+      try {
+        const j = await api('/api/room/act', { room: S.online.room, key: S.gmKey, action: { type: 'recommend', seat, card } });
+        if (j.view) applyView(j.view);
+        toast(card ? `已推荐给 ${seat + 1} 号位（TA 会看到高亮，不会替 TA 选）` : `已取消给 ${seat + 1} 号位的推荐`);
+        if (document.querySelector('.modal-bg') && t.closest('.modal')) { document.querySelectorAll('.modal-bg').forEach(x => x.remove()); packDetailModal(seat, true); }
+      } catch (e) { toast(e.message, 1); }
+    },
     myPacks() { packDetailModal(mySeat() != null ? mySeat() : S.view?.watchSeat, false); },
     packDetail(t) { packDetailModal(+t.dataset.i, true); },
     witchPublic() {
@@ -7775,7 +8135,11 @@ body[data-tab=game] main{max-width:1800px}
         if (j.view) applyView(j.view);
       } catch (e) { toast(e.message, 1); }
     },
-    watchSeat(t) { enterRoomView(Object.assign({}, S.online, { as: +t.dataset.i, watch: true })); },
+    async watchSeat(t) {
+      const i = +t.dataset.i, name = cur()?.seats?.[i]?.name || '';
+      if (!(await ask(`看 ${i + 1} 号位「${name}」？选定后就锁定，之后不能换别家。`, { yes: '就看这一家' }))) return;
+      enterRoomView(Object.assign({}, S.online, { as: i, watch: true }));
+    },
 
     async leftoverRandom() {
       const d = cur(); if (!d) return;
@@ -7810,6 +8174,13 @@ body[data-tab=game] main{max-width:1800px}
     },
     gmKick(t) { dispatch({ type: 'kick', seat: +t.dataset.i }); },
     startDraftCapture() { return dispatch({ type: 'startDraftCapture' }); },
+    async downloadDataset() {
+      try {
+        const j = await api('/api/draft/dataset', { key: S.gmKey });
+        download('draft-dataset-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(j), 'application/json');
+        toast('已下载 ' + j.count + ' 局轮抓数据');
+      } catch (e) { toast(e.message, 1); }
+    },
     async downloadDraftCapture() {
       const room = S.online.room;
       try {
@@ -8143,6 +8514,7 @@ body[data-tab=game] main{max-width:1800px}
     for (const k of Object.keys(S.modeTab || {})) if (!KNOWN_TABS.includes(S.modeTab[k])) delete S.modeTab[k];
     LS.set('tab', S.tab);
     S.loadingServer = false; S.booting = false; render();
+    flushCapQueue();
   }
   bootConnection();
   window.addEventListener('online', () => { if (!S.server) bootConnection(); });
@@ -8890,7 +9262,7 @@ body[data-tab=game] main{max-width:1800px}
       }
     }
     if (!body) return '';
-    if (GS.warHidden === key) return `<button class="wreopen" data-a="gwarShow">${v.phase === 'answer' ? '⚔ 有人对你们宣战 — 点这里回应' : '⚔ 遭遇 — 点这里决定是否宣战'}</button>`;
+    if (GS.warHidden === key) return `<button class="wreopen" data-a="gwarShow">${v.phase === 'answer' ? '有人对你们宣战 — 点这里回应' : ' 遭遇 — 点这里决定是否宣战'}</button>`;
     return `<div class="warbg"><div class="warpop">${body}</div></div>`;
   }
   // 战斗外的攻击：找到现在等我们处理的那一次（响应或濒死）
@@ -8914,7 +9286,7 @@ body[data-tab=game] main{max-width:1800px}
     }
     const p = s.pending; const role = v.role || 's'; const f = GS.f;
     const key = s.id + '.' + p.type + '.' + (p.idx || 0);
-    if (GS.warHidden === key) return `<button class="wreopen" data-a="gwarShow">⚔ ${p.type === 'respond' ? '你们被攻击了 — 点这里响应' : '濒死 — 点这里处理'}</button>`;
+    if (GS.warHidden === key) return `<button class="wreopen" data-a="gwarShow">${p.type === 'respond' ? '你们被攻击了 — 点这里响应' : '濒死 — 点这里处理'}</button>`;
     const hideBtn = `<button class="btn" data-a="gwarHide" data-k="${key}">先看看局面</button>`;
     let body;
     if (p.type === 'respond') {
@@ -9130,7 +9502,7 @@ body[data-tab=game] main{max-width:1800px}
     const live = (v.phase === 'action' && v.step === last.s + 1) || (['end', 'encounter', 'answer'].includes(v.phase) && v.step === last.s);
     if (!live) return '';
     const list = me.intel.filter(i => i.r === last.r && i.s === last.s);
-    if (GS.scoutHidden === key) return GS.msheet ? '' : `<button class="wreopen scoutre" data-a="gscoutShow">🔭 侦查结果 · ${esc(list.map(i => i.loc).join('、'))}</button>`;
+    if (GS.scoutHidden === key) return GS.msheet ? '' : `<button class="wreopen scoutre" data-a="gscoutShow">侦查结果 · ${esc(list.map(i => i.loc).join('、'))}</button>`;
     GS.scoutT0 = GS.scoutT0 || {};
     if (!GS.scoutT0[key]) GS.scoutT0[key] = Date.now();
     const el = Math.min(6000, Date.now() - GS.scoutT0[key]); // 重绘时动画接着播，不从头来
