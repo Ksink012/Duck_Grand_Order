@@ -7280,6 +7280,57 @@ body[data-tab=game] main{max-width:1800px}
         <div class="small" style="margin-top:4px;white-space:pre-wrap;line-height:1.55">${fmtBody(c.body || '')}</div>
       </div>${right || ''}</div>`;
   }
+  // 把某一座位的包记录整理成导出数据（兼容玩家 view 的 pack 和 GM 完整 state 的 seats）
+  function packLogRows(d, seat) {
+    const log = Array.isArray(d && d.packLog) ? d.packLog : [];
+    return log.map(r => {
+      const ids = Array.isArray(r.pack) ? r.pack : (Array.isArray(r.seats && r.seats[seat]) ? r.seats[seat] : []);
+      const rr = Array.isArray(r.rareSeats && r.rareSeats[seat]) ? r.rareSeats[seat] : null;
+      return {
+        pickNo: r.pickNo,
+        cards: ids.map((id, idx) => {
+          const c = (d.cards && d.cards[id]) || {};
+          const rare = rr ? !!rr[idx] : !!c.hr;
+          return { id, name: c.name || id, type: c.type === 'noble' ? '宝具' : '技能', character: c.character || '', source: c.source || '', body: c.body || '', hr: !!c.hr, rare };
+        }),
+      };
+    });
+  }
+  function packLogText(d, seat) {
+    const rows = packLogRows(d, seat);
+    const sname = (d.seats && d.seats[seat] && d.seats[seat].name) || `座位${seat + 1}`;
+    const out = [`包记录 · ${seat + 1}. ${sname}`, `共 ${rows.length} 抓 · 导出时间 ${new Date().toLocaleString()}`];
+    rows.forEach(r => {
+      const nr = r.cards.filter(c => c.rare).length;
+      out.push('', `===== 第 ${r.pickNo} 抓（${r.cards.length} 张 · 有效高稀有度 ${nr} 张）=====`);
+      r.cards.forEach(c => {
+        out.push(`${c.rare ? '★ ' : ''}【${c.name}】 ${c.type}${c.character ? ' · ' + c.character : ''}${c.source ? ' · ' + c.source : ''}${c.rare ? ' [高稀有度]' : ''}`);
+        if (c.body) out.push(String(c.body).split(/\r?\n/).map(l => '  ' + l).join('\n'));
+      });
+    });
+    return out.join('\n').trimEnd() + '\n';
+  }
+  function packLogJSON(d, seat) {
+    const rows = packLogRows(d, seat);
+    return JSON.stringify({
+      format: 'duck-pack-log',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      seat: seat + 1,
+      seatName: (d.seats && d.seats[seat] && d.seats[seat].name) || '',
+      roundCount: rows.length,
+      rounds: rows.map(r => ({ pickNo: r.pickNo, count: r.cards.length, rareCount: r.cards.filter(c => c.rare).length, cards: r.cards })),
+    }, null, 2);
+  }
+  function exportPackLog(seat, fmt) {
+    const d = cur();
+    if (!d || seat == null || !d.seats || !d.seats[seat]) return toast('没有可导出的包记录', 1);
+    if (!(d.packLog || []).length) return toast('还没有包记录', 1);
+    const safe = String(d.seats[seat].name || `座位${seat + 1}`).replace(/[\\/:*?"<>|]/g, '_');
+    const base = `包记录_${seat + 1}号_${safe}`;
+    if (fmt === 'json') exportText(`${base}.json`, packLogJSON(d, seat));
+    else exportText(`${base}.txt`, packLogText(d, seat));
+  }
   function packDetailModal(seat, editable) {
     const d = cur();
     if (!d) return;
@@ -7303,10 +7354,13 @@ body[data-tab=game] main{max-width:1800px}
     }).join('');
     const mine = mySeat() === seat;
     const title = editable ? `${seat + 1}. ${esc(d.seats[seat].name)} · 包详情` : mine ? '我的包记录' : `${seat + 1}. ${esc(d.seats[seat].name)} · 包记录`;
-    const bg = modal(`<div class="row"><h2>${title}</h2><span class="sp"></span><button class="btn" data-close>关闭</button></div>
-      <div class="small muted" style="margin-bottom:12px">${editable ? '每张都展开正文；当前这一包右边点「抓这张」就替他抓/换抓。撤销用面板上的「撤销这一抓」。' : '每一抓拿到的包都留在这里，技能正文直接展开，随时回来看。'}</div>
+    const bg = modal(`<div class="row"><h2>${title}</h2><span class="sp"></span>${log.length ? `<button class="btn" id="pkExTxt">导出 TXT</button><button class="btn" id="pkExJson">导出 JSON</button>` : ''}<button class="btn" data-close>关闭</button></div>
+      <div class="small muted" style="margin-bottom:12px">${editable ? '每张都展开正文；当前这一包右边点「抓这张」就替他抓/换抓。撤销用面板上的「撤销这一抓」。轮抓结束后也能回看和导出。' : '每一抓拿到的包都留在这里，技能正文直接展开，轮抓结束后也能回看，并可导出 TXT / JSON 保存。'}</div>
       ${body || '<div class="empty">还没有记录，轮抓开始后会出现。</div>'}`);
     const box = bg.querySelector('.modal'); if (box) { box.style.maxWidth = '860px'; box.style.width = 'min(860px, 94vw)'; }
+    const tx = bg.querySelector('#pkExTxt'), js = bg.querySelector('#pkExJson');
+    if (tx) tx.onclick = () => exportPackLog(seat, 'txt');
+    if (js) js.onclick = () => exportPackLog(seat, 'json');
   }
   // 发牌前：GM 决定余数卡塞进哪个包，或者丢掉（不进地图池）
   function renderLeftover(d) {
@@ -7444,13 +7498,21 @@ body[data-tab=game] main{max-width:1800px}
     </div>`;
   }
   const chip = (d, id, cls = '') => { const c = d.cards[id]; return c ? `<a class="gchip ${cls} ${c.hr ? 'hr' : ''}" data-a="peekCard" data-id="${esc(id)}">${c.hr ? '★' : ''}${esc(c.name)}</a>` : ''; };
+  // 轮抓结束后的包记录入口：玩家/观战看自己的视角；GM 可挑座位查看
+  function packLogEntryHTML(d) {
+    const n = (d.packLog || []).length;
+    if (!n) return '';
+    if (mySeat() != null || S.view?.watchSeat != null) return `<button class="btn" data-a="myPacks">📦 包记录 <span class="pill">${n}</span></button>`;
+    if (S.online?.gm) return `<button class="btn" data-a="packLogAll">📦 包记录 <span class="pill">${n}</span></button>`;
+    return '';
+  }
   function renderDraftSummary(d) {
     const fieldIds = Array.isArray(d.field) ? d.field : [];
+    const me = mySeat();
     if (d.config.draftOnly) {
       const lists = d.seats.map((s, i) => `<section class="panel"><h3>${i + 1}. ${esc(s.name)}</h3><div class="list">${(s.kept || []).map(id => `<button class="btn ghost" data-a="peekCard" data-id="${esc(id)}">${esc(d.cards[id]?.name || id)}</button>`).join('')}</div></section>`).join('');
-      return witchBar(d) + `<div class="banner"><div><div class="big">轮抓结算</div><div class="muted">${fieldIds.length} 项丢入场内</div></div><span class="sp"></span><button class="btn" data-a="exportDraft">导出 TXT</button>${!isOnline() || S.online.solo ? '<button class="btn pri" data-a="soloReset">重新开一局</button>' : ''}</div><div class="grid2">${lists}</div>`;
+      return witchBar(d) + `<div class="banner"><div><div class="big">轮抓结算</div><div class="muted">${fieldIds.length} 项丢入场内</div></div><span class="sp"></span>${packLogEntryHTML(d)}<button class="btn" data-a="exportDraft">导出 TXT</button>${!isOnline() || S.online.solo ? '<button class="btn pri" data-a="soloReset">重新开一局</button>' : ''}</div><div class="grid2">${lists}</div>`;
     }
-    const me = mySeat();
     const nBuilt = d.seats.filter(s => s.build ? s.build.submitted : s.built).length;
     const nUs = (d.usurperSent || []).length;
     // GM：一眼看到建卡/篡者卡的进度，按顺序给下一步按钮
@@ -7461,7 +7523,7 @@ body[data-tab=game] main{max-width:1800px}
           <span class="pill ${(s.build ? s.build.submitted : s.built) ? 'open' : ''}">幻身${(s.build ? s.build.submitted : s.built) ? '✓' : '…'}</span>
           ${d.game && !s.bot ? `<span class="pill ${(d.usurperSent || []).includes(i) ? 'open' : ''}">篡者${(d.usurperSent || []).includes(i) ? '✓' : '…'}</span>` : ''}</div>`).join('')}</div>
         <div class="small dim" style="margin-top:8px">幻身卡 ${nBuilt}/${d.seats.length}${d.game ? ` · 篡者卡 ${nUs}/${d.seats.filter(s => !s.bot).length}（没交的用默认篡者）` : ''}</div></div>` : '';
-    return witchBar(d) + `<div class="banner"><div><div class="big">轮抓已完成</div><div class="muted small">${fieldIds.length || d.field} 项丢入场内。${me == null ? `幻身卡已提交 ${nBuilt}/${d.seats.length}。` : ''}</div></div><span class="sp"></span>
+    return witchBar(d) + `<div class="banner"><div><div class="big">轮抓已完成</div><div class="muted small">${fieldIds.length || d.field} 项丢入场内。${me == null ? `幻身卡已提交 ${nBuilt}/${d.seats.length}。` : ''}</div></div><span class="sp"></span>${packLogEntryHTML(d)}
       ${!isOnline() || S.online.solo ? '<button class="btn danger" data-a="soloReset">重新开一局</button>' : ''}</div>
       ${nextStepHTML(d)}${gmRoom}${me != null ? myResultHTML(d, me) : ''}
       ${fieldIds.length ? `<details class="fold"><summary><b>丢入场内的能力</b><span class="muted small">${fieldIds.length} 项，对局里在地图上能捡到 · 点开查看</span></summary>
@@ -8081,6 +8143,13 @@ body[data-tab=game] main{max-width:1800px}
     },
     myPacks() { packDetailModal(mySeat() != null ? mySeat() : S.view?.watchSeat, false); },
     packDetail(t) { packDetailModal(+t.dataset.i, true); },
+    packLogAll() {
+      const d = cur(); if (!d) return;
+      const bg = modal(`<div class="row"><h2>包记录</h2><span class="sp"></span><button class="btn" data-close>关闭</button></div>
+        <div class="small muted" style="margin-bottom:12px">选择座位查看该座位每一抓拿到的包，可导出 TXT / JSON。</div>
+        <div class="list">${d.seats.map((s, i) => `<div class="li"><span class="no">${i + 1}</span><span class="t">${esc(s.name)}</span><button class="btn sm" id="pkSeat${i}">查看包记录</button></div>`).join('')}</div>`);
+      d.seats.forEach((s, i) => { const el = bg.querySelector('#pkSeat' + i); if (el) el.onclick = () => { bg.remove(); packDetailModal(i, d.phase === 'drafting'); }; });
+    },
     witchPublic() {
       const d = cur(); const w = d && d.witch; if (!w) return;
       if (w.mode === 'witch91') {
