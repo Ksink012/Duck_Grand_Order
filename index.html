@@ -7584,7 +7584,7 @@ body[data-tab=game] main{max-width:1800px}
     const done = d.phase === 'done';
     const allSheets = (done || me == null) ? `<hr class="sep"><div class="row" style="margin-bottom:10px"><h2>全部幻身卡</h2><span class="sp"></span><button class="btn" data-a="exportAll">全部合成一个txt</button><button class="btn" data-a="exportEach">每人一个txt</button><button class="btn" data-a="exportField">复制场内池</button></div>
       <div class="grid2">${d.seats.map((s, i) => s.kept ? `<div class="panel"><div class="row"><b>${i + 1}. ${esc(s.name)}</b><span class="pill">${esc((s.build && s.build.cls) || '未建卡')}</span><span class="sp"></span><button class="btn sm" data-a="viewSheet" data-i="${i}">看卡面</button><button class="btn sm" data-a="copySheet" data-i="${i}">复制</button><button class="btn sm" data-a="txtSheet" data-i="${i}">导出txt</button></div><pre class="out" style="max-height:300px">${esc(E.exportServant(d, i))}</pre></div>` : `<div class="panel"><b>${i + 1}. ${esc(s.name)}</b> <span class="muted">${s.cls ? esc(s.cls) + ' · 已提交' : s.built ? '已提交' : '建卡中…'}</span></div>`).join('')}</div>` : '';
-    if (me == null) return flowBar(d) + `<div class="banner"><div class="big">GM 视角 · ${done ? '全部完成' : '等待玩家建卡'}</div><span class="sp"></span><div>${seatRing(d)}</div></div>${allSheets}`;
+    if (me == null) return flowBar(d) + `<div class="banner"><div class="big">GM 视角 · ${done ? '全部完成' : '等待玩家建卡'}</div><span class="sp"></span>${packLogEntryHTML(d)}<div>${seatRing(d)}</div></div>${allSheets}`;
     const s = d.seats[me];
     const b = bd(d, me);
     const submitted = s.build && s.build.submitted;
@@ -7600,7 +7600,7 @@ body[data-tab=game] main{max-width:1800px}
     const errs = submitted ? [] : E.validateBuild({ seats: d.seats, cards: d.cards }, me, b);
     const lostMsg = b.clsFixed && b.cls === 'Saber' && b.saberBonus && !submitted ? `<div class="notice"><b>你分到了 Saber</b>　【七骑之首】额外 +2 属性点。</div>` : '';
     return flowBar(d) + (submitted ? nextStepHTML(d) : '') + `
-      <div class="row" style="margin-bottom:6px"><h2>幻身建卡</h2></div>
+      <div class="row" style="margin-bottom:6px"><h2>幻身建卡</h2><span class="sp"></span>${packLogEntryHTML(d)}</div>
       <div class="sub">保留的 ${kept.length} 项能力已锁定。在这里分配 ${pts} 点属性、设置 24 张战术分布、选真名。${b.clsFixed ? '' : '此房间沿用旧流程，全员建卡后分配职阶。'}${errs.length ? `<br><span class="warn">还差：${errs.map(esc).join('；')}</span>` : ''}</div>
       ${lostMsg}
       <div class="split">
