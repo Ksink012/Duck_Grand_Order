@@ -2515,7 +2515,8 @@ body[data-tab=game] main{max-width:1800px}
         seq: state.fx.seq || 0,
       };
     }
-    if (state.phase !== 'done' && state.phase !== 'building') v.field = state.field.length;
+    // 丢入场内的能力只给 GM 看：非 GM 视图不再下发场内卡列表和这些卡的正文
+    v.field = state.field.length;
     // 卡牌正文：只给自己能看到的（当前包+自己的+场内），避免抓包看到别人的
     if (!showAll) {
       const vis = new Set();
@@ -2533,7 +2534,6 @@ body[data-tab=game] main{max-width:1800px}
           if (mine) (mine.cardIds || []).forEach(x => vis.add(x));
         }
       }
-      if (state.phase === 'building') state.field.forEach(x => vis.add(x));
       const cards = {};
       for (const id in v.cards) if (vis.has(id)) cards[id] = v.cards[id];
       v.cards = cards;
@@ -7509,9 +7509,10 @@ body[data-tab=game] main{max-width:1800px}
   function renderDraftSummary(d) {
     const fieldIds = Array.isArray(d.field) ? d.field : [];
     const me = mySeat();
+    const gmView = amGM();
     if (d.config.draftOnly) {
       const lists = d.seats.map((s, i) => `<section class="panel"><h3>${i + 1}. ${esc(s.name)}</h3><div class="list">${(s.kept || []).map(id => `<button class="btn ghost" data-a="peekCard" data-id="${esc(id)}">${esc(d.cards[id]?.name || id)}</button>`).join('')}</div></section>`).join('');
-      return witchBar(d) + `<div class="banner"><div><div class="big">轮抓结算</div><div class="muted">${fieldIds.length} 项丢入场内</div></div><span class="sp"></span>${packLogEntryHTML(d)}<button class="btn" data-a="exportDraft">导出 TXT</button>${!isOnline() || S.online.solo ? '<button class="btn pri" data-a="soloReset">重新开一局</button>' : ''}</div><div class="grid2">${lists}</div>`;
+      return witchBar(d) + `<div class="banner"><div><div class="big">轮抓结算</div><div class="muted">${gmView ? `${fieldIds.length} 项丢入场内` : ''}</div></div><span class="sp"></span>${packLogEntryHTML(d)}<button class="btn" data-a="exportDraft">导出 TXT</button>${!isOnline() || S.online.solo ? '<button class="btn pri" data-a="soloReset">重新开一局</button>' : ''}</div><div class="grid2">${lists}</div>`;
     }
     const nBuilt = d.seats.filter(s => s.build ? s.build.submitted : s.built).length;
     const nUs = (d.usurperSent || []).length;
@@ -7523,10 +7524,10 @@ body[data-tab=game] main{max-width:1800px}
           <span class="pill ${(s.build ? s.build.submitted : s.built) ? 'open' : ''}">幻身${(s.build ? s.build.submitted : s.built) ? '✓' : '…'}</span>
           ${d.game && !s.bot ? `<span class="pill ${(d.usurperSent || []).includes(i) ? 'open' : ''}">篡者${(d.usurperSent || []).includes(i) ? '✓' : '…'}</span>` : ''}</div>`).join('')}</div>
         <div class="small dim" style="margin-top:8px">幻身卡 ${nBuilt}/${d.seats.length}${d.game ? ` · 篡者卡 ${nUs}/${d.seats.filter(s => !s.bot).length}（没交的用默认篡者）` : ''}</div></div>` : '';
-    return witchBar(d) + `<div class="banner"><div><div class="big">轮抓已完成</div><div class="muted small">${fieldIds.length || d.field} 项丢入场内。${me == null ? `幻身卡已提交 ${nBuilt}/${d.seats.length}。` : ''}</div></div><span class="sp"></span>${packLogEntryHTML(d)}
+    return witchBar(d) + `<div class="banner"><div><div class="big">轮抓已完成</div><div class="muted small">${gmView ? `${fieldIds.length || d.field} 项丢入场内。${me == null ? `幻身卡已提交 ${nBuilt}/${d.seats.length}。` : ''}` : ''}</div></div><span class="sp"></span>${packLogEntryHTML(d)}
       ${!isOnline() || S.online.solo ? '<button class="btn danger" data-a="soloReset">重新开一局</button>' : ''}</div>
       ${nextStepHTML(d)}${gmRoom}${me != null ? myResultHTML(d, me) : ''}
-      ${fieldIds.length ? `<details class="fold"><summary><b>丢入场内的能力</b><span class="muted small">${fieldIds.length} 项，对局里在地图上能捡到 · 点开查看</span></summary>
+      ${gmView && fieldIds.length ? `<details class="fold"><summary><b>丢入场内的能力</b><span class="muted small">${fieldIds.length} 项，对局里在地图上能捡到 · 点开查看</span></summary>
       <div class="row" style="margin:12px 0 10px"><span class="sp"></span><button class="btn sm" data-a="exportField">复制场内池文本</button></div>
       <div class="hand">${fieldIds.map(id => cardHTML(d.cards[id], { act: 'peekCard' })).join('')}</div></details>` : ''}`;
   }
@@ -7582,7 +7583,7 @@ body[data-tab=game] main{max-width:1800px}
     if (!d || !['building', 'done'].includes(d.phase)) return (d ? flowBar(d) : '') + `<div class="empty">${d ? '轮抓、职阶志愿、保留都完成后才能建卡。' : '要先完成轮抓才能建卡。'}<br><br><button class="btn pri" data-a="tab" data-k="draft">${d ? '回轮抓' : '去轮抓'}</button></div>`;
     const me = mySeat();
     const done = d.phase === 'done';
-    const allSheets = (done || me == null) ? `<hr class="sep"><div class="row" style="margin-bottom:10px"><h2>全部幻身卡</h2><span class="sp"></span><button class="btn" data-a="exportAll">全部合成一个txt</button><button class="btn" data-a="exportEach">每人一个txt</button><button class="btn" data-a="exportField">复制场内池</button></div>
+    const allSheets = (done || me == null) ? `<hr class="sep"><div class="row" style="margin-bottom:10px"><h2>全部幻身卡</h2><span class="sp"></span><button class="btn" data-a="exportAll">全部合成一个txt</button><button class="btn" data-a="exportEach">每人一个txt</button>${amGM() ? '<button class="btn" data-a="exportField">复制场内池</button>' : ''}</div>
       <div class="grid2">${d.seats.map((s, i) => s.kept ? `<div class="panel"><div class="row"><b>${i + 1}. ${esc(s.name)}</b><span class="pill">${esc((s.build && s.build.cls) || '未建卡')}</span><span class="sp"></span><button class="btn sm" data-a="viewSheet" data-i="${i}">看卡面</button><button class="btn sm" data-a="copySheet" data-i="${i}">复制</button><button class="btn sm" data-a="txtSheet" data-i="${i}">导出txt</button></div><pre class="out" style="max-height:300px">${esc(E.exportServant(d, i))}</pre></div>` : `<div class="panel"><b>${i + 1}. ${esc(s.name)}</b> <span class="muted">${s.cls ? esc(s.cls) + ' · 已提交' : s.built ? '已提交' : '建卡中…'}</span></div>`).join('')}</div>` : '';
     if (me == null) return flowBar(d) + `<div class="banner"><div class="big">GM 视角 · ${done ? '全部完成' : '等待玩家建卡'}</div><span class="sp"></span>${packLogEntryHTML(d)}<div>${seatRing(d)}</div></div>${allSheets}`;
     const s = d.seats[me];
@@ -8017,12 +8018,12 @@ body[data-tab=game] main{max-width:1800px}
     sheetCopy() { copy(E.servantText(myServantModel())); },
     sheetImgDel(t) { if (S.imgs) delete S.imgs[t.dataset.k]; LS.del('img.' + t.dataset.k); refreshPreview(); },
     usTxt() { const m = usurperModel(); downloadTxt(`${m.title || m.info[0][1] || '篡者'}_篡者卡.txt`, E.usurperText(m)); },
-    exportAll() { const d = cur(); exportText('幻身卡汇总.txt', d.seats.map((s, i) => s.kept ? E.exportServant(d, i) : '').join('\n\n==========\n\n') + '\n\n========== 丢入场内 ==========\n\n' + E.exportField(d)); },
+    exportAll() { const d = cur(); exportText('幻身卡汇总.txt', d.seats.map((s, i) => s.kept ? E.exportServant(d, i) : '').join('\n\n==========\n\n') + (Array.isArray(d.field) ? '\n\n========== 丢入场内 ==========\n\n' + E.exportField(d) : '')); },
     exportField() { const d = cur(); if (Array.isArray(d.field)) copy(E.exportField(d)); },
     exportDraft() {
       const d = cur();
       const kept = d.seats.map((s, i) => `${i + 1}. ${s.name}\n${s.kept.map(id => `${d.cards[id].name}\n${d.cards[id].body}`).join('\n\n')}`);
-      exportText('轮抓结算.txt', kept.concat('丢入场内\n' + E.exportField(d)).join('\n\n==========\n\n'));
+      exportText('轮抓结算.txt', kept.concat(Array.isArray(d.field) ? ['丢入场内\n' + E.exportField(d)] : []).join('\n\n==========\n\n'));
     },
     usArch(t) { S.usurper.arch = t.dataset.k; saveUs(); render(); },
     usAttr(t) { const u = S.usurper; let v = +t.dataset.v; if (u.attrs[t.dataset.k] === v && v > 0) v--; u.attrs[t.dataset.k] = v; saveUs(); render(); },
