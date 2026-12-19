@@ -42,7 +42,7 @@ if (!CFG.gmKey) {
 }
 
 const LIMITS = { body: 8 * 1024 * 1024, rooms: 300, games: 300, privateIdleMs: 7 * 24 * 3600e3, cidTtl: 10 * 60e3 };
-const SEAT_GRACE_MS = +process.env.SEAT_GRACE_MS || 200_000; // 断线后保留座位的时间（测试可用环境变量缩短）
+const SEAT_GRACE_MS = +process.env.SEAT_GRACE_MS || 500_000; // 断线后保留座位的时间（测试可用环境变量缩短）
 const seatActivity = new Map(); // room player token → last client activity
 
 // ---------------- 引擎 / 存档 ----------------
@@ -479,11 +479,14 @@ function releaseSeat(room, seat, resume, message) {
   if (s && room.state.phase === 'lobby' && !s.bot) s.name = '空位' + (+seat + 1);
   if (s && !s.bot && ['drafting', 'wishes', 'keeping'].includes(room.state.phase)) {
     (room.autoSeats ||= {})[seat] = 'vacant';
-    s.bot = true;
-    if (Object.keys(room.taken).length) {
-      // 空座位交给AI：轮抓代抓、志愿代填、保留代选都走 autoForSeat，别用 noop（noop 什么都不做会卡住）
-      try { E.autoForSeat(room.state, +seat, 'vacant'); }
-      catch (e) { console.error('空座代抓失败', room.id, errMsg(e)); }
+    // 房间创建时的「自动 AI 代抓」开关：关闭后只释放座位，不自动把真人座位交给 AI
+    if (room.state.config.autoAI !== false) {
+      s.bot = true;
+      if (Object.keys(room.taken).length) {
+        // 空座位交给AI：轮抓代抓、志愿代填、保留代选都走 autoForSeat，别用 noop（noop 什么都不做会卡住）
+        try { E.autoForSeat(room.state, +seat, 'vacant'); }
+        catch (e) { console.error('空座代抓失败', room.id, errMsg(e)); }
+      }
     }
   }
   closeCredential('room:' + room.id, old.token, message);
@@ -502,7 +505,7 @@ function expireSeats(room, now = Date.now()) {
   let changed = false;
   for (const [seat, entry] of Object.entries(room.taken)) if (now - (seatActivity.get(entry.token) ?? now) >= SEAT_GRACE_MS) {
     if (seatOnline(room, entry.token)) { seatActivity.set(entry.token, now); continue; }
-    releaseSeat(room, seat, true, '离线超过 200 秒，座位已释放'); changed = true;
+    releaseSeat(room, seat, true, '离线超过 500 秒，座位已释放'); changed = true;
   }
   if (changed) touchRoom(room);
 }
@@ -520,14 +523,14 @@ setInterval(() => {
 function syncTimer(room) {
   const st = room.state; const t = 0; // 轮抓不限时
   const key = st.phase + ':' + st.pickNo;
-  if (!t || !['drafting', 'wishes', 'keeping'].includes(st.phase)) { room.timerKey = key; return; }
+  if (!t || st.config.autoAI === false || !['drafting', 'wishes', 'keeping'].includes(st.phase)) { room.timerKey = key; return; }
   if (room.timerKey !== key) { room.timerKey = key; st.pickStartedAt = Date.now(); }
 }
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
     const st = room.state; const t = 0; // 轮抓不限时
-    if (!t || !['drafting', 'wishes', 'keeping'].includes(st.phase) || !st.pickStartedAt) continue;
+    if (!t || st.config.autoAI === false || !['drafting', 'wishes', 'keeping'].includes(st.phase) || !st.pickStartedAt) continue;
     if (now < st.pickStartedAt + t * 1000) continue;
     try {
       const phase = st.phase, pickNo = st.pickNo;
@@ -592,7 +595,11 @@ function roomAct(room, who, action) {
         if (!who.canDelete) fail(403, '公共试玩房由管理员管理');
         deleteRoom(room); return { deleted: true };
       case 'start': {
-        // 开始时还空着的真人座位由AI补上
+        // 开始时还空着的真人座位由AI补上；关闭自动 AI 代抓时不允许自动补 AI
+        if (st.phase === 'lobby') {
+          const empty = st.seats.filter((s, i) => !s.bot && !room.taken[i]).length;
+          if (empty && st.config.autoAI === false) fail(400, `自动 AI 代抓已关闭：还有 ${empty} 个空座位，请等玩家入座或先把空座位改为 AI`);
+        }
         if (st.phase === 'lobby') st.seats.forEach((s, i) => {
           if (!s.bot && !room.taken[i]) {
             (room.autoSeats ||= {})[i] = 'fill';
@@ -1098,7 +1105,7 @@ const routes = {
     capCheck(rooms, LIMITS.rooms);
     let cards = (b.cardIds || []).map(id => library.cards[id]).filter(Boolean);
     if (!cards.length) fail(400, '服务器素材库里找不到这些卡，请GM先登录同步素材库');
-    const config = Object.assign({}, b.config, { draftOnly: b.mode === 'draft', timer: 0 });
+    const config = Object.assign({}, b.config, { draftOnly: b.mode === 'draft', timer: 0, autoAI: !(b.config && b.config.autoAI === false) });
     let seats = (b.seats || []).map(s => ({ name: str(s.name, 20), bot: !!s.bot }));
     let witch = null;
     if (config.witch) {

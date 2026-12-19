@@ -1534,7 +1534,7 @@ body[data-tab=game] main{max-width:1800px}
   }
 
   // ---------- 轮抓状态 ----------
-  const DEFAULTS = { seats: 7, picks: 10, keep: 7, packSize: 0, passMode: 'left', hrRule: true, timer: 0, balance: true, manualRounds: false, rateWindow: true };
+  const DEFAULTS = { seats: 7, picks: 10, keep: 7, packSize: 0, passMode: 'left', hrRule: true, timer: 0, balance: true, manualRounds: false, rateWindow: true, autoAI: true };
 
   function newDraft(opts) {
     const cfg = Object.assign({}, DEFAULTS, opts.config || {});
@@ -2460,8 +2460,8 @@ body[data-tab=game] main{max-width:1800px}
   /** 手动结算模式：GM 点「结算本轮」才把这一抓结算掉 */
   function nextRound(state) {
     if (state.phase !== 'drafting') throw new Error('现在不是轮抓阶段');
-    // 有人停在[记录]这一步：先按 AI 口径记掉，别把整轮卡住
-    state.seats.forEach((s, i) => { if (s.selection && s.pending) autoRecord(state, i); });
+    // 有人停在[记录]这一步：自动代抓开启时先按 AI 口径记掉，别把整轮卡住
+    if (state.config.autoAI !== false) state.seats.forEach((s, i) => { if (s.selection && s.pending) autoRecord(state, i); });
     if (!state.seats.every((_, i) => seatReady(state, i))) throw new Error('还有座位没抓，先用「AI代这一手」或者等他选');
     state.awaitGM = false;
     state.forceResolve = true;
@@ -5895,6 +5895,7 @@ body[data-tab=game] main{max-width:1800px}
   if (!Array.isArray(S.setup.pinned)) S.setup.pinned = [];
   if (!S.setup.randomN) S.setup.randomN = 4;
   if (!S.setup.config.leftover) S.setup.config.leftover = 'assign';
+  if (S.setup.config.autoAI == null) S.setup.config.autoAI = true;
   const saveLib = () => { S.lib.version = Math.max(S.lib.version || 0, SEED.version || 0); LS.set('lib', S.lib); if (S.server && S.gmIdentity?.role === 'admin') api('/api/library', { key: S.gmKey, library: S.lib }).catch(e => toast(e.message, 1)); };
   const saveSolo = () => LS.set('solo', S.draft);
   const gmCanDelete = item => S.gmIdentity?.role === 'admin' || (S.gmIdentity?.role === 'host' && item.host === S.gmIdentity.name);
@@ -6844,9 +6845,10 @@ body[data-tab=game] main{max-width:1800px}
             <label class="chk"><input type="checkbox" data-on="cfgB" data-k="hrRule" ${cfg.hrRule ? 'checked' : ''}> 高稀有度限制（连续两抓不能主动拿★）</label>
             <label class="chk"><input type="checkbox" data-on="cfgB" data-k="balance" ${cfg.balance ? 'checked' : ''}> 各包平均分配★、同角色尽量拆开</label>
             ${forOnline ? `<label class="chk"><input type="checkbox" data-on="cfgB" data-k="manualRounds" ${cfg.manualRounds ? 'checked' : ''}> GM 手动结算每轮（不勾就是全员选完自动进下一抓）</label>
-            <label class="chk"><input type="checkbox" data-on="cfgB" data-k="rateWindow" ${cfg.rateWindow !== false ? 'checked' : ''}> 观战评价（选定后观战的人可以评「夯～拉完了」；被评价的玩家可以改抓，改完或点「不改了」才进下一抓；没人评不影响流程）</label>` : '<div class="small dim" style="margin:4px 0 6px">单人轮抓没有 GM，每抓都自动进入下一轮。</div>'}
+            <label class="chk"><input type="checkbox" data-on="cfgB" data-k="rateWindow" ${cfg.rateWindow !== false ? 'checked' : ''}> 观战评价（选定后观战的人可以评「夯～拉完了」；被评价的玩家可以改抓，改完或点「不改了」才进下一抓；没人评不影响流程）</label>
+            <label class="chk"><input type="checkbox" data-on="cfgB" data-k="autoAI" ${cfg.autoAI !== false ? 'checked' : ''}> 自动 AI 代抓（玩家离开或掉线 500 秒后空出的座位自动交给 AI 代抓；开局未坐满的空位自动补 AI。关闭后不会自动补/接管，需 GM 手动把空座位改为 AI 或点「AI代抓」）</label>` : '<div class="small dim" style="margin:4px 0 6px">单人轮抓没有 GM，每抓都自动进入下一轮。</div>'}
           </div>
-          ${forOnline ? `<div class="panel"><h3>座位</h3><div class="small">创建房间后先等人：把邀请发给大家，大家在「联机」页点 <b>进入房间</b> 就自动入座（人多了会自动加座位）。人到齐后在房间里点「开始轮抓」，<b>没坐满的座位由AI补上</b>。人数在房间里也还能改。</div></div>` : `<div class="panel">
+          ${forOnline ? `<div class="panel"><h3>座位</h3><div class="small">创建房间后先等人：把邀请发给大家，大家在「联机」页点 <b>进入房间</b> 就自动入座（人多了会自动加座位）。人到齐后在房间里点「开始轮抓」，<b>没坐满的座位由AI补上</b>（关闭上方「自动 AI 代抓」后不会自动补 AI，需先填满或由 GM 手动把空座改为 AI）。人数在房间里也还能改。</div></div>` : `<div class="panel">
             <h3>座位</h3>
             <div class="list">${st.seats.slice(0, seats).map((s, i) => `<div class="li"><span class="no">${i + 1}</span>
               <input type="text" value="${esc(s.name)}" data-on="seatName" data-i="${i}" style="width:96px;padding:3px 7px">
@@ -7194,7 +7196,7 @@ body[data-tab=game] main{max-width:1800px}
     const people = d.seats.filter(s => !s.bot && s.taken).length;
     if (d.room) d = Object.assign({}, d, { id: d.room.id, name: d.room.name }); // 显示房间号，不是内部的轮抓编号
     const empty = d.seats.filter(s => !s.bot && !s.taken).length;
-    return `<div class="banner"><div><div class="big">${esc(d.name || '房间 ' + d.id)}</div><div class="muted small">房间号 <b>${esc(d.id)}</b> · 已进入 ${people} 人 · ${d.seats.length} 个座位 · 卡池 ${d.poolSize || Object.keys(d.cards).length} 条 · 抓${d.config.picks}留${d.config.keep}</div></div><span class="sp"></span>
+    return `<div class="banner"><div><div class="big">${esc(d.name || '房间 ' + d.id)}</div><div class="muted small">房间号 <b>${esc(d.id)}</b> · 已进入 ${people} 人 · ${d.seats.length} 个座位 · 卡池 ${d.poolSize || Object.keys(d.cards).length} 条 · 抓${d.config.picks}留${d.config.keep} · 自动AI代抓：<b>${d.config.autoAI === false ? '关' : '开'}</b></div></div><span class="sp"></span>
       ${gm ? `<button class="btn" data-a="copyLink">复制邀请</button><button class="btn pri" data-a="gmStart">开始轮抓</button>` : '<span class="muted">等人到齐，GM开始轮抓…</span>'}</div>
       ${witchBar(d)}
       <div class="panel"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">等待进入</h3><span class="sp"></span>
@@ -7202,7 +7204,7 @@ body[data-tab=game] main{max-width:1800px}
         <div class="list">${d.seats.map((s, i) => `<div class="li"><span class="no">${i + 1}</span><span class="t">${!s.bot && !s.taken ? '<span class="muted">空位</span>' : esc(s.name)} ${i === mySeat() ? '<span class="pill dark">你</span>' : ''}</span>
         ${s.bot ? '<span class="pill">AI</span>' : s.taken ? (gm && d.presence?.[i] ? `<span class="gwho"><span class="gdot ${d.presence[i].online ? 'on' : ''}"></span><span class="small ${d.presence[i].online ? '' : 'muted'}">${d.presence[i].online ? '在线' : '离线'}${d.presence[i].account ? ' · ' + esc(d.presence[i].account) : ''}</span></span>` : '<span class="pill open">已进入</span>') : '<span class="pill">等人</span>'}
         ${gm ? `<button class="btn sm" data-a="gmBot" data-i="${i}" data-v="${s.bot ? 0 : 1}">${s.bot ? '改为空位' : '改为AI'}</button>${s.taken ? `<button class="btn sm ghost" data-a="gmKick" data-i="${i}">请出</button>` : ''}` : ''}</div>`).join('')}</div>
-      ${gm && empty ? `<div class="notice" style="margin-top:10px">开始时，剩余 ${empty} 个空座由 AI 补上。</div>` : ''}</div>`;
+      ${gm && empty ? `<div class="notice" style="margin-top:10px">${d.config.autoAI === false ? `自动 AI 代抓已关闭：还有 ${empty} 个空座位，开始前请等玩家入座或先把空座位改为 AI。` : `开始时，剩余 ${empty} 个空座由 AI 补上。`}</div>` : ''}</div>`;
   }
   function renderRoomWatch(d) {
     const seats = d.seats || [];
@@ -7416,6 +7418,7 @@ body[data-tab=game] main{max-width:1800px}
     const phaseName = d.phase === 'drafting' ? `第 ${d.pickNo} / ${d.config.picks} 抓` : d.phase === 'wishes' ? '职阶志愿' : '保留阶段';
     const dir = d.config.passMode === 'alternate' ? (d.pickNo % 2 === 1 ? '向下一位传' : '向上一位传') : d.config.passMode === 'right' ? '向上一位传' : '向下一位传';
     const hint = d.phase === 'drafting' ? (d.config.manualRounds ? '手动结算：全员选好后由你点「结算本轮」' : '全员选好后自动传包') : d.phase === 'wishes' ? '全员交完志愿后自动分配职阶' : `每人保留 ${d.config.keep} 项，全员选完进入建卡`;
+    const autoHint = d.config.autoAI === false ? ' · 自动AI代抓：关（离开/掉线/请出不会自动接管）' : ' · 自动AI代抓：开（离开/掉线500秒后AI接管）';
     const manual = d.config.manualRounds && d.phase === 'drafting'
       ? (d.awaitGM ? '<button class="btn pri" data-a="nextRound">结算本轮 →</button>' : `<button class="btn" disabled title="还有 ${waitList.length} 人没选好">结算本轮</button>`) : '';
     const watchBy = i => watchers.filter(w => w.as === i);
@@ -7473,7 +7476,7 @@ body[data-tab=game] main{max-width:1800px}
       : d.phase === 'wishes' ? '<span>状态</span><span class="wide">志愿</span>' : '<span>状态</span><span>职阶</span><span>保留</span>';
     const unseated = watchers.filter(w => w.as == null);
     return witchBar(d) + `<div class="gmb ${d.phase}">
-      <div class="gtop"><div><div class="big">${phaseName}</div><div class="muted small">${hint} · ${d.phase === 'drafting' ? dir : ''}${timerHTML(d)}</div></div><span class="sp"></span>
+      <div class="gtop"><div><div class="big">${phaseName}</div><div class="muted small">${hint} · ${d.phase === 'drafting' ? dir : ''}${timerHTML(d)}${autoHint}</div></div><span class="sp"></span>
         ${waitList.length ? `<button class="btn" data-a="gmAutoAll" title="让 AI 替所有还没完成的座位完成这一步">AI 代所有未完成（${waitList.length}）</button>` : ''}${d.phase === 'drafting' ? `<button class="btn ${d.config.rateWindow !== false ? 'pri' : ''}" data-a="gmRateWindow" title="观战的人可以评价选定的牌，被评价的玩家可以改抓">观战评价：${d.config.rateWindow !== false ? '开' : '关'}</button>` : ''}${manual}</div>
       <div class="gprog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${nDone}" title="已完成 ${nDone}/${n}">${d.seats.map((s, i) => `<i class="${states[i].k}" title="${i + 1}. ${esc(s.name)}：${states[i].t}"></i>`).join('')}</div>
       <div class="gtiles">
@@ -8055,6 +8058,7 @@ body[data-tab=game] main{max-width:1800px}
     async gmDelete(t) { if (!(await ask('删除这个房间？房间里的进度会全部丢失。', { danger: true, yes: '删除' }))) return; try { await api('/api/room/act', { room: t.dataset.k, key: S.gmKey, action: { type: 'delete' } }); if (S.online && S.online.room === t.dataset.k) A.leave(); refreshRooms(); } catch (e) { toast(e.message, 1); } },
     async gmStart() {
       const d = S.view; const empty = d ? d.seats.filter(s => !s.bot && !s.taken).length : 0;
+      if (empty && d && d.config.autoAI === false) { toast(`自动 AI 代抓已关闭：还有 ${empty} 个空座位，请等玩家入座或先把空座位改为 AI`, 1); return; }
       if (empty && !(await ask(`还有 ${empty} 个座位没人，开始后由AI补上。现在开始轮抓？`, { yes: '开始' }))) return;
       dispatch({ type: 'start' });
     },
