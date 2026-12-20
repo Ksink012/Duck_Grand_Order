@@ -40,8 +40,8 @@ function listen(p) { const ctl = new AbortController(); (async () => { try { con
     const lib = await get('/api/library?key=' + GM);
     const ids = Object.values(lib.cards).filter(c => c.pool !== 'loc').slice(0, 40).map(c => c.id);
     const { id: room } = await post('/api/room/create', { key: GM, name: '保留测试', config: { seats: 3, picks: 2, keep: 1 }, cardIds: ids, seats: [{}, {}, {}] });
-    const a = await post('/api/room/join', { room, seat: 0, name: '在线' });
-    const b = await post('/api/room/join', { room, seat: 1, name: '离线' });
+    const a = await L.join(room, { name: '在线' }, GM);
+    const b = await L.join(room, { name: '离线' }, GM);
     const stop = listen(`/api/room/events?room=${room}&token=${a.token}`);
     await sleep(GRACE * 2.5);
     const taken = (await get('/api/room/state?room=' + room + '&key=' + GM)).seats.map(s => s.taken);
@@ -53,19 +53,22 @@ function listen(p) { const ctl = new AbortController(); (async () => { try { con
     assert.equal((await get('/api/room/state?room=' + room + '&key=' + GM)).seats[0].taken, false, '断开推送后到时没有释放');
     console.log('✓ 断开推送后，过了保留时间才释放');
 
-    // 轮抓开始后：空出来的座位不接新人，只有原来的人能回去
+    // 轮抓开始后：已关闭中途退出和加入；释放后的座位不再允许恢复，新人也不能中途加入
     const { id: r2 } = await post('/api/room/create', { key: GM, name: '中途加入测试', config: { seats: 3, picks: 2, keep: 1 }, cardIds: ids, seats: [{}, {}, {}] });
-    const p0 = await post('/api/room/join', { room: r2, seat: 0, name: '原玩家' });
-    const p1 = await post('/api/room/join', { room: r2, seat: 1, name: '一直在' });
+    const p0 = await L.join(r2, { name: '原玩家' }, GM);
+    const p1 = await L.join(r2, { name: '一直在' }, GM);
+    const p2 = await L.join(r2, { name: '另一个在座' }, GM);
     const stop2 = listen(`/api/room/events?room=${r2}&token=${p1.token}`);
+    const stopP2 = listen(`/api/room/events?room=${r2}&token=${p2.token}`);
     await post('/api/room/act', { room: r2, key: GM, action: { type: 'start' } });
     await sleep(GRACE * 2.5);
     assert.equal((await get('/api/room/state?room=' + r2 + '&key=' + GM)).seats[0].taken, false, '离线的原玩家没被释放');
-    await assert.rejects(post('/api/room/join', { room: r2, name: '路人' }), /只有原来的玩家/, '新人能坐进开始后的空座位');
-    await assert.rejects(post('/api/room/join', { room: r2, seat: 2, name: '路人' }), /只有原来的玩家/, '新人能指定座位加入');
-    const back = await post('/api/room/join', { room: r2, token: p0.token, name: '原玩家' });
-    assert.equal(back.seat, 0, '原玩家没回到自己的座位');
-    console.log('✓ 轮抓开始后新人只能观战，原玩家能回到自己的座位');
+    await assert.rejects(post('/api/room/join', { room: r2, name: '路人' }), /不能中途加入/, '新人能中途加入已开始的房间');
+    await assert.rejects(post('/api/room/join', { room: r2, token: p0.token, name: '原玩家' }), /不能中途加入/, '座位释放后还能恢复原座位');
+    const reconnect = await post('/api/room/join', { room: r2, token: p1.token, name: '一直在' });
+    assert.equal(reconnect.seat, p1.seat, '仍在座的原玩家用原凭证重连失败');
+    assert.equal(reconnect.token, p1.token);
+    console.log('✓ 轮抓开始后不能中途退出/加入；释放的座位不恢复，仍在座玩家可用原凭证重连');
 
     // 入座、观战都要登录；GM 看得到谁在看谁，玩家只看得到看自己的人
     await assert.rejects(post('/api/room/join', { room: r2, name: '没登录', session: null }), /需要先登录/);
@@ -79,12 +82,13 @@ function listen(p) { const ctl = new AbortController(); (async () => { try { con
     assert.ok(gmv.presence[1] && gmv.presence[1].online, 'GM 看不到座位在线状态');
     const mine = await get(`/api/room/state?room=${r2}&token=${p1.token}`);
     assert.equal(mine.watchers.length, 1, '被看的玩家看不到观战者');
-    const other = await get(`/api/room/state?room=${r2}&token=${back.token}`);
+    const other = await get(`/api/room/state?room=${r2}&token=${p2.token}`);
     assert.equal(other.watchers.length, 0, '没被看的玩家也看到了观战者');
     assert.equal(other.presence, undefined, '玩家拿到了 GM 的在线状态');
     stopW(); await sleep(300);
     assert.equal((await get('/api/room/state?room=' + r2 + '&key=' + GM)).watchers.length, 0, '观战者离开后还在列表里');
     stop2();
+    stopP2();
     console.log('✓ 入座观战都要登录；GM 看到谁在看谁，玩家只看到看自己的人');
     console.log('全部通过');
   } catch (e) { console.error(e); process.exitCode = 1; }

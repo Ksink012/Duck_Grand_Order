@@ -79,17 +79,21 @@ const step = (name) => console.log('✓ ' + name);
 
 // ---------- 轮抓里真人座位的简单操作 ----------
 function legal(v, seat) {
-  const s = v.seats[seat]; const pack = v.packs[v.holder[seat]];
+  const pack = v.packs[v.holder[seat]];
   if (!Array.isArray(pack)) return [];
-  if (!v.config.hrRule || !s.lastHR) return pack;
-  const non = pack.filter(id => !v.cards[id].hr); return non.length ? non : pack;
+  // 测试辅助：优先尝试非高稀有，再试高稀有；遇到溟痕封锁/HR限制的错误由调用方跳过继续试
+  return pack.slice().sort((a, b) => Number(!!v.cards[a]?.hr) - Number(!!v.cards[b]?.hr));
 }
 async function playDraftSeat(room, tok, seat) {
   const v = await get(`/api/room/state?room=${room}&token=${tok}`);
   const s = v.seats[seat];
   if (v.phase === 'drafting') {
     if (s.pending && s.pending.length) { const p = s.pending[0]; await post('/api/room/act', { room, token: tok, action: { type: 'record', card: p.optional ? null : p.options[0] } }); return true; }
-    if (!s.selection) { const l = legal(v, seat); await post('/api/room/act', { room, token: tok, action: { type: 'pick', card: l[0] } }); return true; }
+    if (!s.selection) {
+      const l = legal(v, seat); let lastErr = null;
+      for (const card of l) { try { await post('/api/room/act', { room, token: tok, action: { type: 'pick', card } }); return true; } catch (e) { lastErr = e; } }
+      if (lastErr) throw lastErr;
+    }
   }
   if (v.phase === 'wishes' && !s.build?.wishes?.length) {
     const body = { room, token: tok };
@@ -99,6 +103,15 @@ async function playDraftSeat(room, tok, seat) {
   }
   if (v.phase === 'keeping' && !s.kept) { await post('/api/room/act', { room, token: tok, action: { type: 'keep', cards: s.picks.slice(0, v.config.keep) } }); return true; }
   return false;
+}
+async function submitBuild(room, tok, seat) {
+  const v = await get(`/api/room/state?room=${room}&token=${tok}`);
+  const s = v.seats[seat];
+  let pts = 16 + (s.build?.cls === 'Saber' ? 2 : 0);
+  const attrs = { str: 0, end: 0, agi: 0, mag: 0, luk: 0 };
+  for (const k of Object.keys(attrs)) while (pts > 0 && attrs[k] < 6) { attrs[k]++; pts--; }
+  const trueName = (s.kept || []).map(id => v.cards[id]).find(Boolean)?.character || '';
+  await post('/api/room/act', { room, token: tok, action: { type: 'build', build: { attrs, tactic: { r: 8, g: 8, b: 8 }, trueName, berserkColor: 'r', casterOpt: '2' }, submit: true } });
 }
 
 // ---------- 对局里真人组的简单操作（够推进回合即可） ----------
@@ -159,47 +172,53 @@ async function playGame(game, tok, role) {
     const seats = Array.from({ length: 7 }, (_, i) => ({ name: '座' + (i + 1), bot: i >= 3 }));
     const { id: room } = await post('/api/room/create', { key: GM, name: '测试房', config: { seats: 7, picks: 10, keep: 7 }, cardIds: ids, seats });
     const toks = [];
-    for (let i = 0; i < 3; i++) toks.push((await post('/api/room/join', { room, seat: i, name: '玩家' + i })).token);
-    await post('/api/room/join', { room, seat: 0, name: '抢座' }, { expect: 409 });
-    await post('/api/room/join', { room, seat: 5, name: 'x' }, { expect: 400 });
-    step('3 名玩家入座（抢已有人的座位/AI座位被拒）');
+    for (let i = 0; i < 3; i++) toks.push((await L.join(room, { seat: i, name: '玩家' + i }, GM)).token);
+    // 入房申请未同意前不占座：座位数保持不变，GM 可以拒绝
+    const req0 = await post('/api/room/join', { room, seat: 0, name: '抢座' });
+    assert.equal(req0.pending, true, '新玩家申请入房应先进入待同意队列');
+    let gvLobby = await get(`/api/room/state?room=${room}&key=${GM}`);
+    assert.equal(gvLobby.seats.filter(s => s.taken).length, 3, '未同意的申请就占座了');
+    assert.equal(gvLobby.joinRequests.length, 1);
+    await post('/api/room/act', { room, key: GM, action: { type: 'rejectJoin', request: req0.request } });
+    const st0 = await post('/api/room/join/status', { room, request: req0.request, session: await L.sessionFor('抢座') });
+    assert.equal(st0.rejected, true, 'GM 拒绝后申请应及时返回拒绝结果');
+    step('3 名玩家经 GM 同意入座；申请未同意不占座，可拒绝');
     {
       // 先建房间（座位全空）→ 玩家「进入房间」自动入座、人多了自动加座 → GM 调人数 → 开始时空位由AI补上
       const empty = Array.from({ length: 2 }, (_, i) => ({ name: '空位' + (i + 1), bot: false }));
       const { id: r2 } = await post('/api/room/create', { key: GM, name: '等人房', config: { seats: 2, picks: 10, keep: 7 }, cardIds: ids, seats: empty });
       const js = [];
-      for (let i = 0; i < 3; i++) js.push(await post('/api/room/join', { room: r2, name: '来人' + i }));
-      assert.deepEqual(js.map(j => j.seat), [0, 1, 2], '依次坐进空位，满了自动加座位');
+      for (let i = 0; i < 3; i++) js.push(await L.join(r2, { name: '来人' + i }, GM));
+      assert.deepEqual(js.map(j => j.seat), [0, 1, 2], 'GM 同意后依次坐进空位，满了自动加座位');
       await post('/api/room/act', { room: r2, key: GM, action: { type: 'seatCount', n: 2 } }, { expect: 400 }); // 3号座位有人不能减
       await post('/api/room/act', { room: r2, key: GM, action: { type: 'seatCount', n: 6 } });
       await post('/api/room/act', { room: r2, key: GM, action: { type: 'start' } });
       const g2 = await get(`/api/room/state?room=${r2}&key=${GM}`);
       assert.equal(g2.phase, 'drafting'); assert.equal(g2.seats.length, 6);
       assert.deepEqual(g2.seats.map(s => s.bot), [false, false, false, true, true, true], '空位由AI补上');
-      await post('/api/room/join', { room: r2, name: '迟到' }, { expect: 400 });
+      await post('/api/room/join', { room: r2, name: '迟到' }, { expect: 409 });
       await post('/api/room/act', { room: r2, key: GM, action: { type: 'delete' } });
       step('先建房再进人：进入房间自动入座、开始时空位由AI补上');
     }
     const info = await get('/api/info'); assert.ok(info.rooms.some(r => r.id === room));
     {
-      const lobby = await fetch(BASE + '/api/info');
-      const cookie = lobby.headers.get('set-cookie').split(';')[0]; await lobby.json();
       const { id } = await post('/api/room/create', { key: GM, mode: 'draft', cardIds: ids, config: { seats: 3, picks: 3, keep: 2 }, seats: [{}, {}, {}] });
-      const seat = await post('/api/room/join', { room: id, displayName: '只靠 Cookie 回房' }, { cookie });
-      const resume = await post('/api/room/resume', { room: id }, { cookie });
-      assert.deepEqual([resume.token, resume.seat, resume.name], [seat.token, 0, seat.name]);
+      const seat = await L.join(id, { displayName: '同账号重连' }, GM);
+      const again = await L.join(id, { displayName: '同账号重连' }, GM);
+      assert.deepEqual([again.token, again.seat, again.name], [seat.token, seat.seat, seat.name], '同一账号重连应回到原座位');
       const observer = await get(`/api/room/state?room=${id}&watch=1`);
       assert.equal(observer.seats.filter(s => s.taken).length, 1);
       for (const k of ['cards', 'packs', 'rngSeed', 'gameSeat']) assert.equal(observer[k], undefined);
       await post('/api/room/act', { room: id, watch: '1', action: { type: 'auto' } }, { expect: 403 });
-      await post('/api/room/leave', { room: id, token: seat.token }, { cookie });
-      await post('/api/room/resume', { room: id }, { cookie, expect: 403 });
+      await post('/api/room/leave', { room: id, token: seat.token }, { expect: 403 });
+      await post('/api/room/resume', { room: id, token: seat.token }, { expect: 410 });
+      await post('/api/room/act', { room: id, key: GM, action: { type: 'setSeat', seat: 0, bot: true } }); // 全 AI 自动走完仅轮抓结算
       await post('/api/room/act', { room: id, key: GM, action: { type: 'start' } });
       const done = await get(`/api/room/state?room=${id}&key=${GM}`);
       assert.equal(done.phase, 'done'); assert.ok(done.seats.every(s => s.kept.length === 2));
       await post('/api/game/create', { key: GM, fromRoom: id }, { expect: 409 });
       await post('/api/room/act', { room: id, key: GM, action: { type: 'delete' } });
-      step('Cookie 恢复入座，观战只读，仅轮抓模式在保留后结算');
+      step('同账号重连回原座位（不靠浏览器历史换座），观战只读；中途退出/恢复入座已关闭；仅轮抓模式在保留后结算');
     }
 
     const captureAction = { type: 'startDraftCapture' };
@@ -247,9 +266,11 @@ async function playGame(game, tok, role) {
     assert.ok(stream.msgs.filter(m => m.ev === 'message').length > 10, 'SSE 推送太少：' + stream.msgs.length);
     stream.close();
     step(`10 抓、职阶志愿和保留完成，SSE 推送了 ${stream.msgs.length} 次`);
-    for (let i = 0; i < 3; i++) await post('/api/room/act', { room, key: GM, action: { type: 'setSeat', seat: i, bot: true } });
+    for (let i = 0; i < 2; i++) await post('/api/room/act', { room, key: GM, action: { type: 'setSeat', seat: i, bot: true } });
+    // 保留 2 号位为真人座位（保住玩家凭证给后面同房间开对局用），真人提交建卡，AI 座位自动补完
+    await submitBuild(room, toks[2], 2);
     st = await get(`/api/room/state?room=${room}&key=${GM}`);
-    assert.equal(st.phase, 'done'); step('建卡完成（真人座位交给AI自动建卡）');
+    assert.equal(st.phase, 'done'); step('建卡完成（AI/代建卡）');
     const samples = await readCapture();
     assert.equal(samples.picks.length, 70);
     assert.equal(samples.picks[0].source, 'gm_auto');
@@ -264,9 +285,8 @@ async function playGame(game, tok, role) {
     await post('/api/room/act', { room, key: GM, action: captureAction });
     assert.deepEqual(await readCapture(), samples);
     step('GM 样本导出：选项、实际选牌、来源及最终保留');
-    // 把座位改回真人（对局里由真人操作 g0、g1）
-    for (let i = 0; i < 3; i++) await post('/api/room/act', { room, key: GM, action: { type: 'setSeat', seat: i, bot: false } });
-    const rt = (await post('/api/room/join', { room, seat: 2, name: '房间玩家' })).token;
+    // 2 号位玩家仍在座（中途加入已移除，不能再拉新人进来），直接用原凭证进入同房间对局
+    const rt = toks[2];
 
     // ---- 联机对局 ----
     const { id: game } = await post('/api/game/create', { key: GM, fromRoom: room, name: '测试对局' });
@@ -305,14 +325,25 @@ async function playGame(game, tok, role) {
     await post('/api/account/register', { name: 'a', password: 'secret123' }, { expect: 400 });
     await post('/api/account/login', { name: '测试账号', password: 'wrong' }, { expect: 403 });
     const sess = (await post('/api/account/login', { name: '测试账号', password: 'secret123' })).session;
-    const jr = await post('/api/room/join', { room, seat: 0, name: '随便', session: sess });
-    assert.equal((await get(`/api/room/state?room=${room}&token=${jr.token}`)).seats[0].name, '测试账号', '入座用账号名');
-    await post('/api/room/join', { room, seat: 0, name: '抢座的', reclaim: true }, { expect: 403 });
-    const jr2 = await post('/api/room/join', { room, seat: 0, reclaim: true, session: reg.session }); // 同账号另一台设备
+    const { id: acctRoom } = await post('/api/room/create', { key: GM, mode: 'draft', cardIds: ids, config: { seats: 3, picks: 3, keep: 2 }, seats: [{}, {}, {}] });
+    const pJoin = await post('/api/room/join', { room: acctRoom, seat: 0, name: '随便', session: sess });
+    assert.equal(pJoin.pending, true, '账号入房也应先经过 GM 同意');
+    await post('/api/room/act', { room: acctRoom, key: GM, action: { type: 'approveJoin', request: pJoin.request } });
+    const jr = await post('/api/room/join/status', { room: acctRoom, request: pJoin.request, session: sess });
+    assert.equal((await get(`/api/room/state?room=${acctRoom}&token=${jr.token}`)).seats[0].name, '测试账号', '入座用账号名');
+    const again = await post('/api/room/join', { room: acctRoom, name: '换个名字', session: sess });
+    assert.deepEqual([again.token, again.seat], [jr.token, jr.seat], '同账号再次进入应回到同一座位而不是新占一座');
+    const otherSess = (await post('/api/account/register', { name: '另一个账号', password: 'secret123' })).session;
+    const pOther = await post('/api/room/join', { room: acctRoom, seat: 0, name: '抢座的', session: otherSess });
+    assert.equal(pOther.pending, true, '其他账号申请同座也要 GM 同意');
+    await post('/api/room/act', { room: acctRoom, key: GM, action: { type: 'approveJoin', request: pOther.request } });
+    const otherSeat = await post('/api/room/join/status', { room: acctRoom, request: pOther.request, session: otherSess });
+    assert.equal(otherSeat.seat, 1, 'GM 同意后其他账号应分到空座位而不是抢已占座');
     const gj = await post('/api/game/join', { game, group: 'g1', role: 'u', session: sess });
     const me = await post('/api/account/me', { session: sess });
-    assert.ok(me.rooms.some(r => r.id === room && r.token === jr2.token), '账号记住了房间座位（换设备后的新凭证）');
+    assert.ok(me.rooms.some(r => r.id === acctRoom && r.token === jr.token), '账号记住了房间座位（原凭证重连）');
     assert.ok(me.games.some(g => g.id === game && g.token === gj.token && g.role === 'u'), '账号记住了对局');
+    await post('/api/room/act', { room: acctRoom, key: GM, action: { type: 'delete' } });
     await post('/api/account/logout', { session: sess });
     await post('/api/account/me', { session: sess }, { expect: 401 });
     step('账号：注册/登录/退出，入座用账号名、别人不能抢座，账号记住房间和对局');

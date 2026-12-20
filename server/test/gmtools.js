@@ -65,7 +65,7 @@ const ok = t => console.log('✓ ' + t);
       seats: [{ name: '空位1' }, { name: '空位2' }, { name: '空位3' }],
       config: { seats: 3, picks: 3, keep: 2, manualRounds: true },
     });
-    const me = await post('/api/room/join', { room, displayName: '人' });
+    const me = await L.join(room, { displayName: '人' }, GM);
     await gmAct(room, { type: 'start' });
     let st = await gmState(room);
     assert.equal(st.phase, 'drafting');
@@ -125,7 +125,7 @@ const ok = t => console.log('✓ ' + t);
       seats: [{ name: '空位1' }, { name: '空位2' }],
       config: { seats: 2, picks: 3, keep: 2 },
     });
-    const p2 = await post('/api/room/join', { room: auto, displayName: '人2' });
+    const p2 = await L.join(auto, { displayName: '人2' }, GM);
     await gmAct(auto, { type: 'start' });
     let a = await gmState(auto);
     assert.equal(a.pickNo, 1);
@@ -140,7 +140,7 @@ const ok = t => console.log('✓ ' + t);
       seats: [{ name: '空位1' }, { name: '空位2' }, { name: '空位3' }],
       config: { seats: 3, picks: 3, keep: 2, leftover: 'assign' },
     });
-    await post('/api/room/join', { room: lr, displayName: '人3' });
+    await L.join(lr, { displayName: '人3' }, GM);
     await gmAct(lr, { type: 'start' });
     let l = await gmState(lr);
     const poolN = Object.values(l.cards).filter(c => !c.location).length;
