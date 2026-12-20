@@ -55,6 +55,7 @@ id -u "$SVC" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/s
 mkdir -p "$APP_DIR" "$DATA_DIR"
 rm -rf "$APP_DIR/server" "$APP_DIR/assets"
 cp "$SRC_DIR/index.html" "$APP_DIR/"
+[ -f "$SRC_DIR/review.html" ] && cp "$SRC_DIR/review.html" "$APP_DIR/"
 cp -r "$SRC_DIR/server" "$APP_DIR/"
 [ -d "$SRC_DIR/assets" ] && cp -r "$SRC_DIR/assets" "$APP_DIR/"
 chown -R root:root "$APP_DIR"

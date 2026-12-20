@@ -48,9 +48,15 @@ const seatActivity = new Map(); // room player token → last client activity
 // ---------------- 引擎 / 存档 ----------------
 const { E, Gm, seed, html } = loadEngines(CFG.index);
 const store = openStore(CFG.dataDir, CFG.store === 'json' ? 'json' : 'auto');
-const INDEX = { raw: Buffer.from(html, 'utf8') };
-INDEX.gz = zlib.gzipSync(INDEX.raw, { level: 9 });
-INDEX.etag = '"' + crypto.createHash('sha1').update(INDEX.raw).digest('hex').slice(0, 16) + '"';
+function loadPage(file) {
+  const raw = fs.readFileSync(file);
+  const page = { raw };
+  page.gz = zlib.gzipSync(raw, { level: 9 });
+  page.etag = '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"';
+  return page;
+}
+const INDEX = loadPage(CFG.index);
+const REVIEW = loadPage(path.join(path.dirname(CFG.index), 'review.html'));
 
 const rooms = new Map(); // id → {id, name, private, owner, state, taken:{seat:{name, token}}, tokens:{token:seat}, createdAt, touched}
 const games = new Map(); // id → {id, name, private, owner, state, tokens:{token:{group, roles, name}}, players:{gid:[{name, role}]}, ...}
@@ -1387,12 +1393,14 @@ function clientIp(req) {
   const xf = req.headers['x-real-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0].trim();
   return xf || req.socket.remoteAddress || '';
 }
-function serveIndex(req, res) {
-  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'ETag': INDEX.etag, 'X-Content-Type-Options': 'nosniff', 'Vary': 'Accept-Encoding' };
-  if (req.headers['if-none-match'] === INDEX.etag) { res.writeHead(304, headers); return res.end(); }
-  if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { headers['Content-Encoding'] = 'gzip'; res.writeHead(200, headers); return res.end(req.method === 'HEAD' ? undefined : INDEX.gz); }
-  res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : INDEX.raw);
+function servePage(req, res, page) {
+  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'ETag': page.etag, 'X-Content-Type-Options': 'nosniff', 'Vary': 'Accept-Encoding' };
+  if (req.headers['if-none-match'] === page.etag) { res.writeHead(304, headers); return res.end(); }
+  if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { headers['Content-Encoding'] = 'gzip'; res.writeHead(200, headers); return res.end(req.method === 'HEAD' ? undefined : page.gz); }
+  res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : page.raw);
 }
+function serveIndex(req, res) { return servePage(req, res, INDEX); }
+function serveReview(req, res) { return servePage(req, res, REVIEW); }
 
 // 静态素材（地图底图、职阶图标）：启动时读进内存，只认白名单扩展名，不能跳出 assets 目录
 const ASSET_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
@@ -1419,6 +1427,7 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
   try {
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/' || p === '/index.html')) return serveIndex(req, res);
+    if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/review' || p === '/review.html')) return serveReview(req, res);
     if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/assets/')) return serveAsset(req, res, p);
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     const ctx = { req, res, ip: clientIp(req) };

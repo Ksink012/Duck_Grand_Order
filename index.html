@@ -31,7 +31,7 @@ a{color:var(--text)}
 .brand{font-family:var(--serif);font-size:20px;font-weight:700;letter-spacing:4px;white-space:nowrap;padding-bottom:14px}
 .brand span{display:none}
 .tabs{display:flex;gap:26px;flex:1;overflow-x:auto}
-.tab{background:none;border:0;padding:0 0 13px;color:var(--muted);cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent;font-size:14px}
+.tab{background:none;border:0;padding:0 0 13px;color:var(--muted);cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent;font-size:14px;text-decoration:none}
 .tab:hover{color:var(--text)}
 .tab.on{color:var(--text);border-bottom-color:var(--seal)}
 /* 流程步骤：圆圈序号，做完打勾，当前高亮，未到的变暗 */
@@ -6325,7 +6325,7 @@ body[data-tab=game] main{max-width:1800px}
     const sel = keepId ? [ae.selectionStart, ae.selectionEnd] : null;
     $('#top').innerHTML = `
       <div class="brand"><b>时缝之战</b><span>圣杯杀</span></div>
-      <nav class="tabs modes" aria-label="模式">${modeHTML()}${libTab()}</nav>
+      <nav class="tabs modes" aria-label="模式">${modeHTML()}${libTab()}${reviewTab()}</nav>
       <div class="conn ${isOnline() && S.connected ? 'on' : ''}"><i></i>${isOnline() ? `${S.online.solo ? '单人（服务器运算）' : `联机 · 房间 ${esc(S.online.room)}`}${S.online.gm ? ` · ${S.online.gmSpectate ? 'GM观战' : 'GM'}` : ''}${S.connected ? '' : ' · 重连中…'}` : S.mode === 'room' ? '联机大厅' : '单机 · 本地'}${ph ? ' · ' + ph : ''}</div>
       ${accountCorner()}
       ${S.tab === 'lib' ? '' : `<nav class="tabs subnav" aria-label="${S.mode === 'room' ? '房间流程' : '单人流程'}">${navHTML(d)}</nav>`}`;
@@ -6926,6 +6926,9 @@ body[data-tab=game] main{max-width:1800px}
     const showLib = !roomFlow() || S.online?.gm || !!S.gmIdentity;
     return showLib && !(isOnline() && S.online?.watch) ? `<button class="tab lib ${S.tab === 'lib' ? 'on' : ''}" data-a="tab" data-k="lib" title="${S.tab === 'lib' ? '回到进入素材库前的页面' : '打开素材库'}">${S.tab === 'lib' ? '← 返回' : '素材库'}</button>` : '';
   }
+  function reviewTab() {
+    return `<a class="tab side" href="review.html" target="_blank" rel="noopener" title="打开轮抓回顾（导入导出的包记录 TXT / JSON）">轮抓回顾</a>`;
+  }
   // 第二行：当前模式下的步骤 ① 轮抓 › ② 幻身建卡 › ③ 篡者建卡 › ④ 对局（房间模式前面多一个「大厅」）
   function navHTML(d) {
     const watch = isOnline() && S.online?.watch;
@@ -7492,10 +7495,12 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
   }
   function packLogJSON(d, seat) {
     const rows = packLogRows(d, seat);
+    const roomName = d.room?.name || d.name || (isOnline() ? S.online?.room : '') || '';
     return JSON.stringify({
       format: 'duck-pack-log',
       version: 1,
       exportedAt: new Date().toISOString(),
+      roomName: roomName,
       seat: seat + 1,
       seatName: (d.seats && d.seats[seat] && d.seats[seat].name) || '',
       roundCount: rows.length,
@@ -7536,7 +7541,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     const mine = mySeat() === seat;
     const title = editable ? `${seat + 1}. ${esc(d.seats[seat].name)} · 包详情` : mine ? '我的包记录' : `${seat + 1}. ${esc(d.seats[seat].name)} · 包记录`;
     const bg = modal(`<div class="row"><h2>${title}</h2><span class="sp"></span>${log.length ? `<button class="btn pri" id="pkExHtml">导出 HTML（可视化）</button><button class="btn" id="pkExTxt">导出 TXT</button><button class="btn" id="pkExJson">导出 JSON</button>` : ''}<button class="btn" data-close>关闭</button></div>
-      <div class="small muted" style="margin-bottom:12px">${editable ? '每张都展开正文；当前这一包右边点「抓这张」就替他抓/换抓。撤销用面板上的「撤销这一抓」。轮抓结束后也能回看和导出。' : '每一抓拿到的包都留在这里，技能正文直接展开，建卡阶段/轮抓结束后都能回看。推荐导出 HTML（按抓分段、卡片式排版，可直接打开或打印）；也可导出 TXT / JSON。'}</div>
+      <div class="small muted" style="margin-bottom:12px">${editable ? '每张都展开正文；当前这一包右边点「抓这张」就替他抓/换抓。撤销用面板上的「撤销这一抓」。轮抓结束后也能回看和导出。' : '每一抓拿到的包都留在这里，技能正文直接展开，建卡阶段/轮抓结束后都能回看。推荐导出 HTML（按抓分段、卡片式排版，可直接打开或打印）；也可导出 TXT / JSON，在顶栏「轮抓回顾」中导入回看。'}</div>
       ${body || '<div class="empty">还没有记录，轮抓开始后会出现。</div>'}`);
     const box = bg.querySelector('.modal'); if (box) { box.style.maxWidth = '860px'; box.style.width = 'min(860px, 94vw)'; }
     const ht = bg.querySelector('#pkExHtml'), tx = bg.querySelector('#pkExTxt'), js = bg.querySelector('#pkExJson');

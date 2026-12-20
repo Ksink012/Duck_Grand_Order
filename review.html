@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>时缝之战 · 轮抓回顾</title>
+<style>
+/* 时缝之战 · 轮抓回顾
+   沿用主项目：深色牌桌 + 纸质卡牌。桌面 #1b1517 · 卡纸 #efe8dc · 朱印 #b8352a · 烫金 #c6a04b */
+:root{
+  --table:#1b1517;--table2:#221a1c;--table3:#2b2123;
+  --line:rgba(236,228,214,.11);--line2:rgba(236,228,214,.2);
+  --text:#ece4d6;--muted:#a59689;--dim:#6e615a;
+  --paper:#efe8dc;--paper2:#e6ddce;--pink:#2a2220;--pmuted:#7d6d62;--pline:rgba(42,34,32,.14);
+  --seal:#b8352a;--seal2:#cf4537;--gilt:#c6a04b;
+  --ok:#86b88f;--warn:#d9b25f;--err:#e2735f;
+  --serif:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",serif;
+  --sans:"PingFang SC","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--table);color:var(--text);font:14px/1.65 var(--sans)}
+html{scrollbar-gutter:stable}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--text)}
+::selection{background:rgba(184,53,42,.5)}
+:focus-visible{outline:2px solid var(--gilt);outline-offset:2px}
+[hidden]{display:none!important}
+
+/* ===== 顶栏 ===== */
+.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:30px;height:64px;padding:0 40px;background:rgba(27,21,23,.96);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.brand{font-family:var(--serif);font-size:20px;font-weight:700;letter-spacing:4px;white-space:nowrap}
+.tabs{display:flex;align-items:stretch;height:100%;gap:24px;flex:1}
+.tab{display:inline-flex;align-items:center;background:none;border:0;padding:0 2px;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent;font-size:14px}
+.tab.on{color:var(--text);border-bottom-color:var(--seal)}
+.sp{flex:1}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.top-actions a.btn{text-decoration:none}
+@media(max-width:700px){
+  .top{padding:0 16px;gap:14px;height:58px}
+  .brand{font-size:17px;letter-spacing:3px}
+  .top-actions .btn{padding:5px 10px;font-size:12px}
+}
+
+main{max-width:1320px;margin:0 auto;padding:34px 40px 80px}
+@media(max-width:700px){main{padding:24px 16px 64px}}
+
+h1,h2,h3{font-family:var(--serif);font-weight:700;margin:0}
+.sub{color:var(--muted);font-size:13px;margin:8px 0 0;max-width:66ch}
+.muted{color:var(--muted)}.dim{color:var(--dim)}.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
+.small{font-size:12px}
+
+/* ===== 按钮 ===== */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:none;border:1px solid var(--line2);border-radius:3px;padding:7px 14px;cursor:pointer;white-space:nowrap;color:var(--text);font-size:13px;transition:border-color .14s,background .14s,color .14s}
+.btn:hover{border-color:var(--text)}
+.btn.pri{background:var(--seal);border-color:var(--seal);color:#fff4ec;font-family:var(--serif);font-weight:700;letter-spacing:2px;padding:9px 20px;font-size:14px}
+.btn.pri:hover{background:var(--seal2);border-color:var(--seal2)}
+.btn.ghost{border-color:transparent;color:var(--muted);padding-left:6px;padding-right:6px}
+.btn.ghost:hover{color:var(--text)}
+.btn.sm{padding:4px 10px;font-size:12px}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn:disabled:hover{border-color:var(--line2)}
+.btn.pri:disabled:hover{background:var(--seal);border-color:var(--seal)}
+.kbd{font-size:11px;opacity:.7;letter-spacing:0}
+
+/* ===== 提示 ===== */
+.notice{border-left:3px solid var(--gilt);padding:11px 15px;margin:18px 0 0;color:var(--text);background:rgba(198,160,75,.07);font-size:13px}
+.notice.red{border-color:var(--seal);background:rgba(184,53,42,.1);color:#f3d6ce}
+
+/* ===== 导入首页 ===== */
+.landing{max-width:780px;margin:0 auto;padding:40px 0 70px}
+.landing .kicker{font-size:12px;letter-spacing:3px;color:var(--gilt);margin-bottom:10px}
+.landing h1{font-size:42px;line-height:1.2;letter-spacing:3px}
+.landing .sub{margin-top:14px;line-height:1.8}
+.drop{margin-top:38px;border:1px dashed var(--line2);border-radius:8px;padding:44px 28px 38px;text-align:center;cursor:pointer;background:linear-gradient(180deg,rgba(255,255,255,.015),rgba(255,255,255,0));transition:border-color .16s,background .16s}
+.drop:hover,.drop.over{border-color:var(--gilt);background:rgba(198,160,75,.065)}
+.drop .drop-ico{width:58px;height:58px;margin:0 auto 18px;border:1px solid var(--line2);border-radius:50%;display:grid;place-items:center;color:var(--gilt);font-family:var(--serif);font-size:23px;letter-spacing:1px;background:rgba(0,0,0,.12)}
+.drop .drop-title{font-family:var(--serif);font-size:21px;font-weight:700;letter-spacing:1px;margin-bottom:6px}
+.drop .drop-sub{color:var(--muted);font-size:13px;margin-bottom:22px}
+.format-hint{margin-top:18px;color:var(--dim);font-size:12px;line-height:1.8;border-top:1px solid var(--line);padding-top:14px}
+.format-hint code{font-family:var(--sans);color:var(--muted);background:rgba(236,228,214,.06);padding:1px 6px;border-radius:3px}
+@media(max-width:700px){
+  .landing{padding:22px 0 40px}
+  .landing h1{font-size:32px}
+  .drop{padding:32px 18px 30px}
+}
+
+/* ===== 拖放遮罩 ===== */
+.dropmask{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:rgba(15,11,12,.82);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);pointer-events:none}
+body.dragging .dropmask{display:grid}
+.dropmask .box{border:1.5px dashed var(--gilt);border-radius:10px;padding:40px 52px;text-align:center;background:rgba(34,26,28,.92)}
+.dropmask .box b{display:block;font-family:var(--serif);font-size:26px;letter-spacing:2px;margin-bottom:6px}
+.dropmask .box span{color:var(--muted);font-size:13px}
+
+/* ===== 回顾头部 ===== */
+.dhead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:32px;margin-bottom:24px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+@media(max-width:900px){.dhead{grid-template-columns:1fr;gap:16px;align-items:start}}
+.pickno{font-family:var(--serif);font-weight:700;line-height:1;white-space:nowrap}
+.pickno b{font-size:58px;letter-spacing:2px}
+.pickno span{font-size:15px;color:var(--muted);margin-left:10px;font-weight:400;letter-spacing:0}
+@media(max-width:700px){.pickno b{font-size:44px}}
+.dmeta .dtitle{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:15px;margin-bottom:4px}
+.dmeta .dtitle b{font-family:var(--serif);font-size:18px;letter-spacing:1px}
+.dmeta .dtitle .file{color:var(--muted);font-size:12px;word-break:break-all}
+.dstat{color:var(--muted);font-size:13px;line-height:1.9}
+.dstat b{color:var(--text);font-weight:600}
+.dstat .sep{color:var(--dim);padding:0 5px}
+.dnav{display:flex;gap:10px;align-items:center;padding-bottom:4px}
+@media(max-width:900px){.dnav{padding-bottom:0}}
+
+/* 抓次分页条 */
+.pickbar{display:flex;gap:6px;overflow-x:auto;padding:0 0 14px;margin:0 0 20px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.pickchip{flex:none;min-width:58px;padding:7px 10px 6px;border:1px solid var(--line);border-radius:4px;background:var(--table2);color:var(--muted);cursor:pointer;text-align:center;line-height:1.25;transition:border-color .14s,color .14s,background .14s}
+.pickchip b{display:block;font-family:var(--serif);font-size:16px;font-weight:700;color:inherit}
+.pickchip small{display:block;font-size:10.5px;color:var(--dim);margin-top:1px}
+.pickchip:hover{border-color:var(--line2);color:var(--text)}
+.pickchip.on{border-color:var(--seal);background:rgba(184,53,42,.16);color:var(--text)}
+.pickchip.on small{color:var(--muted)}
+
+.sect-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.sect-head h2{font-size:20px;letter-spacing:1px}
+.sect-head .meta{color:var(--muted);font-size:12px}
+.sect-head .sp{flex:1}
+
+/* ===== 卡牌（纸） ===== */
+/* 用等高列 + 最短列优先排布，长短不一的技能不会在行末留下大片空洞 */
+.cards{display:flex;align-items:flex-start;gap:16px}
+.cards-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:16px}
+@media(max-width:560px){.cards-col{flex-basis:100%}}
+.card{position:relative;width:100%;background:var(--paper);color:var(--pink);border-radius:6px;padding:16px 16px 15px 20px;display:flex;flex-direction:column;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 8px 18px -10px rgba(0,0,0,.7);overflow:hidden}
+.card .edge{position:absolute;left:0;top:0;bottom:0;width:6px;border-radius:6px 0 0 6px;background:var(--gilt)}
+.card.hrc{box-shadow:0 0 0 2px var(--gilt),0 8px 18px -10px rgba(0,0,0,.7);background:linear-gradient(160deg,#f6e7bf 0%,#efe2c4 38%,var(--paper) 75%);overflow:hidden}
+.card.hrc .edge{background:var(--gilt)}
+.card.hrc::after{content:'★';position:absolute;right:-14px;bottom:-34px;font-size:120px;line-height:1;color:rgba(176,132,48,.13);pointer-events:none;z-index:0}
+.card>*{position:relative;z-index:1}
+.card .ct{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--pmuted);letter-spacing:1px;min-height:17px}
+.card .ct .star{color:#9a6c12;font-weight:700;letter-spacing:.5px}
+.card .ct .idx{font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.card .nm{font-family:var(--serif);font-weight:700;font-size:18px;line-height:1.35;margin:6px 0 3px;word-break:break-word}
+.card .who{font-size:12px;color:var(--pmuted);line-height:1.5}
+.card .who .sep{color:#a39588;padding:0 2px}
+.card .who .rarenote{color:#9a6c12}
+.card .body{font-size:13px;line-height:1.75;color:#4d423d;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--pline);margin-top:11px;padding-top:10px}
+.card .body .kw{color:#6b4e8a;font-weight:600}
+.card .body .cname{color:#2a2220;font-weight:600}
+
+/* ===== 底部分页 ===== */
+.pager{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:30px;padding-top:20px;border-top:1px solid var(--line)}
+.pager .pinfo{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;color:var(--muted);font-size:13px}
+.pager .pinfo b{color:var(--text);font-family:var(--serif);font-size:15px}
+@media(max-width:560px){
+  .pager{gap:8px}
+  .pager .btn{padding:7px 10px;font-size:12px}
+  .pager .pinfo .kbd{display:none}
+}
+
+/* 轻提示 */
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(12px);z-index:120;max-width:min(680px,calc(100vw - 32px));padding:10px 18px;border-radius:4px;background:var(--table3);border:1px solid var(--line2);box-shadow:0 16px 46px rgba(0,0,0,.55);font-size:13px;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{border-color:rgba(226,115,95,.7);color:#f3d6ce}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">时缝之战</div>
+  <nav class="tabs" aria-label="工具导航">
+    <span class="tab on">轮抓回顾</span>
+  </nav>
+  <div class="top-actions">
+    <a class="btn sm" href="index.html">返回主页面</a>
+    <button class="btn sm" id="importTop" type="button">导入包记录</button>
+  </div>
+</header>
+
+<main>
+  <!-- ===== 导入首页 ===== -->
+  <section class="landing" id="landingView">
+    <div class="kicker">包记录工具</div>
+    <h1>轮抓回顾</h1>
+    <p class="sub">导入主项目导出的包记录 TXT 或 JSON，按抓分页查看每一抓的包内容。文件只在当前浏览器中读取和解析，不会上传。</p>
+
+    <div class="drop" id="dropZone" role="button" tabindex="0" aria-label="导入包记录文件">
+      <div class="drop-ico">牌</div>
+      <div class="drop-title">拖入包记录 TXT / JSON</div>
+      <div class="drop-sub">或点击选择文件 · 支持新版包记录与旧版 TXT</div>
+      <button class="btn pri" id="pickBtn" type="button">选择包记录文件</button>
+    </div>
+
+    <div class="format-hint">
+      新版 TXT 每抓以 <code>第 N 抓  ·  X 张  ·  有效高稀有度 ★Y</code> 开头，卡牌行如 <code>1. ★ 名称  [技能]  角色：…  出处：…  ★ 高稀有度</code>，正文缩进 3 格。<br>
+      也支持「导出 JSON」的 <code>duck-pack-log</code> 文件。导入后可用上方抓次条、上一抓／下一抓或键盘 ← → 翻页。
+    </div>
+
+    <div class="notice red" id="landingErr" hidden></div>
+  </section>
+
+  <!-- ===== 回顾视图 ===== -->
+  <section id="reviewView" hidden>
+    <div class="dhead">
+      <div class="pickno"><b id="pickBig">第 1 抓</b><span id="pickOf">/ 共 0 抓</span></div>
+      <div class="dmeta">
+        <div class="dtitle"><b id="playerName"></b><span class="file" id="fileMeta"></span></div>
+        <div class="dstat" id="pickStats"></div>
+        <div class="dstat small" id="exportMeta"></div>
+      </div>
+      <div class="dnav">
+        <button class="btn" id="prevTop" type="button">← 上一抓</button>
+        <button class="btn pri" id="nextTop" type="button">下一抓 →</button>
+      </div>
+    </div>
+
+    <div class="pickbar" id="pickBar" role="tablist" aria-label="抓次分页"></div>
+
+    <div class="sect-head">
+      <h2>本抓包内容</h2>
+      <span class="meta" id="packMeta"></span>
+      <span class="sp"></span>
+      <span class="meta">每抓一页</span>
+    </div>
+
+    <div class="cards" id="packCards"></div>
+
+    <div class="pager">
+      <button class="btn" id="prevBottom" type="button">← 上一抓</button>
+      <div class="pinfo">
+        <b id="pageLabel">第 1 / 10 抓</b>
+        <span class="kbd">键盘 ← → 切换抓次</span>
+      </div>
+      <button class="btn pri" id="nextBottom" type="button">下一抓 →</button>
+    </div>
+  </section>
+</main>
+
+<div class="dropmask" aria-hidden="true">
+  <div class="box">
+    <b>松开导入包记录</b>
+    <span>新的文件会替换当前的回顾内容</span>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileInput" accept=".txt,.json,text/plain,application/json" hidden>
+
+<!-- ===== 包记录解析器（纯函数，可单独测试） ===== -->
+<script id="pack-parser">
+(function(global){
+  'use strict';
+
+  var OLD_CARD_HEADER = /^(★\s*)?【(.+?)】\s*(技能|宝具)\s*·\s*(.+)$/;
+  var NEW_CARD_HEADER = /^(\d+)\.\s+(?:(★)\s*)?(.+?)\s+\[(技能|宝具)\](.*)$/;
+  var OLD_SEP_HEADER = /^={3,}\s*第\s*(\d+)\s*抓\s*(?:[（(]([^）)]*)[）)])?\s*={3,}\s*$/;
+  var NEW_ROUND_HEADER = /^第\s*(\d+)\s*抓(?:\s*·\s*(.*))?$/;
+  var HR_SUFFIX = /\s*(?:\[|\{|【)高稀有度(?:\]|\}|】)\s*$/;
+  var BORDER_LINE = /^[═=─-]{6,}$/;
+
+  function parseRoundMeta(metaRaw) {
+    var count = null;
+    var effectiveHR = null;
+    var parts = metaRaw ? metaRaw.split(/\s*·\s*/).filter(Boolean) : [];
+    for (var p = 0; p < parts.length; p++) {
+      var cm = parts[p].match(/^(\d+)\s*张$/);
+      if (cm) { count = parseInt(cm[1], 10); continue; }
+      var rmut = parts[p].match(/^(?:有效)?高稀有度\s*★?\s*(\d+)\s*张?$/);
+      if (rmut) effectiveHR = parseInt(rmut[1], 10);
+    }
+    return { count: count, effectiveHR: effectiveHR };
+  }
+
+  function cleanType(t) {
+    return t === 'noble' ? '宝具' : (t || '技能');
+  }
+
+  function fmtExportTime(v) {
+    if (!v) return '';
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return String(v);
+    return d.toLocaleString();
+  }
+
+  function parseJSONPackLog(text) {
+    var j;
+    try { j = JSON.parse(text); }
+    catch (err) { throw new Error('JSON 格式不正确：' + (err && err.message ? err.message : '无法解析')); }
+    if (!j || !Array.isArray(j.rounds)) throw new Error('没有找到 JSON 包记录里的 rounds 数据');
+
+    var picks = j.rounds.map(function(r, i) {
+      var cards = (Array.isArray(r.cards) ? r.cards : []).map(function(c) {
+        var rare = c.rare != null ? !!c.rare : !!c.hr;
+        return {
+          name: c.name || '未命名',
+          type: cleanType(c.type),
+          character: c.character || '',
+          source: c.source || '',
+          body: c.body || '',
+          hr: !!c.hr,
+          rare: rare
+        };
+      });
+      var rareCount = r.rareCount != null ? parseInt(r.rareCount, 10) : cards.filter(function(c) { return c.rare; }).length;
+      return {
+        no: r.pickNo != null ? parseInt(r.pickNo, 10) : i + 1,
+        count: r.count != null ? parseInt(r.count, 10) : cards.length,
+        effectiveHR: rareCount,
+        cards: cards
+      };
+    });
+
+    if (!picks.length) throw new Error('包记录 JSON 里没有抓次数据');
+    for (var k = 0; k < picks.length; k++) {
+      if (!picks[k].cards.length) throw new Error('第 ' + picks[k].no + ' 抓没有解析到卡牌内容');
+    }
+
+    return {
+      roomName: j.roomName || '',
+      player: j.seatName || '未命名玩家',
+      seatNo: j.seat != null ? parseInt(j.seat, 10) : null,
+      exportTime: fmtExportTime(j.exportedAt),
+      declaredPicks: j.roundCount != null ? parseInt(j.roundCount, 10) : null,
+      picks: picks
+    };
+  }
+
+  function parsePackLog(text) {
+    if (typeof text !== 'string') throw new Error('文件内容不是文本');
+    text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    var trimmed = text.trim();
+    if (!trimmed) throw new Error('文件是空的');
+    if (trimmed.charAt(0) === '{') return parseJSONPackLog(trimmed);
+    if (/^<!doctype\s+html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
+      throw new Error('这是可视化 HTML 包记录，直接用浏览器打开即可；如需导入回顾工具，请选择导出的 TXT 或 JSON。');
+    }
+
+    var lines = text.split('\n');
+    var roomName = '';
+    var player = '';
+    var seatNo = null;
+    var exportTime = '';
+    var declaredPicks = null;
+    var picks = [];
+    var cur = null;
+    var curCard = null;
+    var hasSeatLine = false;
+
+    function finishCard() {
+      if (!cur || !curCard) return;
+      var bodyLines = curCard.bodyLines.slice();
+      while (bodyLines.length && !bodyLines[bodyLines.length - 1].trim()) bodyLines.pop();
+      curCard.card.body = bodyLines.join('\n');
+      cur.cards.push(curCard.card);
+      curCard = null;
+    }
+
+    function finishPick() {
+      finishCard();
+      if (!cur) return;
+      cur.count = cur.cards.length;
+      picks.push(cur);
+      cur = null;
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      var raw = lines[i];
+      var indented = /^\s/.test(raw);
+
+      if (!indented) {
+        // 新版头部：包记录 · 房间名 / 座位：1. 昵称 / 导出时间：...
+        var pm = raw.match(/^\s*包记录\s*·\s*(.+?)\s*$/);
+        if (pm) {
+          if (!roomName) roomName = pm[1].trim();
+          continue;
+        }
+        var stm = raw.match(/^\s*座位\s*[：:]\s*(\d+)\s*\.\s*(.+?)\s*$/);
+        if (stm) {
+          hasSeatLine = true;
+          seatNo = parseInt(stm[1], 10);
+          player = stm[2].trim();
+          continue;
+        }
+        var tm = raw.match(/^\s*导出时间\s*[：:]\s*(.+?)\s*$/);
+        if (tm) { exportTime = tm[1].trim(); continue; }
+
+        var sm = raw.match(/^\s*共\s*(\d+)\s*抓(?:\s*·\s*(.+?))?\s*$/);
+        if (sm) {
+          declaredPicks = parseInt(sm[1], 10);
+          if (sm[2]) {
+            var et = sm[2].match(/导出时间\s*[：:]?\s*(.+)$/);
+            if (et) exportTime = et[1].trim();
+          }
+          continue;
+        }
+
+        // 旧版 ===== 第 N 抓（X 张 · 有效高稀有度 Y 张）=====
+        var hm = raw.match(OLD_SEP_HEADER);
+        if (hm) {
+          finishPick();
+          var om = parseRoundMeta((hm[2] || '').trim());
+          cur = { no: parseInt(hm[1], 10), count: om.count, effectiveHR: om.effectiveHR, cards: [] };
+          continue;
+        }
+
+        // 新版：第 N 抓  ·  X 张  ·  有效高稀有度 ★Y
+        var nm = raw.match(NEW_ROUND_HEADER);
+        if (nm) {
+          finishPick();
+          var nmeta = parseRoundMeta((nm[2] || '').trim());
+          cur = { no: parseInt(nm[1], 10), count: nmeta.count, effectiveHR: nmeta.effectiveHR, cards: [] };
+          continue;
+        }
+        if (cur && BORDER_LINE.test(raw.trim())) continue;
+      }
+
+      if (!cur) continue;
+
+      // 新版卡牌行：1. ★ 名称  [技能]  角色：xxx  出处：xxx  ★ 高稀有度
+      var ncm = raw.match(NEW_CARD_HEADER);
+      if (ncm) {
+        finishCard();
+        var rare = !!ncm[2];
+        var rest = ncm[5] || '';
+        if (/★\s*高稀有度\s*$/.test(rest)) {
+          rare = true;
+          rest = rest.replace(/\s*★\s*高稀有度\s*$/, '').trim();
+        } else {
+          rest = rest.trim();
+        }
+        var character = '';
+        var source = '';
+        var ri = rest.indexOf('角色：');
+        var si = rest.indexOf('出处：');
+        if (ri >= 0) {
+          var end = si > ri ? si : rest.length;
+          character = rest.slice(ri + 3, end).trim();
+          if (si > ri) source = rest.slice(si + 3).trim();
+        } else if (si >= 0) {
+          source = rest.slice(si + 3).trim();
+        }
+        curCard = {
+          card: {
+            name: ncm[3].trim(),
+            type: ncm[4],
+            character: character,
+            source: source,
+            hr: rare,
+            rare: rare,
+            body: ''
+          },
+          bodyLines: [],
+          indent: 3
+        };
+        continue;
+      }
+
+      // 旧版卡牌行：★ 【名称】 技能 · 角色 · 出处 [高稀有度]
+      var lm = raw.match(OLD_CARD_HEADER);
+      if (lm) {
+        finishCard();
+        var suffixHR = HR_SUFFIX.test(lm[4]);
+        var orest = lm[4].replace(HR_SUFFIX, '').trim();
+        var segs = orest.split(/\s+·\s+/);
+        var ochar = (segs[0] || '').trim();
+        var osource = segs.slice(1).join(' · ').trim();
+        var ohr = !!lm[1] || suffixHR;
+        curCard = {
+          card: {
+            name: lm[2].trim(),
+            type: lm[3],
+            character: ochar,
+            source: osource,
+            hr: ohr,
+            rare: ohr,
+            body: ''
+          },
+          bodyLines: [],
+          indent: 2
+        };
+        continue;
+      }
+
+      if (curCard) {
+        var bodyLine = raw;
+        if (curCard.indent === 3) {
+          if (bodyLine.slice(0, 3) === '   ') bodyLine = bodyLine.slice(3);
+          else if (bodyLine.slice(0, 2) === '  ') bodyLine = bodyLine.slice(2);
+        } else {
+          bodyLine = bodyLine.replace(/^  /, '');
+        }
+        curCard.bodyLines.push(bodyLine.replace(/\s+$/, ''));
+      }
+    }
+
+    finishPick();
+
+    if (!picks.length) throw new Error('没有识别到「第 N 抓」格式的包记录');
+    for (var k = 0; k < picks.length; k++) {
+      if (!picks[k].cards.length) throw new Error('第 ' + picks[k].no + ' 抓没有解析到卡牌内容');
+    }
+
+    // 旧版 TXT 的第一行「包记录 · 昵称」就是玩家名，没有单独的「座位：」行
+    if (!hasSeatLine && !player && roomName) {
+      player = roomName;
+      roomName = '';
+    }
+
+    return {
+      roomName: roomName,
+      player: player || '未命名玩家',
+      seatNo: seatNo,
+      exportTime: exportTime,
+      declaredPicks: declaredPicks,
+      picks: picks
+    };
+  }
+
+  global.PackParser = { parsePackLog: parsePackLog };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<!-- ===== 页面交互 ===== -->
+<script id="app">
+(function(){
+  'use strict';
+
+  var state = { data: null, page: 0, fileName: '' };
+  var $ = function(id) { return document.getElementById(id); };
+  var els = {
+    landing: $('landingView'),
+    review: $('reviewView'),
+    landingErr: $('landingErr'),
+    fileInput: $('fileInput'),
+    importTop: $('importTop'),
+    dropZone: $('dropZone'),
+    pickBtn: $('pickBtn'),
+    pickBig: $('pickBig'),
+    pickOf: $('pickOf'),
+    playerName: $('playerName'),
+    fileMeta: $('fileMeta'),
+    pickStats: $('pickStats'),
+    exportMeta: $('exportMeta'),
+    pickBar: $('pickBar'),
+    packMeta: $('packMeta'),
+    packCards: $('packCards'),
+    prevTop: $('prevTop'),
+    nextTop: $('nextTop'),
+    prevBottom: $('prevBottom'),
+    nextBottom: $('nextBottom'),
+    pageLabel: $('pageLabel'),
+    toast: $('toast')
+  };
+
+  var toastTimer = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+    });
+  }
+
+  function fmtBody(body) {
+    var html = esc(body);
+    html = html.replace(/\[([^\[\]\n]{1,36})\]/g, '<span class="kw">[$1]</span>');
+    html = html.replace(/【([^【】\n]{1,48})】/g, '<span class="cname">【$1】</span>');
+    return html;
+  }
+
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function isRare(c) { return c.rare != null ? !!c.rare : !!c.hr; }
+
+  function cardInnerHTML(c, i) {
+    var rare = isRare(c);
+    var idxLabel = rare
+      ? '<span class="star">★ 高稀有度</span>'
+      : '<span class="idx">No.' + pad2(i + 1) + '</span>';
+    var who = esc(c.character);
+    if (c.source) who += '<span class="sep">·</span>' + esc(c.source);
+    if (c.hr && !rare) who += '<span class="rarenote"><span class="sep">·</span>卡面 ★（本轮未计有效高稀）</span>';
+    return '<span class="edge" aria-hidden="true"></span>' +
+      '<div class="ct">' + idxLabel + '<span>' + esc(c.type) + '</span></div>' +
+      '<div class="nm">' + esc(c.name) + '</div>' +
+      '<div class="who">' + who + '</div>' +
+      '<div class="body">' + fmtBody(c.body) + '</div>';
+  }
+
+  function layoutCards(cards) {
+    var box = els.packCards;
+    if (!box) return;
+    box.innerHTML = '';
+    if (!cards || !cards.length) return;
+
+    var gap = 16;
+    var minW = 310;
+    var width = box.clientWidth || window.innerWidth - 80;
+    var count = Math.max(1, Math.min(4, Math.floor((width + gap) / (minW + gap))));
+    if (window.innerWidth <= 560) count = 1;
+
+    var cols = [];
+    for (var k = 0; k < count; k++) {
+      var col = document.createElement('div');
+      col.className = 'cards-col';
+      box.appendChild(col);
+      cols.push(col);
+    }
+
+    cards.forEach(function(c, i) {
+      var el = document.createElement('article');
+      el.className = 'card' + (isRare(c) ? ' hrc' : '');
+      el.innerHTML = cardInnerHTML(c, i);
+      // 放进当前最矮的一列，保持三列/两列整体高度接近，不留行末空洞
+      var target = cols[0];
+      for (var j = 1; j < cols.length; j++) {
+        if (cols[j].offsetHeight < target.offsetHeight) target = cols[j];
+      }
+      target.appendChild(el);
+    });
+  }
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function() {
+    if (!state.data) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function() {
+      layoutCards(state.data.picks[state.page].cards);
+    }, 120);
+  });
+
+  function showToast(msg, isError) {
+    if (!els.toast) return;
+    els.toast.textContent = msg;
+    els.toast.className = 'toast show' + (isError ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() {
+      els.toast.className = 'toast' + (isError ? ' err' : '');
+    }, 3600);
+  }
+
+  function showLandingError(msg) {
+    els.landingErr.textContent = msg;
+    els.landingErr.hidden = false;
+  }
+
+  function clearLandingError() {
+    els.landingErr.hidden = true;
+    els.landingErr.textContent = '';
+  }
+
+  function openFilePicker() {
+    els.fileInput.value = '';
+    els.fileInput.click();
+  }
+
+  function loadText(text, fileName) {
+    var data;
+    try {
+      data = window.PackParser.parsePackLog(text);
+    } catch (err) {
+      var msg = err && err.message ? err.message : '解析失败';
+      if (state.data) showToast('导入失败：' + msg, true);
+      else showLandingError('导入失败：' + msg);
+      return false;
+    }
+    clearLandingError();
+    state.data = data;
+    state.page = 0;
+    state.fileName = fileName || '';
+    els.landing.hidden = true;
+    els.review.hidden = false;
+    els.importTop.textContent = '更换记录';
+    renderPick();
+    window.scrollTo(0, 0);
+    return true;
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) {
+      var big = '文件过大（超过 8 MB），请检查是否为包记录 TXT / JSON。';
+      if (state.data) showToast(big, true); else showLandingError(big);
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function() {
+      loadText(String(reader.result || ''), file.name || '');
+    };
+    reader.onerror = function() {
+      var msg = '读取文件失败，请重试。';
+      if (state.data) showToast(msg, true); else showLandingError(msg);
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function goPage(next) {
+    if (!state.data) return;
+    var max = state.data.picks.length - 1;
+    next = Math.max(0, Math.min(max, next));
+    if (next === state.page) return;
+    state.page = next;
+    renderPick();
+    window.scrollTo(0, 0);
+  }
+
+  function renderPick() {
+    if (!state.data) return;
+    var data = state.data;
+    var picks = data.picks;
+    var idx = state.page;
+    var pick = picks[idx];
+
+    els.pickBig.textContent = '第 ' + pick.no + ' 抓';
+    els.pickOf.textContent = '/ 共 ' + picks.length + ' 抓';
+    els.playerName.textContent = (data.seatNo != null ? data.seatNo + '. ' : '') + data.player;
+
+    var fileParts = [];
+    if (data.roomName) fileParts.push('房间：' + data.roomName);
+    if (state.fileName) fileParts.push(state.fileName);
+    els.fileMeta.textContent = fileParts.length ? '· ' + fileParts.join(' · ') : '';
+
+    var skillCount = 0, nobleCount = 0, hrCount = 0;
+    pick.cards.forEach(function(c) {
+      if (c.type === '宝具') nobleCount++; else skillCount++;
+      if (isRare(c)) hrCount++;
+    });
+    var totalCount = pick.count != null ? pick.count : pick.cards.length;
+    var effective = pick.effectiveHR != null ? pick.effectiveHR : hrCount;
+    els.pickStats.innerHTML =
+      '包内 <b>' + totalCount + '</b> 张' +
+      '<span class="sep">·</span>技能 <b>' + skillCount + '</b>' +
+      '<span class="sep">·</span>宝具 <b>' + nobleCount + '</b>' +
+      '<span class="sep">·</span>有效高稀有度 <b>' + effective + '</b> 张' +
+      (hrCount !== effective ? '<span class="sep">·</span>★卡 <b>' + hrCount + '</b>' : '');
+
+    var metaParts = [];
+    if (data.exportTime) metaParts.push('导出时间 ' + esc(data.exportTime));
+    metaParts.push('全部 ' + picks.length + ' 抓');
+    els.exportMeta.innerHTML = metaParts.join('<span class="sep">·</span>');
+
+    els.packMeta.innerHTML = '共 <b>' + pick.cards.length + '</b> 张' +
+      (effective != null ? ' · 有效高稀有度 ★<b>' + effective + '</b>' : '');
+
+    els.pickBar.innerHTML = picks.map(function(p, i) {
+      var active = i === idx;
+      return '<button type="button" class="pickchip' + (active ? ' on' : '') + '" role="tab" aria-selected="' + active + '" data-page="' + i + '" title="第 ' + p.no + ' 抓 · ' + (p.count != null ? p.count : p.cards.length) + ' 张">' +
+        '<b>' + p.no + '</b><small>' + (p.count != null ? p.count : p.cards.length) + ' 张</small></button>';
+    }).join('');
+
+    layoutCards(pick.cards);
+
+    var first = idx === 0;
+    var last = idx === picks.length - 1;
+    [els.prevTop, els.prevBottom].forEach(function(b) { b.disabled = first; });
+    [els.nextTop, els.nextBottom].forEach(function(b) {
+      b.disabled = last;
+      b.textContent = last ? '已是最后一抓' : '下一抓 →';
+    });
+    els.nextTop.classList.toggle('pri', !last);
+
+    els.pageLabel.textContent = '第 ' + pick.no + ' / 共 ' + picks.length + ' 抓';
+  }
+
+  // 事件：导入入口
+  els.importTop.addEventListener('click', openFilePicker);
+  els.pickBtn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    openFilePicker();
+  });
+  els.dropZone.addEventListener('click', openFilePicker);
+  els.dropZone.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openFilePicker();
+    }
+  });
+  els.fileInput.addEventListener('change', function() {
+    var file = els.fileInput.files && els.fileInput.files[0];
+    if (file) loadFile(file);
+    els.fileInput.value = '';
+  });
+
+  // 事件：分页
+  function prevPage() { goPage(state.page - 1); }
+  function nextPage() { goPage(state.page + 1); }
+  els.prevTop.addEventListener('click', prevPage);
+  els.prevBottom.addEventListener('click', prevPage);
+  els.nextTop.addEventListener('click', nextPage);
+  els.nextBottom.addEventListener('click', nextPage);
+  els.pickBar.addEventListener('click', function(e) {
+    var btn = e.target.closest ? e.target.closest('.pickchip') : null;
+    if (!btn) return;
+    goPage(parseInt(btn.getAttribute('data-page'), 10) || 0);
+  });
+
+  document.addEventListener('keydown', function(e) {
+    if (!state.data || e.altKey || e.ctrlKey || e.metaKey) return;
+    var tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); prevPage(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); nextPage(); }
+  });
+
+  // 拖放导入（整页接收）
+  var dragDepth = 0;
+  function hasFiles(e) {
+    if (!e.dataTransfer) return false;
+    var types = e.dataTransfer.types;
+    if (!types) return false;
+    for (var i = 0; i < types.length; i++) if (types[i] === 'Files') return true;
+    return false;
+  }
+  window.addEventListener('dragenter', function(e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    document.body.classList.add('dragging');
+    els.dropZone.classList.add('over');
+  });
+  window.addEventListener('dragover', function(e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+  });
+  window.addEventListener('dragleave', function(e) {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) {
+      document.body.classList.remove('dragging');
+      els.dropZone.classList.remove('over');
+    }
+  });
+  window.addEventListener('drop', function(e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('dragging');
+    els.dropZone.classList.remove('over');
+    var file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) loadFile(file);
+  });
+
+  // 暴露给自动化测试 / 控制台使用
+  window.__packReview = {
+    loadText: loadText,
+    loadFile: loadFile,
+    goPage: goPage,
+    getState: function() { return state; }
+  };
+})();
+</script>
+</body>
+</html>
