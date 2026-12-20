@@ -531,7 +531,14 @@ pre.out{white-space:pre-wrap;background:var(--table2);padding:14px 16px;font-fam
   .reader{position:static}
   .desk{display:none}.mob{display:block;margin-top:26px}
   .rcard .hint{display:none}
-  .rcard.has{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--table2);padding:12px 14px calc(14px + env(safe-area-inset-bottom));max-height:62vh;overflow:auto;box-shadow:0 -14px 34px rgba(0,0,0,.65);border-top:1px solid var(--line2)}
+  .rcard.has{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--table2);padding:12px 14px calc(16px + env(safe-area-inset-bottom));max-height:62vh;max-height:70dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;box-shadow:0 -14px 34px rgba(0,0,0,.65);border-top:1px solid var(--line2)}
+  /* 底部读卡抽屉：内容不能被 flex 压扁，否则长正文会被裁掉且没有可滚动高度 */
+  .rcard.has>*{flex:0 0 auto}
+  .rcard.has .card.full{height:auto;max-height:none}
+  .rcard.has .card.full .body{overflow:visible}
+  .rcard.has>.rclose{position:sticky;top:0;z-index:3;background:var(--table2);margin-left:auto}
+  /* 确认/记录按钮吸底：正文再长也始终点得到 */
+  .rcard.has>.btn.pri,.rcard.has>.btn[data-a="record"]{position:sticky;bottom:0;z-index:3;background:var(--table2)}
   .rcard.has .card.full{padding:16px 16px 14px 22px}
   .rcard.has .card.full .nm{font-size:19px;margin-top:4px}
   .rcard.has .btn.pri{width:100%;justify-content:center;min-height:46px}
