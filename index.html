@@ -6325,7 +6325,7 @@ body[data-tab=game] main{max-width:1800px}
     const sel = keepId ? [ae.selectionStart, ae.selectionEnd] : null;
     $('#top').innerHTML = `
       <div class="brand"><b>时缝之战</b><span>圣杯杀</span></div>
-      <nav class="tabs modes" aria-label="模式">${modeHTML()}${libTab()}${reviewTab()}</nav>
+      <nav class="tabs modes" aria-label="模式">${modeHTML()}${libTab()}${reviewTab()}${deduceTab()}</nav>
       <div class="conn ${isOnline() && S.connected ? 'on' : ''}"><i></i>${isOnline() ? `${S.online.solo ? '单人（服务器运算）' : `联机 · 房间 ${esc(S.online.room)}`}${S.online.gm ? ` · ${S.online.gmSpectate ? 'GM观战' : 'GM'}` : ''}${S.connected ? '' : ' · 重连中…'}` : S.mode === 'room' ? '联机大厅' : '单机 · 本地'}${ph ? ' · ' + ph : ''}</div>
       ${accountCorner()}
       ${S.tab === 'lib' ? '' : `<nav class="tabs subnav" aria-label="${S.mode === 'room' ? '房间流程' : '单人流程'}">${navHTML(d)}</nav>`}`;
@@ -6928,6 +6928,9 @@ body[data-tab=game] main{max-width:1800px}
   }
   function reviewTab() {
     return `<a class="tab side" href="review.html" target="_blank" rel="noopener" title="打开轮抓回顾（导入导出的包记录 TXT / JSON）">轮抓回顾</a>`;
+  }
+  function deduceTab() {
+    return `<a class="tab side" href="deduce.html" target="_blank" rel="noopener" title="打开轮抓推演台（导入多个座位包记录，按座位 × 轮次推演）">轮抓推演</a>`;
   }
   // 第二行：当前模式下的步骤 ① 轮抓 › ② 幻身建卡 › ③ 篡者建卡 › ④ 对局（房间模式前面多一个「大厅」）
   function navHTML(d) {

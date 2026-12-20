@@ -57,6 +57,7 @@ function loadPage(file) {
 }
 const INDEX = loadPage(CFG.index);
 const REVIEW = loadPage(path.join(path.dirname(CFG.index), 'review.html'));
+const DEDUCE = loadPage(path.join(path.dirname(CFG.index), 'deduce.html'));
 
 const rooms = new Map(); // id → {id, name, private, owner, state, taken:{seat:{name, token}}, tokens:{token:seat}, createdAt, touched}
 const games = new Map(); // id → {id, name, private, owner, state, tokens:{token:{group, roles, name}}, players:{gid:[{name, role}]}, ...}
@@ -1401,6 +1402,7 @@ function servePage(req, res, page) {
 }
 function serveIndex(req, res) { return servePage(req, res, INDEX); }
 function serveReview(req, res) { return servePage(req, res, REVIEW); }
+function serveDeduce(req, res) { return servePage(req, res, DEDUCE); }
 
 // 静态素材（地图底图、职阶图标）：启动时读进内存，只认白名单扩展名，不能跳出 assets 目录
 const ASSET_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
@@ -1428,6 +1430,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/' || p === '/index.html')) return serveIndex(req, res);
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/review' || p === '/review.html')) return serveReview(req, res);
+    if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/deduce' || p === '/deduce.html')) return serveDeduce(req, res);
     if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/assets/')) return serveAsset(req, res, p);
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     const ctx = { req, res, ip: clientIp(req) };
