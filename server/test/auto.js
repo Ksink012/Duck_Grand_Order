@@ -8,7 +8,7 @@ const { Gm, AN } = loadEngines(path.join(__dirname, '..', '..', 'index.html'));
 
 // 解析
 {
-  const r = AN.analyze('收服', '[自由][充能12/24]选择一张你的手牌替换为指定库洛牌。\n[被动]每当你成功响应一次攻击，本技能充能+1；每当你所在组击杀一名其他组角色，本技能充能+12。');
+  const r = AN.analyze('收服', '[自由][充能12/24]选择一张你的手牌替换为库洛牌。\n[被动]每当你成功响应一次攻击，本技能充能+1；每当你所在组击杀一名其他组角色，本技能充能+12。');  // 少写两个字：收服已有脚本，这里测的是解析
   const ps = r.segs[1].parts;
   assert.strictEqual(JSON.stringify(ps.map(p => p.evt)), JSON.stringify(['respond', 'kill']));
   assert.strictEqual(JSON.stringify(ps.map(p => p.fx[0])), JSON.stringify([{ k: 'charge', n: 1 }, { k: 'charge', n: 12 }]));

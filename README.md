@@ -47,4 +47,8 @@ node server/server.js --gm 你的GM密码 --port 8080
 | `server/server.js` | 服务器：接口、推送、AI、存档 |
 | `server/test/smoke.js` | 端到端测试：`node server/test/smoke.js` |
 | `server/test/gmtools.js` | 轮抓记录 / 手动结算 / GM 指定抓 / 观战视角：`node server/test/gmtools.js` |
+| `server/test/scripts.js` | 技能脚本的测试（每份脚本一条用例）：`node server/test/scripts.js` |
+| `server/tools/skillscripts.js` | 技能自动化覆盖率；加能力名可查正文指纹，写脚本时用 |
+| `server/tools/selfplay.js` | AI 自动对打，估计每项能力的强弱：`node server/tools/selfplay.js --games 4000` |
+| `server/tools/drafttrain.js` | 训练轮抓 AI 抓什么技能：`play` 跑对打、`fit` 算每项能力的强弱、`duel` 让新旧 AI 同桌比；结果写在 index.html 的 `BRAIN_W` |
 | `deploy/` | 部署脚本、nginx 和 systemd 配置 |

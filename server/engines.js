@@ -13,11 +13,11 @@ function loadEngines(indexFile) {
   const ctx = vm.createContext({ console });
   ctx.self = ctx;
   blocks.slice(0, end).forEach((code, i) => vm.runInContext(code, ctx, { filename: `index.html<script #${i + 1}>` }));
-  for (const k of ['SGParser', 'SGRules', 'SGEngine', 'SGMaps', 'SGAnalyze', 'SGGame']) if (!ctx[k]) throw new Error('引擎缺少 ' + k);
+  for (const k of ['SGParser', 'SGRules', 'SGEngine', 'SGMaps', 'SGScripts', 'SGAnalyze', 'SGGame']) if (!ctx[k]) throw new Error('引擎缺少 ' + k);
   const m = html.match(/<script id="seed-library" type="application\/json">([\s\S]*?)<\/script>/);
   let seed = { cards: {} };
   if (m) { try { seed = JSON.parse(m[1]); } catch (e) { /* 内置素材坏了就用空库 */ } }
-  return { E: ctx.SGEngine, Gm: ctx.SGGame, R: ctx.SGRules, AN: ctx.SGAnalyze, seed, html };
+  return { E: ctx.SGEngine, Gm: ctx.SGGame, R: ctx.SGRules, AN: ctx.SGAnalyze, SC: ctx.SGScripts, seed, html };
 }
 
 module.exports = { loadEngines };

@@ -30,7 +30,7 @@ assert.strictEqual(clow.length, 6, '6张库洛牌');
 assert.strictEqual(new Set(clow.map(c => c.name)).size, 6, '六张各不相同');
 assert.strictEqual(all(sA).filter(c => c.kind === 'base').length, 24 - 6, '替换掉了6张普通牌');
 const sword = clow.find(c => c.name === '库洛牌·剑');
-assert.strictEqual(sword.cfx.atk.base, 2, '剑：伤害基准+2');
+assert.match(sword.text, /伤害基准\+2/, '剑：伤害基准+2（效果在脚本里，scripts.js 有用例）');
 assert.strictEqual(sword.color, 'rainbow');
 console.log('✓ 库洛之书：', clow.map(c => c.name).join(' '));
 
@@ -40,7 +40,7 @@ console.log('✓ 常驻行动点+4');
 
 // 白：MP上限+1，3回合后到期
 const mp0 = sA.mpMax;
-Gm.act(g, { group: 'g0', role: 's' }, { type: 'trigger', unit: 's', abilityId: sA.abilities.find(a => a.name === '终章创世纪').id, seg: 0, part: 0 });
+Gm.poke(g, sA, 'used', { ab: sA.abilities[0], useMp: 3 }); // 用了一项消耗3MP的能力，自动获得1层
 assert.strictEqual(sA.statuses['白'].n, 1);
 assert.strictEqual(sA.mpMax, mp0 + 1, '白 MP上限+1');
 console.log('✓ [白] 1层 MP上限', mp0, '→', sA.mpMax);
@@ -49,7 +49,10 @@ console.log('✓ [白] 1层 MP上限', mp0, '→', sA.mpMax);
 const before = sA.hand.length;
 Gm.act(g, GM, { type: 'advance' }); // 结束准备阶段的弃牌（如有）
 const keyAb = sA.abilities.find(a => a.name === '封印解除');
-Gm.act(g, { group: 'g0', role: 's' }, { type: 'useAbility', unit: 's', abilityId: keyAb.id, free: true, mp: 2, seg: 0 });
+const inPhase = (ph, f) => { const old = g.phase, gr = g.groups[0], w = gr.battle; if (ph === 'battle') { g.battles.push({ id: 'T', loc: gr.loc, groups: ['g0', 'g1'], order: ['g0', 'g1'], cur: 0, round: 1, started: true, over: false, pending: null, actionsLeft: 5 }); gr.battle = 'T'; } g.phase = ph; try { f(); } finally { g.phase = old; if (ph === 'battle') { g.battles.pop(); gr.battle = w; } } };
+const useKey = () => Gm.act(g, { group: 'g0', role: 's' }, { type: 'useAbility', unit: 's', abilityId: keyAb.id, free: true, mp: 2, seg: 0 });
+assert.throws(useKey, /只能在备战环节或战斗阶段使用/); // 原文写明的时机，行动阶段用不了
+inPhase('preparation', useKey);
 const got = sA.hand.slice(before).map(id => g.cards[id]);
 assert.ok(sA.hand.length === before + 1 && ['token', 'ability'].includes(got[0].kind), '检索到特殊牌');
 assert.strictEqual(keyAb.cdLeft, 3);
@@ -57,9 +60,9 @@ console.log('✓ 检索：', got[0].name);
 
 // 光与暗：充能不足时拒绝；充能够了加入手牌（临时、抹消）
 const ldAb = sA.abilities.find(a => a.name === '库洛牌转换');
-assert.throws(() => Gm.act(g, { group: 'g0', role: 's' }, { type: 'useAbility', unit: 's', abilityId: ldAb.id, free: true, seg: 0 }), /充能不足/);
+assert.throws(() => inPhase('battle', () => Gm.act(g, { group: 'g0', role: 's' }, { type: 'useAbility', unit: 's', abilityId: ldAb.id, free: true, seg: 0 })), /充能不足/);
 ldAb.charge = 5;
-Gm.act(g, { group: 'g0', role: 's' }, { type: 'useAbility', unit: 's', abilityId: ldAb.id, free: true, seg: 0 });
+inPhase('battle', () => Gm.act(g, { group: 'g0', role: 's' }, { type: 'useAbility', unit: 's', abilityId: ldAb.id, free: true, seg: 0 }));
 const ld = g.cards[sA.hand[sA.hand.length - 1]];
 assert.ok(ld.name.startsWith('光与暗') && ld.temp && ld.erase && ldAb.charge === 0, '光与暗加入手牌');
 console.log('✓ 光与暗加入手牌，充能清零');

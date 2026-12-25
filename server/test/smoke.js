@@ -33,7 +33,7 @@ function start() {
     srv.on('exit', c => rej(new Error('server exited ' + c)));
   });
 }
-function stop() { return new Promise(r => { srv.removeAllListeners('exit'); srv.on('exit', r); srv.kill('SIGTERM'); setTimeout(() => { try { srv.kill('SIGKILL'); } catch (e) { /* */ } r(); }, 4000); }); }
+function stop() { const p = srv; return new Promise(r => { p.removeAllListeners('exit'); const kill = setTimeout(() => { try { p.kill('SIGKILL'); } catch (e) { /* */ } r(); }, 4000); p.on('exit', () => { clearTimeout(kill); r(); }); p.kill('SIGTERM'); }); }
 
 let cidN = 0;
 const L = require('./login.js')(BASE);
@@ -78,12 +78,8 @@ function sse(p) {
 const step = (name) => console.log('✓ ' + name);
 
 // ---------- 轮抓里真人座位的简单操作 ----------
-function legal(v, seat) {
-  const s = v.seats[seat]; const pack = v.packs[v.holder[seat]];
-  if (!Array.isArray(pack)) return [];
-  if (!v.config.hrRule || !s.lastHR) return pack;
-  const non = pack.filter(id => !v.cards[id].hr); return non.length ? non : pack;
-}
+const { E: Draft } = require('../engines.js').loadEngines(path.join(__dirname, '..', '..', 'index.html'));
+const legal = (v, seat) => Draft.legalPicks(v, seat); // 和页面用同一个判定：封锁的牌、连抓高稀都算在内
 async function playDraftSeat(room, tok, seat) {
   const v = await get(`/api/room/state?room=${room}&token=${tok}`);
   const s = v.seats[seat];
@@ -107,7 +103,12 @@ async function playGame(game, tok, role) {
   const me = v.groups.find(g => g.id === v.me);
   const act = a => post('/api/game/act', { game, token: tok, role, action: a }).then(() => true).catch(e => { console.log('   (忽略) ' + e.message); return false; });
   if (!me.alive) return false;
+  const k = (v.asks || []).find(z => z.unit === `${me.id}:${role}`); // 技能要玩家选：能跳过就跳过，否则选最前面几项
+  if (k) return act({ type: 'choose', id: k.id, pick: k.skip ? [] : (k.opts ? k.opts.map(o => o[0]) : k.cards.map(c => c.id)).slice(0, k.min) });
   if (v.phase === 'prep') { const n = me.pendingDiscard && me.pendingDiscard[role]; if (n) return act({ type: 'discardDown', unit: role, cards: me.units[role].hand.slice(-n) }); }
+  for (const z of v.strikes || []) { const p = z.pending; if (z.over || !p) continue; // 行动阶段打到别处的攻击：硬吃
+    if (p.type === 'respond' && p.queue && String(p.queue[p.idx]).startsWith(me.id + ':')) return act({ type: 'respond', take: true });
+    if (p.type === 'death' && String(p.unit).startsWith(me.id + ':')) return act({ type: 'death', useKey: false }); }
   if (v.phase === 'action' && me.ap > 0 && !me.engaged && !me.submitted) return act({ type: 'submit', action: { kind: 'pass' } });
   if (v.phase === 'encounter' && me.encounter && !me.encounter.decided) return act({ type: 'declare', targets: [] });
   if (v.phase === 'answer' && (v.decls || []).some(d => d.to === me.id && d.status === 'await')) return act({ type: 'answer', choice: 'fight' });
@@ -329,7 +330,7 @@ async function playGame(game, tok, role) {
     // 篡者冒充幻身操作要被拒
     await post('/api/game/act', { game, token: pU, role: 's', action: { type: 'draw', unit: 's', n: 1 } }, { expect: 400 }).catch(() => {});
     // 同一个 cid 发两次：只执行一次
-    for (let i = 0; i < 20; i++) { const g0 = await get(`/api/game/state?game=${game}&key=${GM}`); if (g0.phase === 'action') break; await playGame(game, pS, 's'); await playGame(game, pU, 'u'); await playGame(game, p2, 's'); await post('/api/game/act', { game, key: GM, action: { type: 'advance' } }).catch(() => {}); }
+    for (let i = 0; i < 20; i++) { const g0 = await get(`/api/game/state?game=${game}&key=${GM}`); if (g0.phase === 'action' && !(g0.asks || []).length) break; await playGame(game, pS, 's'); await playGame(game, pU, 'u'); await playGame(game, p2, 's'); if (g0.phase !== 'action') await post('/api/game/act', { game, key: GM, action: { type: 'advance' } }).catch(() => {}); } // 进了行动阶段还要把没选完的技能选择答掉
     gv = await get(`/api/game/state?game=${game}&token=${pS}&role=s`);
     if (gv.phase === 'action') {
       const a1 = await post('/api/game/act', { game, token: pS, role: 's', action: { type: 'submit', action: { kind: 'pass' } } }, { cid: 'dup-1' });
@@ -376,7 +377,7 @@ async function playGame(game, tok, role) {
     const s3 = sse(`/api/game/events?game=${sg.id}&token=${sg.token}&role=s`);
     await sleep(200);
     await post('/api/game/act', { game: sg.id, token: sg.token, action: { type: 'delete' } });
-    await sleep(300);
+    for (let i = 0; i < 50 && !s3.msgs.some(m => m.ev === 'gone'); i++) await sleep(100); // 机器忙时推送会慢一点
     assert.ok(s3.msgs.some(m => m.ev === 'gone'), '删除后推送没有通知');
     await get(`/api/game/state?game=${sg.id}&token=${sg.token}`, 410);
     s3.close();
