@@ -9,5 +9,5 @@ foreach ($f in @('deploy/install.sh')) {
 }
 $out = 'shengbeisha.tar.gz'
 if (Test-Path $out) { Remove-Item $out }
-tar -czf $out index.html README.md server deploy assets
+tar -czf $out index.html review.html deduce.html README.md server deploy assets
 Write-Host "已生成 $out（$([math]::Round((Get-Item $out).Length / 1KB)) KB）"

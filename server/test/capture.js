@@ -51,8 +51,8 @@ const ok = t => console.log('✓ ' + t);
       seats: [{ name: '空位1' }, { name: '空位2' }, { name: 'AI', bot: true }],
       config: { seats: 3, picks: 3, keep: 2 },
     });
-    const a = await post('/api/room/join', { room, displayName: '甲玩家' });
-    const b = await post('/api/room/join', { room, displayName: '乙玩家' });
+    const a = await L.join(room, { displayName: '甲玩家' }, GM);
+    const b = await L.join(room, { displayName: '乙玩家' }, GM);
     await gmAct(room, { type: 'start' });
 
     // ---- GM 推荐 ----
@@ -135,8 +135,8 @@ const ok = t => console.log('✓ ' + t);
     // ---- 观战评价：夯～拉完了 每抓一次只弹大字；「区」整场一次，被区后可以改这一抓 ----
     // 两个真人 + AI：被看的人先选，另一个人还没选，这一抓还开着
     const { id: r2 } = await post('/api/room/create', { key: GM, name: '评价房', cardIds: CARD_IDS, seats: [{ name: '空位1' }, { name: '空位2' }, { name: 'AI', bot: true }], config: { seats: 3, picks: 4, keep: 1 } });
-    const p = await post('/api/room/join', { room: r2, displayName: '被看的人' });
-    const o = await post('/api/room/join', { room: r2, displayName: '另一个人' });
+    const p = await L.join(r2, { displayName: '被看的人' }, GM);
+    const o = await L.join(r2, { displayName: '另一个人' }, GM);
     await gmAct(r2, { type: 'start' });
     const watchSess = await L.sessionFor('看的人');
     await get('/api/room/state?room=' + r2 + '&watch=1&as=' + p.seat + '&session=' + encodeURIComponent(watchSess)); // 锁定看 p
@@ -214,8 +214,8 @@ const ok = t => console.log('✓ ' + t);
 
     // ---- GM 开关 ----
     const { id: r3 } = await post('/api/room/create', { key: GM, name: '开关房', cardIds: CARD_IDS, seats: [{ name: '空位1' }, { name: '空位2' }, { name: 'AI', bot: true }], config: { seats: 3, picks: 2, keep: 1, timer: 30 } });
-    const a3 = await post('/api/room/join', { room: r3, displayName: '被看的人2' });
-    const b3 = await post('/api/room/join', { room: r3, displayName: '另一个人2' });
+    const a3 = await L.join(r3, { displayName: '被看的人2' }, GM);
+    const b3 = await L.join(r3, { displayName: '另一个人2' }, GM);
     await gmAct(r3, { type: 'start' });
     let g3 = await get('/api/room/state?room=' + r3 + '&key=' + GM);
     assert.equal(g3.config.timer, 0, '轮抓一律不限时');
