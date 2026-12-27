@@ -79,6 +79,12 @@ cp "$SRC_DIR/deploy/shengbeisha.service" /etc/systemd/system/$SVC.service
 systemctl daemon-reload
 systemctl enable $SVC >/dev/null
 systemctl restart $SVC
+# 每天北京时间 4:30 备份存档到 /var/backups/shengbeisha，保留 30 天（只有 root 和 shengbeisha 能看）
+mkdir -p /var/backups/shengbeisha && chown $SVC:$SVC /var/backups/shengbeisha && chmod 750 /var/backups/shengbeisha
+cp "$SRC_DIR/deploy/shengbeisha-backup.service" "$SRC_DIR/deploy/shengbeisha-backup.timer" /etc/systemd/system/
+install -m 755 "$SRC_DIR/deploy/restore.sh" /usr/local/sbin/shengbeisha-restore   # 恢复：sudo shengbeisha-restore 备份文件名
+systemctl daemon-reload
+systemctl enable --now shengbeisha-backup.timer >/dev/null
 
 echo "== 5/5 配置 nginx =="
 sed "s/__DOMAIN__/$DOMAIN/" "$SRC_DIR/deploy/nginx.conf" > /etc/nginx/sites-available/$SVC.conf

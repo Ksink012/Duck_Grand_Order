@@ -52,6 +52,9 @@ function loadPage(file) {
   const raw = fs.readFileSync(file);
   const page = { raw };
   page.gz = zlib.gzipSync(raw, { level: 9 });
+  // brotli 比 gzip 再小约 30%，但最高压缩要几秒：后台慢慢压，压好之前先发 gzip
+  page.br = null;
+  zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (e, buf) => { if (!e) page.br = buf; });
   page.etag = '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"';
   return page;
 }
@@ -296,17 +299,33 @@ function saveCardPack(b) {
 // ---------------- 推送（SSE） ----------------
 const subs = new Map(); // 'room:id' / 'game:id' → Set<sub>
 let pushSeq = 0;
-function sseWrite(res, event, data) { try { res.write((event ? `event: ${event}\n` : '') + `id: ${++pushSeq}\ndata: ${data}\n\n`); } catch (e) { /* 连接已断 */ } }
+// 推送流整条用 gzip 压缩：每条消息写完立刻 flush，前后两次的对局状态大部分相同，压缩后通常只剩几 KB
+function sseWrite(res, event, data) {
+  try {
+    const text = (event ? `event: ${event}\n` : '') + `id: ${++pushSeq}\ndata: ${data}\n\n`;
+    if (res.sgz) { res.sgz.write(text); res.sgz.flush(zlib.constants.Z_SYNC_FLUSH); } else res.write(text);
+  } catch (e) { /* 连接已断 */ }
+}
+function sseEnd(res) { try { if (res.sgz) res.sgz.end(); else res.end(); } catch (e) { /* */ } }
 function subscribe(key, req, res, viewFn, credential, meta = null) {
+  const gzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
     'Connection': 'keep-alive',
     'X-Accel-Buffering': 'no', // 让 nginx 不要缓冲推送
+    ...(gzip ? { 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding' } : {}),
   });
   req.socket.setNoDelay(true);
   req.socket.setKeepAlive(true, 20e3);
-  res.write('retry: 2000\n\n');
+  if (gzip) {
+    res.sgz = zlib.createGzip({ level: 6, memLevel: 7 });
+    res.sgz.on('error', () => { /* 连接已断 */ });
+    res.sgz.pipe(res);
+    res.on('close', () => res.sgz.destroy());
+  }
+  const head = 'retry: 2000\n\n';
+  if (res.sgz) { res.sgz.write(head); res.sgz.flush(zlib.constants.Z_SYNC_FLUSH); } else res.write(head);
   const sub = { res, viewFn, credential, meta, last: '' };
   let set = subs.get(key); if (!set) subs.set(key, set = new Set());
   set.add(sub);
@@ -339,12 +358,12 @@ function closeCredential(key, credential, why) {
   if (set) for (const sub of set) if (sub.credential === credential) {
     set.delete(sub);
     sseWrite(sub.res, 'gone', JSON.stringify({ reason: why }));
-    sub.res.end();
+    sseEnd(sub.res);
   }
 }
 function closeAll(key, why) {
   const set = subs.get(key); if (!set) return;
-  for (const sub of set) { sseWrite(sub.res, 'gone', JSON.stringify({ reason: why })); try { sub.res.end(); } catch (e) { /* */ } }
+  for (const sub of set) { sseWrite(sub.res, 'gone', JSON.stringify({ reason: why })); sseEnd(sub.res); }
   subs.delete(key);
 }
 // 心跳：每15秒一次，防止运营商/代理把“安静”的连接掐掉，前端也靠它判断连接是否还活着
@@ -941,6 +960,26 @@ function cleanCards(list) {
     plus: !!c.plus,
   })).filter(c => c.id && c.name);
 }
+// ---- 我的卡（账号里存的幻身卡＋篡者卡，开小对战直接用） ----
+const CARD_MAX = 40;
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v || 0)));
+function cleanServant(sv) {
+  if (!sv || typeof sv !== 'object') fail(400, '幻身卡格式不对');
+  if (JSON.stringify(sv).length > 150e3) fail(400, '幻身卡太大了');
+  const abilities = (Array.isArray(sv.abilities) ? sv.abilities : []).slice(0, 16).filter(a => a && typeof a === 'object').map(a => ({
+    name: str(a.name, 80), body: str(a.body, 6000), fx: str(a.fx, 4000), type: ['skill', 'noble', 'class'].includes(a.type) ? a.type : 'skill',
+    hr: !!a.hr, character: str(a.character, 80), opt: str(a.opt, 10) })).filter(a => a.name);
+  if (!abilities.some(a => a.type !== 'class')) fail(400, '幻身卡里没有能力');
+  const at = sv.attrs || {}, tc = sv.tactic || {};
+  return { trueName: str(sv.trueName, 40), cls: str(sv.cls, 20), attrs: Object.fromEntries(['str', 'end', 'agi', 'mag', 'luk'].map(k => [k, clampN(at[k], 0, 20)])),
+    tactic: Object.fromEntries(['r', 'g', 'b'].map(k => [k, clampN(tc[k], 0, 60)])), abilities };
+}
+function cardSummary(c) {
+  return { id: c.id, name: c.name, cls: c.servant.cls, trueName: c.servant.trueName, hasUsurper: !!c.usurper, usurperName: c.usurper ? str(c.usurper.name || c.usurper.title, 40) : '', at: c.at,
+    abilities: c.servant.abilities.filter(a => a.type !== 'class').map(a => ({ name: a.name, type: a.type, body: a.body })), attrs: c.servant.attrs };
+}
+function myCard(acc, id) { const c = (acc.cards || {})[str(id, 60)]; if (!c) fail(404, '合集里没有这张卡'); return c; }
+
 function capCheck(map, limit) {
   if (map.size < limit) return;
   // 先清理很久没人碰的私人房间/对局
@@ -1141,6 +1180,63 @@ const routes = {
     for (const s of acc.sessions || []) sessIdx.delete(s.h);
     acc.sessions = [];
     return { session: newSession(acc) }; // 改密码后其他设备全部下线
+  },
+
+  // --- 我的卡 ---
+  'POST /api/account/cards': (b) => {
+    const acc = needAccount(b.session);
+    return { cards: Object.values(acc.cards || {}).sort((x, y) => y.at - x.at).map(cardSummary) };
+  },
+  // 存一张卡：key 相同（同一个房间的同一个座位）就更新那一张；只带篡者卡时补到已存的那张上
+  'POST /api/account/cards/save': (b) => {
+    const acc = needAccount(b.session); acc.cards = acc.cards || {};
+    const key = str(b.key, 60) || shortId('C');
+    const old = acc.cards[key];
+    if (!b.servant && !old) fail(400, '先完成幻身建卡');
+    const servant = b.servant ? cleanServant(b.servant) : old.servant;
+    const usurper = b.usurper ? cleanUsurper(b.usurper) : old ? old.usurper : null;
+    if (!old && Object.keys(acc.cards).length >= CARD_MAX) fail(409, `合集最多存 ${CARD_MAX} 张卡，先删掉几张`);
+    const name = str(b.name, 30) || (old && old.name) || [servant.trueName.replace(/[（(][^（）()]*[）)]\s*$/, ''), servant.cls].filter(Boolean).join(' · ').slice(0, 30) || '未命名'; // 默认名：真名（去掉括号里的出处）· 职阶
+    acc.cards[key] = { id: key, name, servant, usurper, at: Date.now(), src: old ? old.src : str(b.src, 40) };
+    markDirty('account', acc.id);
+    return { card: cardSummary(acc.cards[key]) };
+  },
+  'POST /api/account/cards/rename': (b) => {
+    const acc = needAccount(b.session); const c = myCard(acc, b.id);
+    c.name = str(b.name, 30).trim() || c.name; markDirty('account', acc.id);
+    return { card: cardSummary(c) };
+  },
+  'POST /api/account/cards/delete': (b) => {
+    const acc = needAccount(b.session); myCard(acc, b.id);
+    delete acc.cards[str(b.id, 60)]; markDirty('account', acc.id);
+    return { ok: true };
+  },
+  // 小对战：自己的一张卡对合集里选的几张（AI 操作），场上能力和地点大奖从素材库里随机
+  'POST /api/quick/game': (b, ctx) => {
+    const acc = needAccount(b.session);
+    checkCreateRate(ctx.ip); capCheck(games, LIMITS.games);
+    const mine = myCard(acc, b.mine);
+    const foes = (Array.isArray(b.foes) ? b.foes : []).slice(0, 6).map(id => myCard(acc, id));
+    if (!foes.length) fail(400, '至少选一张卡当对手');
+    const mode = ['su', 's', 'u'].includes(b.mode) ? b.mode : 'su';
+    const mapId = Gm.MAPS[b.mapId] ? b.mapId : 'chains';
+    const locs = shuffled(Gm.MAPS[mapId].nodes.map(n => n.id));
+    const defUs = i => ({ name: '篡者', attrs: { str: 1, end: 1, mag: 1, act: 2 }, style: ['r', 'g', 'b'][i % 3] });
+    const groups = [mine].concat(foes).map((c, i) => ({ name: (i ? 'AI·' : '') + c.name, start: locs[i % locs.length],
+      servant: clone(c.servant), usurper: c.usurper ? clone(c.usurper) : defUs(i) }));
+    const libCards = Object.values(library.cards || {});
+    const item = c => ({ name: c.name, body: c.body, fx: c.fx || '', type: c.type, hr: c.hr, character: c.character });
+    const pool = shuffled(libCards.filter(c => !c.location)).slice(0, 40).map(item);
+    const prizes = libCards.filter(c => c.location).map(c => ({ ...item(c), location: c.location }));
+    const g = Gm.newGame({ id: shortId('G'), name: '小对战', mapId, groups, prizes, pool });
+    g.groups.forEach((x, i) => { x.bot = i === 0 ? { s: !mode.includes('s'), u: !mode.includes('u') } : { s: true, u: true }; });
+    g.solo = { group: 'g0', roles: mode.split('') };
+    Gm.act(g, { gm: true }, { type: 'start' });
+    const t = token();
+    const game = { id: g.id, name: g.name, private: true, owner: t, state: g, tokens: { [t]: { group: 'g0', roles: g.solo.roles, name: acc.name } }, players: { g0: g.solo.roles.map(r => ({ name: acc.name, role: r })) }, solo: g.solo, createdAt: Date.now() };
+    games.set(game.id, game); touchGame(game);
+    accRemember(acc, 'games', game.id, { token: t, group: 'g0', role: g.solo.roles[0] });
+    return { id: game.id, token: t, group: 'g0', roles: g.solo.roles };
   },
 
   // --- 轮抓房间 ---
@@ -1397,7 +1493,9 @@ function clientIp(req) {
 function servePage(req, res, page) {
   const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'ETag': page.etag, 'X-Content-Type-Options': 'nosniff', 'Vary': 'Accept-Encoding' };
   if (req.headers['if-none-match'] === page.etag) { res.writeHead(304, headers); return res.end(); }
-  if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { headers['Content-Encoding'] = 'gzip'; res.writeHead(200, headers); return res.end(req.method === 'HEAD' ? undefined : page.gz); }
+  const ae = req.headers['accept-encoding'] || '';
+  if (page.br && /\bbr\b/.test(ae)) { headers['Content-Encoding'] = 'br'; res.writeHead(200, headers); return res.end(req.method === 'HEAD' ? undefined : page.br); }
+  if (/\bgzip\b/.test(ae)) { headers['Content-Encoding'] = 'gzip'; res.writeHead(200, headers); return res.end(req.method === 'HEAD' ? undefined : page.gz); }
   res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : page.raw);
 }
 function serveIndex(req, res) { return servePage(req, res, INDEX); }
@@ -1468,7 +1566,7 @@ server.listen(CFG.port, CFG.host, () => {
 function shutdown(sig) {
   console.log(`收到 ${sig}，存盘后退出`);
   flush(); store.close();
-  for (const key of subs.keys()) for (const sub of subs.get(key)) { try { sub.res.end(); } catch (e) { /* */ } }
+  for (const key of subs.keys()) for (const sub of subs.get(key)) { sseEnd(sub.res); }
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
 }

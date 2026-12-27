@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up shengbeisha saves every day at 04:30 Beijing time
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Asia/Shanghai
+# 服务器关机错过了时间，开机后补跑一次
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

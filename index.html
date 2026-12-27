@@ -967,6 +967,12 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 
 /* ========= 对局 8:2 布局 ========= */
 body[data-tab=game] main{max-width:1800px}
+.mycards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;margin-top:16px}
+.mycard,.myquick{border:1px solid var(--line2);border-radius:10px;padding:14px 16px;background:var(--table2);gap:8px}
+.mycard>.row{flex-wrap:nowrap;align-items:flex-start;gap:6px}.mycard h3{flex:1;font-size:16px;line-height:1.4}
+.mycard details summary{cursor:pointer;color:var(--muted);font-size:13px}
+.mycard .myab{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.myquick{margin:10px 0;max-width:980px}.myquick label{display:inline-flex;gap:6px;align-items:center;margin-right:14px}.myquick .chk{margin-right:16px}
 .glay{display:grid;grid-template-columns:minmax(0,4fr) minmax(260px,1fr);gap:28px;align-items:start}
 @media(max-width:1000px){.glay{grid-template-columns:1fr}}
 .gmain{display:flex;flex-direction:column;gap:18px;min-width:0}
@@ -12036,7 +12042,7 @@ body[data-tab=game] main{max-width:1800px}
   function setMode(m) {
     if (m !== 'room' && m !== 'solo') return;
     if (S.mode !== m) {
-      if (S.tab !== 'lib') S.modeTab[S.mode] = S.tab;
+      if (S.tab !== 'lib' && S.tab !== 'cards') S.modeTab[S.mode] = S.tab;
       S.mode = m; S.sel = null; S.peekId = null; S.keepSel = [];
       S.tab = S.modeTab[m] || (m === 'room' ? 'online' : 'draft');
     }
@@ -12434,10 +12440,10 @@ body[data-tab=game] main{max-width:1800px}
     const sel = keepId ? [ae.selectionStart, ae.selectionEnd] : null;
     $('#top').innerHTML = `
       <div class="brand"><b>时缝之战</b><span>圣杯杀</span></div>
-      <nav class="tabs modes" aria-label="模式">${modeHTML()}${libTab()}${reviewTab()}${deduceTab()}</nav>
+      <nav class="tabs modes" aria-label="模式">${modeHTML()}${libTab()}${cardsTab()}${reviewTab()}${deduceTab()}</nav>
       <div class="conn ${isOnline() && S.connected ? 'on' : ''}"><i></i>${isOnline() ? `${S.online.solo ? '单人（服务器运算）' : `联机 · 房间 ${esc(S.online.room)}`}${S.online.gm ? ` · ${S.online.gmSpectate ? 'GM观战' : 'GM'}` : ''}${S.connected ? '' : ' · 重连中…'}` : S.mode === 'room' ? '联机大厅' : '单机 · 本地'}${ph ? ' · ' + ph : ''}</div>
       ${accountCorner()}
-      ${S.tab === 'lib' ? '' : `<nav class="tabs subnav" aria-label="${S.mode === 'room' ? '房间流程' : '单人流程'}">${navHTML(d)}</nav>`}`;
+      ${S.tab === 'lib' || S.tab === 'cards' ? '' : `<nav class="tabs subnav" aria-label="${S.mode === 'room' ? '房间流程' : '单人流程'}">${navHTML(d)}</nav>`}`;
     setTopH();
     // 顶栏高度会随窗口宽度变（手机上两行）：变了就重新量，吸顶的东西才贴得住
     if (!setTopH.ro && window.ResizeObserver) { setTopH.ro = new ResizeObserver(setTopH); setTopH.ro.observe($('#top')); }
@@ -12514,7 +12520,7 @@ body[data-tab=game] main{max-width:1800px}
     S.renderPending = false;
     renderTop();
     setTimeout(classDraftAnim, 0);
-    const fn = { lib: renderLib, draft: renderDraft, build: renderBuild, usurper: renderUsurper, online: renderOnline, game: () => window.SGGameUI ? SGGameUI.render() : '' }[S.tab] || renderDraft;
+    const fn = { lib: renderLib, draft: renderDraft, build: renderBuild, usurper: renderUsurper, online: renderOnline, cards: renderCards, game: () => window.SGGameUI ? SGGameUI.render() : '' }[S.tab] || renderDraft;
     const scroll = window.scrollY;
     const previousReader = $('#main .rcard[data-focus]');
     const readerScroll = previousReader?.scrollTop;
@@ -13026,7 +13032,7 @@ body[data-tab=game] main{max-width:1800px}
   // 顶部第一行：两种模式。房间 = 联网，单人 = 本地，各自有自己的进度
   function modeHTML() {
     const showRoom = S.server || roomLive();
-    const m = (k, n, note) => `<button class="tab mode ${S.mode === k && S.tab !== 'lib' ? 'on' : ''}" data-a="mode" data-k="${k}">${n}${note ? `<small>${esc(note)}</small>` : ''}</button>`;
+    const m = (k, n, note) => `<button class="tab mode ${S.mode === k && S.tab !== 'lib' && S.tab !== 'cards' ? 'on' : ''}" data-a="mode" data-k="${k}">${n}${note ? `<small>${esc(note)}</small>` : ''}</button>`;
     const roomNote = roomLive() && !S.online.solo ? S.online.room : '';
     const soloNote = S.draft && S.draft.phase !== 'done' ? '进行中' : '';
     return (showRoom ? m('room', '房间', roomNote) : '') + m('solo', '单人', soloNote);
@@ -13034,6 +13040,9 @@ body[data-tab=game] main{max-width:1800px}
   function libTab() {
     const showLib = !roomFlow() || S.online?.gm || !!S.gmIdentity;
     return showLib && !(isOnline() && S.online?.watch) ? `<button class="tab lib ${S.tab === 'lib' ? 'on' : ''}" data-a="tab" data-k="lib" title="${S.tab === 'lib' ? '回到进入素材库前的页面' : '打开素材库'}">${S.tab === 'lib' ? '← 返回' : '素材库'}</button>` : '';
+  }
+  function cardsTab() {
+    return S.server ? `<button class="tab lib ${S.tab === 'cards' ? 'on' : ''}" data-a="tab" data-k="cards" title="${S.tab === 'cards' ? '回到进入我的卡前的页面' : '我建过的卡，开小对战'}">${S.tab === 'cards' ? '← 返回' : '我的卡'}</button>` : '';
   }
   function reviewTab() {
     return `<a class="tab side" href="review.html" target="_blank" rel="noopener" title="打开轮抓回顾（导入导出的包记录 TXT / JSON）">轮抓回顾</a>`;
@@ -14045,6 +14054,49 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     return sl;
   }
   const SLOT_N = { martial: '武术', spell: '法术', item: '道具', eye: '魔眼', obsess: '执念', nobleLv: '宝具级能力' };
+  // ---------- 我的卡：账号里存的幻身卡＋篡者卡（自动存，开小对战直接用） ----------
+  const myKey = d => (isOnline() ? S.online.room : d.id) + ':' + mySeat();
+  function myServant() {
+    const d = cur(), me = mySeat(); if (!d || me == null || !d.seats[me]) return null;
+    const s = d.seats[me], b = bd(d, me), cls = R.classes.find(c => c.id === b.cls), abilities = [];
+    if (cls) cls.abilities.forEach(a => abilities.push({ name: a.name, body: a.text, type: 'class', opt: a.name === '狂化' ? b.berserkColor : a.name === '阵地作成' ? b.casterOpt : '' }));
+    (s.kept || []).forEach(id => { const c = d.cards[id]; if (c) abilities.push({ name: c.name, body: c.body, fx: c.fx || '', type: c.type, hr: c.hr, character: c.character }); });
+    return abilities.some(a => a.type !== 'class') ? { trueName: b.trueName, cls: b.cls, attrs: b.attrs, tactic: b.tactic, abilities } : null;
+  }
+  async function saveMyCard(o = {}) {
+    if (!S.server || !S.account) return false;
+    const d = cur(); if (!d || mySeat() == null) return false;
+    const body = { key: myKey(d), src: isOnline() && !S.online.solo ? '房间 ' + S.online.room : '单人轮抓' };
+    if (o.servant) body.servant = o.servant; if (o.usurper) body.usurper = o.usurper;
+    try { await api('/api/account/cards/save', body); S.myCards = undefined; return true; }
+    catch (e) { if (!o.quiet) toast(e.message, 1); return false; }
+  }
+  function renderCards() {
+    if (!S.server) return '<p class="muted">要连上服务器才能用「我的卡」。</p>';
+    if (!S.account) return `<div class="panel col" style="max-width:560px"><h2 style="margin:0">我的卡</h2><p class="muted">登录账号后，你在房间或单人轮抓里建好的幻身卡、篡者卡会自动存在这里，之后可以直接拿来开小对战。</p><div><button class="btn pri" data-a="accToggle">登录 / 注册</button></div></div>`;
+    if (S.myCards === undefined) {
+      S.myCards = null;
+      api('/api/account/cards', {}).then(j => { S.myCards = j.cards; }).catch(e => { S.myCards = []; toast(e.message, 1); }).then(() => { if (S.tab === 'cards') render(); });
+    }
+    const L = S.myCards;
+    if (!L) return '<p class="muted" role="status">正在读取我的卡…</p>';
+    const maps = Object.values((window.SGMaps || {}).MAPS || {});
+    const card = c => `<article class="panel col mycard">
+        <div class="row"><h3 style="margin:0">${esc(c.name)}</h3><span class="sp"></span><button class="btn sm ghost" data-a="myRename" data-k="${esc(c.id)}">改名</button><button class="btn sm ghost danger" data-a="myDel" data-k="${esc(c.id)}">删除</button></div>
+        <div class="small muted">${esc(c.cls || '无职阶')}${c.trueName ? ' · 真名 ' + esc(c.trueName) : ''} · 篡者：${c.hasUsurper ? esc(c.usurperName || '已存') : '没存（用默认篡者）'} · ${new Date(c.at).toLocaleDateString()}</div>
+        <details><summary>${c.abilities.length} 项能力：${esc(c.abilities.map(a => a.name).join('、'))}</summary>${c.abilities.map(a => `<div class="myab"><b>${esc(a.name)}</b>${a.type === 'noble' ? ' <span class="pill">宝具</span>' : ''}<div class="small">${fmtBody(a.body)}</div></div>`).join('')}</details></article>`;
+    const quick = L.length ? `<section class="panel col myquick"><h3 style="margin:0">开小对战</h3>
+        <div class="small muted">用你的一张卡，对合集里选的几张卡（都由 AI 操作）。可以选同一张卡打镜像。</div>
+        <div class="row wrap"><label>我用 <select id="qmine">${L.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>
+        <label>地图 <select id="qmap">${maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
+        <label>我来操作 <select id="qmode"><option value="su">幻身＋篡者</option><option value="s">只操作幻身</option><option value="u">只操作篡者</option></select></label></div>
+        <div class="small muted">对手（可多选，最多 6 个）</div>
+        <div class="row wrap">${L.map(c => `<label class="chk"><input type="checkbox" class="qfoe" value="${esc(c.id)}"> ${esc(c.name)}</label>`).join('')}</div>
+        <div><button class="btn pri" data-a="myQuick">开始小对战</button></div></section>` : '';
+    return `<div class="row" style="margin-bottom:6px"><h2>我的卡</h2><span class="small muted">${L.length}/40</span><span class="sp"></span><button class="btn" data-a="myRefresh">刷新</button></div>
+      <p class="small muted">在房间或单人轮抓里提交幻身卡时会自动存进来；提交篡者卡、或者在「篡者建卡」页点「存进我的卡」，会把篡者补到同一张卡上。</p>
+      ${quick}${L.length ? `<div class="mycards">${L.map(card).join('')}</div>` : '<p class="muted">还没有存过卡。去轮抓建一张吧。</p>'}`;
+  }
   function renderUsurper() {
     const u = S.usurper;
     const a = R.archetypes.find(x => x.name === u.arch) || R.archetypes[0];
@@ -14057,7 +14109,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     const slotList = [];
     for (const k in sl) for (let i = 0; i < sl[k]; i++) slotList.push({ k, i, id: k + i });
     const dd = cur(); const usTop = dd && ['building', 'done'].includes(dd.phase) ? flowBar(dd) + nextStepHTML(dd) : '';
-    return usTop + `<div class="row" style="margin-bottom:6px"><h2>篡者建卡</h2><span class="sp"></span><button class="btn pri" data-a="usTxt">导出 txt</button><button class="btn danger" data-a="usReset">清空</button></div>
+    return usTop + `<div class="row" style="margin-bottom:6px"><h2>篡者建卡</h2><span class="sp"></span>${S.server && S.account && dd && ['building', 'done'].includes(dd.phase) ? '<button class="btn" data-a="mySaveUs">存进我的卡</button>' : ''}<button class="btn pri" data-a="usTxt">导出 txt</button><button class="btn danger" data-a="usReset">清空</button></div>
       <div class="sub">篡者不参加轮抓。属性由GM动态调整，这里填的是申请值；槽位按范型自动计算。${roomFlow() ? '填好后提交给这个房间的对局（GM开对局后才能提交）；' : '开单人对局时会带上这里填的篡者；'}草稿只保存在这台设备的浏览器里。</div>
       <div class="split"><div class="col">
         <div class="panel col"><h3 style="margin:0">人设资料</h3>
@@ -14209,7 +14261,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     mode(t) {
       const m = t.dataset.k;
       // 素材库是单独的页：点模式按钮就离开它，回到这个模式原来那一页
-      if (S.tab === 'lib') S.tab = (S.modeTab && S.modeTab[m]) || (m === 'solo' ? 'draft' : 'online');
+      if (S.tab === 'lib' || S.tab === 'cards') S.tab = (S.modeTab && S.modeTab[m]) || (m === 'solo' ? 'draft' : 'online');
       setMode(m);
       if (S.mode === 'room' && S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0);
     },
@@ -14217,13 +14269,12 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       const k = t.dataset.k;
       if (k === 'online') setMode('room');
       // 点「素材库」进去；再点一次（按钮显示「返回」）回到原页面
-      if (k === 'lib') {
-        if (S.tab === 'lib') {
+      if (k === 'lib' || k === 'cards') { // 我的卡和素材库一样是单独的页
+        if (S.tab === k) {
           S.tab = (S.modeTab && S.modeTab[S.mode]) || (S.mode === 'solo' ? 'draft' : 'online');
         } else {
-          S.modeTab[S.mode] = S.tab;
-          LS.set('modeTab', S.modeTab);
-          S.tab = 'lib';
+          if (S.tab !== 'lib' && S.tab !== 'cards') { S.modeTab[S.mode] = S.tab; LS.set('modeTab', S.modeTab); }
+          S.tab = k; if (k === 'cards') S.myCards = undefined;
         }
       } else S.tab = k;
       LS.set('tab', S.tab); if (S.tab === 'online' && S.server) refreshRooms(); render(); window.scrollTo(0, 0);
@@ -14324,7 +14375,12 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       b.attrs[k] = v; saveBD(); render();
     },
     tac(t) { const d = cur(); const b = bd(d, mySeat()); const k = t.dataset.k; const v = b.tactic[k] + (+t.dataset.v); if (v < 6) return toast('每种色卡至少6张'); if (v > 12) return; b.tactic[k] = v; saveBD(); render(); },
-    buildSubmit() { const d = cur(); dispatch({ type: 'build', build: bd(d, mySeat()), submit: true }); },
+    buildSubmit() {
+      const d = cur(); const sv = myServant();
+      Promise.resolve(dispatch({ type: 'build', build: bd(d, mySeat()), submit: true })).then(ok => {
+        if (ok !== false && sv) saveMyCard({ servant: sv, quiet: true }).then(x => { if (x) toast('幻身卡已存进「我的卡」'); });
+      });
+    },
     buildEdit() { const d = cur(); dispatch({ type: 'build', build: Object.assign({}, bd(d, mySeat())), submit: false }); },
     copySheet(t) { copy(E.exportServant(cur(), +t.dataset.i)); },
     txtSheet(t) { const d = cur(); const i = +t.dataset.i; const m = E.servantSheet(d, i); downloadTxt(`${m.title || d.seats[i].name}_幻身卡.txt`, E.servantText(m)); },
@@ -14645,7 +14701,29 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
         SGGameUI.enterGame({ game: j.id, gm: true }); S.tab = 'game'; LS.set('tab', 'game'); toast('对局已开始，房间里的人会自动进入'); render();
       } catch (e) { toast(e.message, 1); }
     },
-    roomSubmitUsurper() { dispatch({ type: 'setUsurper', usurper: SGGameUI.usurperFromTab() }).then(ok => { if (ok) toast('篡者卡已提交'); }); },
+    roomSubmitUsurper() { const us = SGGameUI.usurperFromTab(); dispatch({ type: 'setUsurper', usurper: us }).then(ok => { if (ok) { toast('篡者卡已提交'); saveMyCard({ servant: myServant(), usurper: us, quiet: true }); } }); },
+    myRefresh() { S.myCards = undefined; render(); },
+    async mySaveUs() { if (await saveMyCard({ servant: myServant(), usurper: SGGameUI.usurperFromTab() })) toast('已存进「我的卡」'); },
+    async myRename(t) {
+      const c = (S.myCards || []).find(x => x.id === t.dataset.k); if (!c) return;
+      const n = await ask('新名字（30 字以内）', { title: '改名', input: c.name, yes: '保存' }); if (!n) return;
+      try { await api('/api/account/cards/rename', { id: c.id, name: n }); S.myCards = undefined; render(); } catch (e) { toast(e.message, 1); }
+    },
+    async myDel(t) {
+      const c = (S.myCards || []).find(x => x.id === t.dataset.k); if (!c) return;
+      if (!(await ask(`从「我的卡」里删掉「${c.name}」？删了找不回来。`, { danger: true, yes: '删除' }))) return;
+      try { await api('/api/account/cards/delete', { id: c.id }); S.myCards = undefined; render(); toast('已删除'); } catch (e) { toast(e.message, 1); }
+    },
+    async myQuick() {
+      const foes = [...document.querySelectorAll('.qfoe:checked')].map(x => x.value);
+      if (!foes.length) { toast('至少选一个对手', 1); return; }
+      const mode = $('#qmode').value;
+      try {
+        const j = await api('/api/quick/game', { mine: $('#qmine').value, foes, mapId: $('#qmap').value, mode });
+        SGGameUI.enterGame({ game: j.id, token: j.token, group: j.group, role: mode[0], solo: { roles: j.roles } });
+        S.tab = 'game'; LS.set('tab', 'game'); render(); window.scrollTo(0, 0);
+      } catch (e) { toast(e.message, 1); }
+    },
     roomGameGo() {
       const v = S.view; if (!v || !v.game || (!S.online.gm && (!v.gameStarted || !v.gameSeat))) return;
       SGGameUI.enterGame(S.online.gm ? { game: v.game, gm: true } : { game: v.game, token: v.gameSeat.token, group: v.gameSeat.group, role: 's' });
@@ -14928,7 +15006,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
   });
 
   // 给对局模块用的公共工具
-  window.SGUI = { S, LS, esc, fmtBody, cardColor, cn, modal, toast, ask, copy, exportText, api, live, setConn, render, usurperModel, usurperSlots, cur, isOnline, gmCanManage, gmCanDelete, needLogin, sessQ };
+  window.SGUI = { saveMyCard, myServant, S, LS, esc, fmtBody, cardColor, cn, modal, toast, ask, copy, exportText, api, live, setConn, render, usurperModel, usurperSlots, cur, isOnline, gmCanManage, gmCanDelete, needLogin, sessQ };
   // ---------------- 启动 ----------------
   render();
   async function bootConnection() {
@@ -14967,8 +15045,8 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     if (!S.server && S.draft) S.tab = 'draft';
     if (S.server && !isOnline() && !invitedRoom && LS.get('tab', null) === 'game' && LS.get('gameOnline', null)) S.tab = 'game';
     // 旧版本可能把已经下线的页面（比如 tuto）存进了本地：读回来时丢掉
-    const KNOWN_TABS = ['lib', 'draft', 'build', 'usurper', 'online', 'game'];
-    if (!KNOWN_TABS.includes(S.tab)) S.tab = S.mode === 'solo' ? 'draft' : 'online';
+    const KNOWN_TABS = ['lib', 'draft', 'build', 'usurper', 'online', 'game', 'cards'];
+    if (!KNOWN_TABS.includes(S.tab) || (S.tab === 'cards' && !S.server)) S.tab = S.mode === 'solo' ? 'draft' : 'online';
     for (const k of Object.keys(S.modeTab || {})) if (!KNOWN_TABS.includes(S.modeTab[k])) delete S.modeTab[k];
     LS.set('tab', S.tab);
     S.loadingServer = false; S.booting = false; render();
@@ -16796,6 +16874,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
         try {
           const j = await api('/api/solo/game', { room: S.online.room, token: S.online.token, seat: me, mode, count: n, mapId: q('#smap'), usurper: us });
           GS.online = { game: j.id, token: j.token, group: j.group, role: mode[0], solo: { roles: j.roles } }; LS.set('gameOnline', GS.online);
+          X.saveMyCard({ servant: X.myServant(), usurper: us, quiet: true }); // 存进「我的卡」
           GS.as = 'g0:' + mode[0]; LS.set('gameAs', GS.as); GS.view = null; connect(); rerender();
         } catch (e) { toast(e.message, 1); }
         return;

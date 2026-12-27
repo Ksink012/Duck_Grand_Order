@@ -1,0 +1,15 @@
+[Unit]
+Description=Shengbeisha daily save backup
+After=shengbeisha.service
+
+[Service]
+Type=oneshot
+# 和游戏服务同一个用户：快照时不会在存档目录里留下别的用户的文件
+User=shengbeisha
+EnvironmentFile=/etc/shengbeisha.env
+ExecStart=/usr/local/bin/node /opt/shengbeisha/server/tools/backup.js --out /var/backups/shengbeisha --keep 30
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/shengbeisha /var/backups/shengbeisha
