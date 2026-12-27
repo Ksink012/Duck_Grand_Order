@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 # 服务器上的脚本必须是 LF 换行，否则 bash 会报错
-foreach ($f in @('deploy/install.sh')) {
+foreach ($f in @('deploy/install.sh', 'deploy/restore.sh', 'deploy/shengbeisha.service', 'deploy/shengbeisha-backup.service', 'deploy/shengbeisha-backup.timer')) {
   $t = [IO.File]::ReadAllText($f) -replace "`r`n", "`n"
   [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding $false))
 }
