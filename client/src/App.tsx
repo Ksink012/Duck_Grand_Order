@@ -9,6 +9,8 @@ import { usePresentationStore as presentation } from './stores/presentation'
 import { useInteractionStore as ui } from './stores/interaction'
 import { localSession } from './runtime/LocalSession'
 import { leaveToLobby } from './runtime/sessionController'
+import { recordMatchSnapshot } from './runtime/matchArchive'
+import { syncTurnNotification } from './runtime/turnNotifier'
 import { findMyBattle, findMyGroup, mine, roles, targetOf, readableError } from './ui/common/uiHelpers'
 import { run, ToastHost } from './ui/common/Controls'
 import { zh } from './ui/common/labels'
@@ -34,6 +36,8 @@ import { StageLabModal } from './ui/modals/StageLabModal'
 import { ClaimBar, ClaimModal, claimsOf } from './ui/modals/ClaimModals'
 import { UnitDrawer } from './ui/modals/UnitDrawer'
 import { TrueNameModal } from './ui/modals/TrueNameModal'
+import { ShortcutHelpModal } from './ui/modals/ShortcutHelpModal'
+import { ReplayModal } from './ui/modals/ReplayModal'
 
 class ErrorBoundary extends Component<{ children: ReactNode }> {
   state = { failed: false }
@@ -73,7 +77,7 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
   const post = b?.post?.[v.me ?? '']
   const recap = b?.over && unlocked && post && (post.retreat === null || post.replaced === null)
   const { selectedAbility: a, pileView, keyModalOpen, stageLabOpen, logOpen, gmDrawerOpen } = ui()
-  const { claim, unitPanel, trueNameOpen } = ui()
+  const { claim, unitPanel, trueNameOpen, shortcutHelpOpen, replayOpen } = ui()
   const ab = a && me?.units[a.unit].abilities?.find((ab) => ab.id === a.abilityId)
   // A field strike can itself be holding an ask. Never mask its response with askHold.
   const required = ask ? (
@@ -113,7 +117,10 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
         <div className="terminal panel stack">
           <h2>{zh(v.winner?.name) || '对局结束'}</h2>
           {zh(v.winner?.why)}
-          <button onClick={leaveToLobby}>返回大厅</button>
+          <div className="row">
+            <button onClick={() => ui.getState().setReplayOpen(true)}>回放与战绩</button>
+            <button onClick={leaveToLobby}>返回大厅</button>
+          </div>
         </div>
       )}
       {!lab && v.phase === 'end' && !required && (
@@ -145,6 +152,10 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
           <KeyModal v={v} />
         ) : gmDrawerOpen ? (
           <GmDrawer v={v} />
+        ) : replayOpen ? (
+          <ReplayModal currentView={v} close={() => ui.getState().setReplayOpen(false)} />
+        ) : shortcutHelpOpen ? (
+          <ShortcutHelpModal close={() => ui.getState().setShortcutHelpOpen(false)} />
         ) : logOpen ? (
           <LogDrawer v={v} />
         ) : me && trueNameOpen ? (
@@ -165,6 +176,12 @@ export default function App() {
   const { gameView, roomView, error, setError } = auth()
   const view = presentation((s) => s.displayView)
   const current = gameView && view?.id === gameView.id ? view : gameView
+  useEffect(() => {
+    if (current) recordMatchSnapshot(current)
+  }, [current])
+  useEffect(() => {
+    syncTurnNotification(current ?? null, roomView ?? null)
+  }, [current, roomView])
   useEffect(() => {
     if (!error) return
     const timer = window.setTimeout(() => setError(null), 4500)
@@ -195,7 +212,7 @@ export default function App() {
           <Game stage={stage} v={current} />
         </ErrorBoundary>
       ) : roomView ? (
-        // 选落点时轮抓界面只是藏起来，返回后填过的篡者还在
+        // 选落点时轮抓界面只是藏起来，返回后填过的御主还在
         <div hidden={!!landing}>
           <DraftScreen d={roomView} opts={opts} onLanding={(opts, begin) => setLanding({ opts, begin })} />
         </div>

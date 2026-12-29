@@ -15,33 +15,88 @@ import { HostControls } from './HostControls'
 import { WatchRatingBar } from './WatchRatingBar'
 import { CardExportModal } from './CardExportModal'
 import { classes, zh } from '../common/labels'
+type ClassAbility = { name: string; text: string }
+type ClassDef = { id: string; label?: string; zh?: string; abilities?: ClassAbility[] }
+
 function Wishes() {
   const { E, R } = getEngines()
   const n = E.wishCount()
+  const allClasses: ClassDef[] = R.classes ?? []
   const [list, set] = useState<string[]>([])
+  const [inspectId, setInspectId] = useState<string>(allClasses[0]?.id ?? 'Saber')
+  const inspected = allClasses.find((c) => c.id === inspectId) ?? allClasses[0]
   return (
     <div className="stack">
-      <h3>按顺序选择 {n} 个职阶</h3>
       <div className="row">
-        {R.classes.map(({ id }: { id: string }) => (
-          <button
-            key={id}
-            aria-pressed={list.includes(id)}
-            disabled={list.length === n && !list.includes(id)}
-            onClick={() => set(toggle(list, id))}
-          >
-            <img className="crest" alt="" src={classIconUrl(id)} />
-            {classes[id]} {list.includes(id) && list.indexOf(id) + 1}
+        <h3>按顺序选择 {n} 个职阶</h3>
+        <span className="spacer" />
+        <small>悬停或点击查看完整职阶技能</small>
+      </div>
+      {inspected && (
+        <section className="class-preview panel stack" aria-live="polite">
+          <div className="row">
+            <img className="crest" alt="" src={classIconUrl(inspected.id)} />
+            <b>{classes[inspected.id] || inspected.zh || inspected.id}</b>
+            <small>{inspected.id}</small>
+            {list.includes(inspected.id) && (
+              <span className="badge">第 {list.indexOf(inspected.id) + 1} 志愿</span>
+            )}
+          </div>
+          <div className="class-abilities">
+            {(inspected.abilities ?? []).map((ab) => (
+              <article key={ab.name}>
+                <b>【{ab.name}】</b>
+                <p>{zh(ab.text)}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+      <div className="class-grid">
+        {allClasses.map(({ id, abilities = [] }) => {
+          const rank = list.indexOf(id)
+          const picked = rank >= 0
+          return (
+            <button
+              key={id}
+              className="class-btn"
+              aria-pressed={picked}
+              disabled={list.length === n && !picked}
+              onMouseEnter={() => setInspectId(id)}
+              onFocus={() => setInspectId(id)}
+              onClick={() => {
+                setInspectId(id)
+                set(toggle(list, id))
+              }}
+            >
+              <span className="row">
+                <img className="crest" alt="" src={classIconUrl(id)} />
+                <b>{classes[id] || id}</b>
+                {picked && <span className="badge">{rank + 1}</span>}
+              </span>
+              <small>{abilities.map((a) => a.name).join(' · ') || '暂无技能'}</small>
+            </button>
+          )
+        })}
+      </div>
+      <div className="row">
+        <small>已选志愿 {list.length}/{n}</small>
+        {list.map((id, i) => (
+          <button key={id} aria-label={`移除第 ${i + 1} 志愿「${classes[id] || id}」`}
+            onClick={() => set(list.filter((x) => x !== id))}>
+            {i + 1}. {classes[id] || id} ×
           </button>
         ))}
+        <span className="spacer" />
+        {list.length > 0 && <button onClick={() => set([])}>清空</button>}
+        <button
+          className="primary"
+          disabled={list.length !== n}
+          onClick={() => roomAct({ type: 'wishes', wishes: list })}
+        >
+          提交志愿
+        </button>
       </div>
-      <button
-        className="primary"
-        disabled={list.length !== n}
-        onClick={() => roomAct({ type: 'wishes', wishes: list })}
-      >
-        提交志愿
-      </button>
     </div>
   )
 }
@@ -79,29 +134,35 @@ function Build({ d, opts, onLanding }: { d: RoomView; opts: SoloGameOptions; onL
       onLanding({ ...opts, usurper }, (o) => remoteSession.createSoloGame({ ...o }))
   }
   const sum = (key: string) => Object.values<number>(build[key] ?? {}).reduce((n, x) => n + x, 0)
-  const fields = (key: string, labels: Record<string, string>) => (
-    <div className="row">
-      {Object.entries(labels).map(([k, l]) => (
-        <label key={k}>
-          {l}{' '}
-          <input
-            type="number"
-            min={key === 'attrs' ? 0 : 6}
-            max={key === 'attrs' ? 6 : 12}
-            value={build[key]?.[k] ?? 0}
-            onChange={(e) => set({ ...build, [key]: { ...build[key], [k]: +e.target.value } })}
-          />
-        </label>
-      ))}
-    </div>
-  )
+  const { R } = getEngines()
+  const clsDef: ClassDef | undefined = (R.classes ?? []).find((c: ClassDef) => c.id === build.cls)
+  const attrDefs: Array<{ k: string; n: string; d: string; v: number[] }> = R.servantAttrs?.attrs ?? []
+  const levels: string[] = R.servantAttrs?.levels ?? ['E', 'D', 'C', 'B', 'A', 'A+', 'A++']
+  const attrUsed = sum('attrs')
+  const tacticUsed = sum('tactic')
+  const setAttr = (k: string, lv: number) =>
+    set({ ...build, attrs: { ...(build.attrs ?? {}), [k]: lv } })
+  const setTactic = (k: string, val: number) =>
+    set({ ...build, tactic: { ...(build.tactic ?? {}), [k]: Math.max(6, Math.min(12, val)) } })
   return (
     <section className="stack panel build">
       <div className="row">
-        <h2>幻身 · {classes[build.cls]}</h2>
+        <h2>幻身 · {classes[build.cls] || build.cls}</h2>
         <span className="spacer" />
         <button onClick={fill}>一键填充幻身</button>
       </div>
+      {clsDef?.abilities?.length ? (
+        <div className="class-preview stack">
+          <div className="class-abilities">
+            {clsDef.abilities.map((ab) => (
+              <article key={ab.name}>
+                <b>【{ab.name}】</b>
+                <p>{zh(ab.text)}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <label>
         真名{' '}
         <select value={build.trueName ?? ''} onChange={(e) => set({ ...build, trueName: e.target.value })}>
@@ -111,12 +172,69 @@ function Build({ d, opts, onLanding }: { d: RoomView; opts: SoloGameOptions; onL
           ))}
         </select>
       </label>
-      <b>
-        属性 {sum('attrs')} / {points}
-      </b>
-      {fields('attrs', attrs)}
-      <b>战术牌 {sum('tactic')} / 24</b>
-      {fields('tactic', { r: '红', g: '绿', b: '蓝' })}
+      <div className="row">
+        <b>属性 {attrUsed} / {points}</b>
+        <small>还剩 {Math.max(0, points - attrUsed)} 点</small>
+      </div>
+      <div className="stack">
+        {attrDefs.map(({ k, n, d, v }) => {
+          const cur = Math.max(0, Math.min(levels.length - 1, Number(build.attrs?.[k] ?? 0)))
+          return (
+            <div className="stat-picker" key={k}>
+              <div className="stat-label">
+                <b>{n}</b>
+                <small>
+                  {levels[cur]} · {zh(d)} {v[cur]}
+                </small>
+              </div>
+              <div className="segments">
+                {levels.map((lvName, lv) => {
+                  const tooHigh = attrUsed - cur + lv > points
+                  return (
+                    <button
+                      key={lvName}
+                      aria-pressed={cur === lv}
+                      disabled={tooHigh && cur !== lv}
+                      title={`${lvName} · ${zh(d)} ${v[lv]}`}
+                      onClick={() => setAttr(k, lv)}
+                    >
+                      {lvName}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <div className="row">
+        <b>战术牌 {tacticUsed} / 24</b>
+        <button onClick={() => set({ ...build, tactic: { r: 8, g: 8, b: 8 } })}>均衡 8/8/8</button>
+        <button onClick={() => set({ ...build, tactic: { r: 12, g: 6, b: 6 } })}>主红 12/6/6</button>
+        <button onClick={() => set({ ...build, tactic: { r: 6, g: 12, b: 6 } })}>主绿 6/12/6</button>
+        <button onClick={() => set({ ...build, tactic: { r: 6, g: 6, b: 12 } })}>主蓝 6/6/12</button>
+      </div>
+      <div className="row tactic-picker">
+        {([
+          ['r', '红'],
+          ['g', '绿'],
+          ['b', '蓝'],
+        ] as const).map(([k, l]) => {
+          const val = Number(build.tactic?.[k] ?? 0)
+          return (
+            <div className="row" key={k}>
+              <b>{l}</b>
+              <button aria-label={`减少${l}色战术牌`} disabled={val <= 6} onClick={() => setTactic(k, val - 1)}>
+                −
+              </button>
+              <span className="tactic-val">{val}</span>
+              <button aria-label={`增加${l}色战术牌`} disabled={val >= 12 || tacticUsed >= 24} onClick={() => setTactic(k, val + 1)}>
+                +
+              </button>
+            </div>
+          )
+        })}
+      </div>
       {build.cls === 'Berserker' && (
         <label>
           狂化{' '}
@@ -144,10 +262,10 @@ function Build({ d, opts, onLanding }: { d: RoomView; opts: SoloGameOptions; onL
           </select>
         </label>
       )}
-      <h2>篡者</h2>
+      <h2>御主</h2>
       <small>
         草稿存在这台设备上，下次开局还在。
-        {!local && !d.game && !d.room?.id?.startsWith('S') && '主持人创建对局后才能提交篡者。'}
+        {!local && !d.game && !d.room?.id?.startsWith('S') && '主持人创建对局后才能提交御主。'}
       </small>
       <UsurperBuilder
         u={draft}
@@ -162,7 +280,7 @@ function Build({ d, opts, onLanding }: { d: RoomView; opts: SoloGameOptions; onL
         </button>
       ) : (
         <button className="primary" onClick={start}>
-          {local || d.room?.id?.startsWith('S') ? '开始对战' : d.game ? '提交篡者' : '提交幻身构筑'}
+          {local || d.room?.id?.startsWith('S') ? '开始对战' : d.game ? '提交御主' : '提交幻身构筑'}
         </button>
       )}
     </section>
@@ -197,13 +315,13 @@ export function DraftScreen({ d, opts, onLanding }: { d: RoomView; opts: SoloGam
                 {kindLabel(c.type)} · {c.character} {c.hr ? '· 高稀有' : ''}
               </small>
               <strong>{zh(c.name)}</strong>
-              {zh(c.body)}
+              <div className="paper-body">{zh(c.body)}</div>
             </>
           )
           return action ? (
             <button
               key={id}
-              className="paper"
+              className={'paper' + (c.hr ? ' paper-hr' : '')}
               disabled={action === 'pick' ? !legal.includes(id) : keep.length >= need && !keep.includes(id)}
               aria-pressed={action === 'pick' ? s?.selection === id : keep.includes(id)}
               onClick={() => (action === 'pick' ? pick(id) : set(toggle(keep, id)))}
@@ -211,7 +329,7 @@ export function DraftScreen({ d, opts, onLanding }: { d: RoomView; opts: SoloGam
               {text}
             </button>
           ) : (
-            <article key={id} className="paper">
+            <article key={id} className={'paper' + (c.hr ? ' paper-hr' : '')}>
               {text}
             </article>
           )

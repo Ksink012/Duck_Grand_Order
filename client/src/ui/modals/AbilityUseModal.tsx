@@ -340,7 +340,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
           支付方{' '}
           <select value={payer} onChange={(e) => setPayer(e.target.value as UnitRole)}>
             <option value="s">幻身</option>
-            <option value="u">篡者</option>
+            <option value="u">御主</option>
           </select>
         </label>
       </div>

@@ -74,6 +74,49 @@ function token(cls: string | undefined, own: boolean) {
   return group
 }
 
+function spiritOrb(count: number, size: number) {
+  return plane(size, size, painted(160, 160, c => {
+    c.translate(80, 80)
+    const core = c.createRadialGradient(-6, -10, 6, 0, 0, 61)
+    core.addColorStop(0, '#ffffff')
+    core.addColorStop(0.42, '#bcfff2')
+    core.addColorStop(0.78, '#39bfba')
+    core.addColorStop(1, '#114046')
+    c.beginPath()
+    c.arc(0, 0, 61, 0, Math.PI * 2)
+    c.shadowColor = '#78ffea'
+    c.shadowBlur = 13
+    c.fillStyle = core
+    c.fill()
+    c.shadowBlur = 0
+    c.strokeStyle = '#181214'
+    c.lineWidth = 13
+    c.stroke()
+    c.strokeStyle = '#c6a04b'
+    c.lineWidth = 7
+    c.stroke()
+    if (count > 1) {
+      c.fillStyle = '#181214'
+      c.font = 'bold 86px Georgia, serif'
+      c.textAlign = 'center'
+      c.textBaseline = 'middle'
+      c.fillText(String(count), 0, 4, 92)
+    } else {
+      c.fillStyle = '#fff'
+      c.beginPath()
+      c.moveTo(0, -46)
+      c.lineTo(12, -7)
+      c.lineTo(36, 0)
+      c.lineTo(12, 7)
+      c.lineTo(0, 46)
+      c.lineTo(-12, 7)
+      c.lineTo(-36, 0)
+      c.lineTo(-12, -7)
+      c.fill()
+    }
+  }))
+}
+
 export class MapStage {
   readonly group = new T.Group()
   private readonly theme: MapTheme
@@ -83,6 +126,7 @@ export class MapStage {
   private readonly routes = new Map<string, Route>()
   private readonly textures = new Map<string, T.Texture>()
   private readonly banners = new Map<string, Plate>()
+  private readonly spirits = new Map<string, { mesh: Plate; baseY: number; count: number; phase: number }>()
   private readonly marker = emblem(undefined, 0.43, '/assets/class/Akasha-Key.png')
   private hover: string | null = null
   private selected: string | null = null
@@ -117,8 +161,9 @@ export class MapStage {
   // 底图只加载一份，整张背景和每个地点的配图共用。加载失败时退回写着地名的底板
   private artwork() {
     const { map } = this
+    const url = (map as { bgDataUrl?: string }).bgDataUrl || '/assets/map-bg/' + encodeURIComponent(map.id) + '.jpg'
     const texture = this.texture('art', () => new T.TextureLoader().load(
-      '/assets/map-bg/' + encodeURIComponent(map.id) + '.jpg', undefined, undefined, () => {
+      url, undefined, undefined, () => {
         if (!this.textures.size) return
         texture.image = painted(map.w, map.h, c => {
           c.fillStyle = '#2b2229'
@@ -142,7 +187,7 @@ export class MapStage {
   private addPlace(n: MapNode, art: T.Texture) {
     const { map } = this
     const nw = map.nw ?? 122, nh = map.nh ?? 66
-    const [x, y, w, h] = mapArt[map.id]?.pictures[n.id] ?? [n.x - nw / 2, n.y - nh / 2, nw, nh]
+    const [x, y, w, h] = mapArt[map.id]?.pictures?.[n.id] ?? [n.x - nw / 2, n.y - nh / 2, nw, nh]
     const picture = plane(w * scale, h * scale, art)
     const uv = picture.geometry.getAttribute('uv')
     for (let i = 0; i < uv.count; i++)
@@ -197,7 +242,9 @@ export class MapStage {
     const id = key + (scout ? '/s' : '')
     let route = this.routes.get(id)
     if (route) return route
-    const flat = mapArt[this.map.id].lines[key.replace('<', '')]
+    const lines = mapArt[this.map.id]?.lines ?? {}
+    const flat = lines[key.replace('<', '')]
+    if (!flat || flat.length < 4) return
     const points: T.Vector3[] = []
     for (let i = 0; i < flat.length; i += 2) points.push(this.point(flat[i], flat[i + 1]))
     if (key.startsWith('<')) points.reverse()
@@ -226,14 +273,16 @@ export class MapStage {
     for (const { body, flow } of this.routes.values()) body.visible = flow.visible = false
     const light = (key: string | null, scout: boolean, opacity: number, moving: boolean) => {
       if (!key) return
-      const { body, flow } = this.route(key, scout)
+      const route = this.route(key, scout)
+      if (!route) return
+      const { body, flow } = route
       body.visible = true
       body.material.opacity = opacity
       flow.visible = moving
     }
     // 开着的锁链一直微微发亮
     for (const [a, b] of this.openChain)
-      light(mapArt[this.map.id]?.lines['#' + a + '|' + b] ? '#' + a + '|' + b : null, false, 0.55, false)
+      light(mapArt[this.map.id]?.lines?.['#' + a + '|' + b] ? '#' + a + '|' + b : null, false, 0.55, false)
     for (const place of this.places) {
       const { id, flags, frame } = place
       const picked = !!flags && (id === this.hover || id === this.selected)
@@ -308,9 +357,27 @@ export class MapStage {
     }
     this.openChain = this.map.chains.find((c, i) => c.name === view?.openChain || String(i) === String(view?.openChain ?? ''))
       ?.segments ?? []
+    const spirits = view?.spirits ?? {}
     for (const place of this.places) {
-      const { id } = place
+      const { id, size: [w, h] } = place
       place.flags = (highlights.move?.includes(id) ? 'm' : '') + (highlights.scout?.includes(id) ? 's' : '')
+      const count = spirits[id] ?? 0
+      const old = this.spirits.get(id)
+      if (old?.count === count) continue
+      if (old) {
+        disposeTree(old.mesh)
+        this.spirits.delete(id)
+      }
+      if (count > 0) {
+        const { x, y } = place.picture.position
+        const mesh = spiritOrb(count, Math.min(0.46, w * scale * 0.45))
+        // 下沿居中，避开左侧据点旗和右侧秘钥。
+        const baseY = y - h * scale / 2
+        const phase = x * 2 + y
+        mesh.position.set(x, baseY, 0.095)
+        this.spirits.set(id, { mesh, baseY, count, phase })
+        this.group.add(mesh)
+      }
     }
     this.setHovered(this.hover)
     const seen = new Set<string>()
@@ -377,6 +444,8 @@ export class MapStage {
     }
     const flow = this.textures.get('flow')
     if (flow) flow.offset.x = -this.time * 0.75
+    for (const { mesh, baseY, phase } of this.spirits.values())
+      mesh.position.y = baseY + Math.sin(this.time * 3.1 + phase) * 0.025
     for (const item of this.tokens.values()) item.group.position.lerp(item.target, a)
   }
 
@@ -397,6 +466,7 @@ export class MapStage {
     this.places.length = 0
     this.routes.clear()
     this.banners.clear()
+    this.spirits.clear()
     for (const texture of this.textures.values()) texture.dispose()
     this.textures.clear()
     disposeTree(this.group)

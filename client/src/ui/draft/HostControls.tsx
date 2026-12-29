@@ -195,7 +195,7 @@ function GameControls({ room }: { room: RoomView }) {
         {game && maps[game.mapId]?.name}
         {!room.gameStarted && game?.phase === 'lobby' && (
           <>
-            <span>已提交篡者 · {room.usurperSent?.length ?? 0} 组</span>
+            <span>已提交御主 · {room.usurperSent?.length ?? 0} 组</span>
             <button className="primary" disabled={busy} onClick={() => request({ type: 'start' })}>
               开始对战
             </button>

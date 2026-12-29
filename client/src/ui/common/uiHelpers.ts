@@ -56,7 +56,7 @@ export const colorClass = (color?: string | null) =>
   'strip color-' + (color && ['r', 'g', 'b', 'white', 'black', 'rainbow'].includes(color) ? color : 'none')
 export const classIconUrl = (cls?: string) => icon(cls?.replace(/[\s/]/g, ''))
 export const roleName = (role?: string | null) =>
-  role === 's' || role === 'servant' ? '幻身' : role === 'u' || role === 'usurper' ? '篡者' : '双控'
+  role === 's' || role === 'servant' ? '幻身' : role === 'u' || role === 'usurper' ? '御主' : '双控'
 export const roles: UnitRole[] = ['s', 'u']
 export const kindLabel = (kind: string) =>
   (

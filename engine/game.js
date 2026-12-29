@@ -1244,7 +1244,11 @@
       mustDiscard: n => { (grp.mustDiscard ||= {})[u.role === 'servant' ? 's' : 'u'] = n; },
       remove: () => { onLose(g, u, a); u.abilities = u.abilities.filter(y => y !== a); notes.push('移除了这项能力'); fireScript(g, u, 'abLost', b0, { ab: a }); },
       strike: (color, t, o) => { // 视为对目标进行一次无消耗的攻击：等当前攻击结算完再打
-        const ts = [].concat(t).filter(y => y && !y.dead && !warded(g, y, a, u) && !(y.role === 'usurper' && duelOn(g, u))); if (!ts.length) return; const what = `视为对${ts.map(y => unitLabel(g, y)).join('、')}进行一次${colorLabel(color)}攻击`;
+        const raw = [].concat(t).filter(y => y && !y.dead && !warded(g, y, a, u) && !(y.role === 'usurper' && duelOn(g, u)));
+        const ts = o && o.ordinary && !o.aoe && !o.canHitU && u.role === 'servant'
+          ? raw.filter(y => y.role !== 'usurper' || grpOfUnit(g, y) === grp || grpOfUnit(g, y).units.s.dead || raw.includes(grpOfUnit(g, y).units.s))
+          : raw;
+        if (!ts.length) return; const what = `视为对${ts.map(y => unitLabel(g, y)).join('、')}进行一次${colorLabel(color)}攻击`;
         if (!b && ['lobby', 'starting', 'over'].includes(g.phase)) { log(g, `GM请结算：${grp.name}【${a.name}】${what}`, 'gm'); return; }
         (b && !(o && o.far) ? (b.queue ||= []) : (g.fieldQueue ||= [])).push(Object.assign({ from: u.ref, to: ts.map(y => y.ref), ab: a.id, color, canHitU: !!(o && o.aoe) || (!(o && o.card) && ts.length > 1 && ts.every(y => y.role !== 'usurper' || ts.includes(grpOfUnit(g, y).units.s) || grpOfUnit(g, y).units.s.dead)) }, o)); notes.push(what);
       },

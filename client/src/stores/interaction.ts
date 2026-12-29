@@ -23,6 +23,8 @@ interface Interaction {
   /** 打开了哪个角色的状态面板 */
   unitPanel: UnitRole | null
   trueNameOpen: boolean
+  shortcutHelpOpen: boolean
+  replayOpen: boolean
 }
 
 type Actions = {
@@ -47,6 +49,8 @@ export const useInteractionStore = create<Interaction & Actions>((set) => ({
   claim: null,
   unitPanel: null,
   trueNameOpen: false,
+  shortcutHelpOpen: false,
+  replayOpen: false,
   setSelectedCardId: (selectedCardId) => set({ selectedCardId }),
   setSelectedTargetRef: (selectedTargetRef) => set({ selectedTargetRef }),
   setSelectedAbility: (selectedAbility) => set({ selectedAbility }),
@@ -64,6 +68,8 @@ export const useInteractionStore = create<Interaction & Actions>((set) => ({
   setClaim: (claim) => set({ claim }),
   setUnitPanel: (unitPanel) => set({ unitPanel }),
   setTrueNameOpen: (trueNameOpen) => set({ trueNameOpen }),
+  setShortcutHelpOpen: (shortcutHelpOpen) => set({ shortcutHelpOpen }),
+  setReplayOpen: (replayOpen) => set({ replayOpen }),
   clearSelection: () => set({
     selectedCardId: null, selectedTargetRef: null, selectedAbility: null, draggingCardId: null,
   }),

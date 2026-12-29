@@ -217,9 +217,9 @@ function Characters({ v, dispatch }: Props) {
       {v.phase === 'lobby' && <Location label="起始地点" current={group.start ?? group.loc} v={v}
         save={loc => dispatch({ type: 'setStart', group: group.id, loc })} />}
       {draft && unit === group.units.u && <details>
-        <summary>替换篡者卡</summary>
+        <summary>替换御主卡</summary>
         <button onClick={() => dispatch({ type: 'setUsurper', group: group.id, usurper: toEngine(draft) })}>
-          用本机草稿「{zh(draft.name || draft.title || '篡者')}」替换
+          用本机草稿「{zh(draft.name || draft.title || '御主')}」替换
         </button>
       </details>}
       <NumberEdit key={group.id} label="行动点" value={group.ap} save={value => change('ap', value)} />

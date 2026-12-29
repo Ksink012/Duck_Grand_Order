@@ -76,7 +76,7 @@ function usurperSheet(u: Build): Sheet {
     return [{ slot, name: match?.[1] || '自写能力', body: match?.[2].trim() ?? text }]
   })
   return {
-    role: '篡者',
+    role: '御主',
     title: [u.title, u.name].filter((v, i, a) => v && a.indexOf(v) === i).join(' · ') || '未命名',
     subtitle: '范型　' + (u.arch || '未定'),
     attributes: attributes(u, 'usurperAttrs'),
@@ -235,9 +235,9 @@ function Preview({ room, card, servantBuild, usurperBuild }: Pick<Props, 'room' 
   const sheets: Sheet[] = []
   if (servant) sheets.push(servantSheet(servant, room?.kept ?? seat?.kept ?? [], room))
   if (usurper) sheets.push(usurperSheet(usurper))
-  if (!sheets.length) return <p>还没有卡面。完成幻身或篡者建卡后即可预览和导出。</p>
+  if (!sheets.length) return <p>还没有卡面。完成幻身或御主建卡后即可预览和导出。</p>
 
-  const summary = !usurper && card?.hasUsurper ? '篡者 · ' + (card.usurperName || '未命名') + '（存卡摘要仅含姓名）' : ''
+  const summary = !usurper && card?.hasUsurper ? '御主 · ' + (card.usurperName || '未命名') + '（存卡摘要仅含姓名）' : ''
   const text = [...sheets.map(asText), summary].filter(Boolean).join('\n\n') + '\n'
   async function copy() {
     try {

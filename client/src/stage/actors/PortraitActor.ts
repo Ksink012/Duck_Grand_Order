@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { zh } from '../../ui/common/labels'
 import type { StageActorSpec } from '../../protocol/types'
 import { brass, emblem, painted, plane, ring } from '../utils/graphics'
 import { ActorView } from './ActorView'
@@ -100,7 +101,7 @@ export class PortraitActor extends ActorView {
       ctx.fillStyle = '#c6a04b'
       ctx.font = '20px serif'
       ctx.fillText('✦   ' + (master ? '御主印记' : (spec.cls ?? spec.role).toUpperCase()) + '   ✦', 160, 58, 258)
-      drawName(ctx, spec.name)
+      drawName(ctx, zh(spec.name))
       ctx.fillRect(127, 361, 66, 2)
     }))
     caption.position.set(0, 1.14, 0.07)

@@ -96,7 +96,7 @@ function Collection() {
                     <h3>{zh(c.name)}</h3>
                     <small>{zh(c.cls)} · {zh(c.trueName) || '真名未定'}</small>
                     <span className="spacer" />
-                    <small>{c.hasUsurper ? '篡者 · ' + (c.usurperName || '未命名') : '默认篡者'}</small>
+                    <small>{c.hasUsurper ? '御主 · ' + (c.usurperName || '未命名') : '默认御主'}</small>
                   </div>
                   <p>{c.abilities.map(a => zh(a.name)).join('、')}</p>
                   <div className="row">
@@ -148,7 +148,7 @@ function Collection() {
                 {maps.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select></label>
               <label>操控 <select value={mode} onChange={e => setMode(e.target.value as QuickGamePayload['mode'])}>
-                <option value="su">双控</option><option value="s">仅幻身</option><option value="u">仅篡者</option>
+                <option value="su">双控</option><option value="s">仅幻身</option><option value="u">仅御主</option>
               </select></label>
               <label>连锁 <select value={chainMode} onChange={e => setChain(e.target.value as ChainMode)}>
                 <option value="auto">自动</option><option value="strict">严格</option><option value="off">关闭</option>

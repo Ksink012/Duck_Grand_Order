@@ -140,7 +140,7 @@ export class LocalSession implements SessionAPI {
       i === 0 && opts.usurper
         ? structuredClone(opts.usurper)
         : {
-            name: '篡者',
+            name: '御主',
             attrs: { str: 1, end: 1, mag: 1, act: 2 },
             style: ['r', 'g', 'b'][i % 3],
           },

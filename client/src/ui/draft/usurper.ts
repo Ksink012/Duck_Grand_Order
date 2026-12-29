@@ -2,7 +2,7 @@ import type { SoloGameOptions } from '../../protocol/types'
 import { getEngines } from '../../runtime/engineBridge'
 
 export type Slot = 'martial' | 'spell' | 'item' | 'eye' | 'obsess' | 'nobleLv'
-/** 和旧版界面「篡者建卡」是同一份草稿，两边填的互通 */
+/** 和旧版界面「御主建卡」是同一份草稿，两边填的互通 */
 export interface UsurperDraft {
   title: string
   name: string
@@ -113,7 +113,7 @@ export function toEngine(u: UsurperDraft): NonNullable<SoloGameOptions['usurper'
   const { R } = getEngines()
   const high = highAttrs(u)
   return {
-    name: u.name || u.title || '篡者',
+    name: u.name || u.title || '御主',
     title: u.title,
     arch: u.arch,
     artPick: u.arch === '人造物' ? u.artPick.slice(0, 2) : [],

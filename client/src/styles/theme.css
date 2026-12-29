@@ -1,9 +1,9 @@
 :root {
   color-scheme: dark;
   --table: #1b1517;
-  --ink: #21191c;
+  --ink: #181214;
   --deep: #161012;
-  --paper: #efe8dc;
+  --paper: #f3ead8;
   --print: #1f1715;
   --seal: #b8352a;
   --brass: #c6a04b;
@@ -15,11 +15,24 @@
   --display: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
   --body: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   --grain:
-    radial-gradient(ellipse at 30% 10%, #fff8 0, transparent 70%),
     repeating-linear-gradient(8deg, #53341008 0 1px, transparent 1px 4px),
     repeating-linear-gradient(98deg, #63462206 0 1px, transparent 1px 7px);
+  /* HandFan uses local card indices up to 100 inside the HUD. */
+  --z-stage: 0;
+  --z-hud: 10;
+  --z-overlay: 110;
+  --z-modal: 120;
+  --z-popover: 130;
+  --z-drag: 140;
+  --z-toast: 150;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   --rail: 216px;
   --bar: 44px;
+  --bar-height: calc(var(--bar) + var(--safe-top));
+  --rail-height: calc(var(--rail) + var(--safe-bottom));
 }
 .color-r {
   --stripe: #b8352a;

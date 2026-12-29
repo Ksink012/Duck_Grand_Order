@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { motion } from 'motion/react'
 import type { ChainMode, LobbyGameItem, SoloGameOptions, UnitRole } from '../../protocol/types'
 import { getMaps, hasEngines, loadSeedLibrary } from '../../runtime/engineBridge'
 import { remoteSession as remote } from '../../runtime/RemoteSession'
@@ -11,6 +10,8 @@ import { UsurperBuilder } from '../draft/UsurperBuilder'
 import { blankUsurper, loadUsurper, saveUsurper, toEngine } from '../draft/usurper'
 import { chainLabels } from '../hud/TopBar'
 import { RoomSettingsModal } from '../modals/RoomSettingsModal'
+import { ReplayModal } from '../modals/ReplayModal'
+import { MapEditorModal } from './MapEditorModal'
 import { MyCardsPanel } from './MyCardsPanel'
 import { LibraryPanel } from './LibraryPanel'
 import { AccountSecurityModal } from './AccountSecurityModal'
@@ -137,14 +138,14 @@ function Online({ count }: { count: number }) {
             <input
               required
               autoComplete="username"
-              placeholder="账号"
+              aria-label="账号" placeholder="账号"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
             <input
               required
               autoComplete="current-password"
-              placeholder="密码"
+              aria-label="密码" placeholder="密码"
               type="password"
               value={pw}
               onChange={(e) => password(e.target.value)}
@@ -160,7 +161,7 @@ function Online({ count }: { count: number }) {
           </form>
         )}
         <div className="row">
-          <input value={id} placeholder="房间号" onChange={(e) => setId(e.target.value.trim())} />
+          <input value={id} aria-label="房间号" placeholder="房间号" onChange={(e) => setId(e.target.value.trim())} />
           <button disabled={!id} onClick={() => run(() => remote.joinRoom(id))}>
             加入房间
           </button>
@@ -180,13 +181,13 @@ function Online({ count }: { count: number }) {
             </div>
           ))
         ) : (
-          <small>暂无公开房间</small>
+          <small>暂无公开房间。输入房间号即可加入。</small>
         )}
         <h3>进行中的对局</h3>
         {gamesList.length ? (
           gamesList.map((g) => <GameJoin game={g} key={g.id} />)
         ) : (
-          <small>暂无公开对局</small>
+          <small>暂无公开对局。稍后点击「刷新列表」查看。</small>
         )}
         <details open={!!gmKey}>
           <summary>主持人 · 创建房间</summary>
@@ -194,7 +195,7 @@ function Online({ count }: { count: number }) {
             <div className="row">
               <input
                 type="password"
-                placeholder="主持人密钥"
+                aria-label="主持人密钥" placeholder="主持人密钥"
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
               />
@@ -224,6 +225,7 @@ export function LobbyScreen({
   onQuick: (opts: SoloGameOptions) => void
 }) {
   const { lastChainMode, busy, account } = auth()
+  const [mapsVersion, setMapsVersion] = useState(0)
   const maps = Object.values(getMaps())
   const [mapId, map] = useState(maps.find((m) => m.id === 'chains')?.id ?? maps[0]?.id)
   const [playerCount, count] = useState(4)
@@ -232,18 +234,24 @@ export function LobbyScreen({
   const [online, setOnline] = useState(() => loadLobbyTab() === 'online')
   const [usurper, setUsurper] = useState(loadUsurper)
   const [building, build] = useState(false)
+  const [replayOpen, setReplayOpen] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(false)
+  void mapsVersion
   const show = (next: boolean) => {
     setOnline(next)
     saveLobbyTab(next ? 'online' : 'solo')
   }
   const opts = { mapId, playerCount, mode, chainMode }
+  const usurperName = usurper
+    ? [usurper.name || usurper.title, usurper.arch].filter(Boolean).join(' · ')
+    : '默认御主 · 点这里建卡'
   const ready = hasEngines() && !!mapId
   return (
     <main className="lobby">
-      <div className="row" style={{ position: 'fixed', top: 16, right: 24, zIndex: 5 }}>
+      <div className="row lobby-tools">
         {account ? (
           <>
-            <span className="badge">账号 · {account.name}</span>
+            <span className="badge" title={account.name}>账号 · {account.name}</span>
             <button onClick={() => show(true)}>我的对局</button>
             <button onClick={() => run(() => remote.logout())}>退出</button>
           </>
@@ -251,15 +259,10 @@ export function LobbyScreen({
           <button onClick={() => show(true)}>登录 / 注册账号</button>
         )}
       </div>
-      <motion.div
-        className="brand"
-        initial={{ opacity: 0.35, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7 }}
-      >
+      <div className="brand">
         <h1>时缝之战</h1>
         <span>圣杯杀</span>
-      </motion.div>
+      </div>
       <section className="lobby-panel panel stack">
         <div className="row">
           <h2>{online ? '联机大厅' : '快速单人对局'}</h2>
@@ -284,7 +287,7 @@ export function LobbyScreen({
               人数
               <div className="segments">
                 {[2, 3, 4, 5, 6].map((n) => (
-                  <button key={n} onClick={() => count(n)} aria-pressed={n === playerCount}>
+                  <button key={n} aria-label={`${n} 人`} onClick={() => count(n)} aria-pressed={n === playerCount}>
                     {n}
                   </button>
                 ))}
@@ -295,7 +298,7 @@ export function LobbyScreen({
               <div className="segments">
                 {(['su', 's', 'u'] as const).map((m, i) => (
                   <button key={m} onClick={() => control(m)} aria-pressed={m === mode}>
-                    {['双控', '仅幻身', '仅篡者'][i]}
+                    {['双控', '仅幻身', '仅御主'][i]}
                   </button>
                 ))}
               </div>
@@ -311,11 +314,9 @@ export function LobbyScreen({
               </div>
             </div>
             <div className="setting">
-              篡者
-              <button disabled={!ready} onClick={() => build(true)}>
-                {usurper
-                  ? [usurper.name || usurper.title, usurper.arch].filter(Boolean).join(' · ')
-                  : '默认篡者 · 点这里建卡'}
+              御主
+              <button disabled={!ready} title={usurperName} onClick={() => build(true)}>
+                {usurperName}
               </button>
             </div>
             <button
@@ -337,7 +338,7 @@ export function LobbyScreen({
         )}
       </section>
       {building && (
-        <Modal title="篡者建卡" close={() => build(false)}>
+        <Modal title="御主建卡" close={() => build(false)}>
           <UsurperBuilder
             u={usurper ?? blankUsurper()}
             onChange={(next) => {
@@ -355,10 +356,23 @@ export function LobbyScreen({
         </Modal>
       )}
       <nav className="row" aria-label="辅助入口">
+        <button onClick={() => setReplayOpen(true)}>战绩与回放</button>
+        <button onClick={() => setEditorOpen(true)}>地图编辑器</button>
         <a href="review.html">轮抓回顾</a>
         <a href="deduce.html">轮抓推演</a>
         <a href="/legacy">旧版界面</a>
       </nav>
+      {replayOpen && <ReplayModal initialTab="stats" close={() => setReplayOpen(false)} />}
+      {editorOpen && (
+        <MapEditorModal
+          close={() => setEditorOpen(false)}
+          onMapsChanged={() => {
+            setMapsVersion((n) => n + 1)
+            const latest = Object.values(getMaps())
+            if (!latest.some((m) => m.id === mapId)) map(latest[0]?.id ?? 'chains')
+          }}
+        />
+      )}
     </main>
   )
 }

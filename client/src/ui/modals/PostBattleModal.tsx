@@ -89,7 +89,7 @@ export function PostBattleModal({ v, b }: { v: GameView; b: BattleView }) {
         : summary?.groups?.map((x, i) => (
             <small key={i}>
               {zh(x.name)} · {x.alive ? '留存' : '退场'}
-              {x.name === g.name || v.gm ? ' · 幻身生命 ' + x.s?.hp + ' · 篡者生命 ' + x.u?.hp : ''}
+              {x.name === g.name || v.gm ? ' · 幻身生命 ' + x.s?.hp + ' · 御主生命 ' + x.u?.hp : ''}
             </small>
           ))}
       {post.retreat === null ? (

@@ -56,7 +56,7 @@ export function routes(v: GameView, g: GroupView, retreat = false) {
   for (const to of gm.chainMoves(map, loc, g)) ways.push({ kind: 'move', mode: 'chain', via: '锁链', to })
   return ways
 }
-/** 篡者手里能用来移动的地点牌；打出当前地点的那张可以去任意地点 */
+/** 御主手里能用来移动的地点牌；打出当前地点的那张可以去任意地点 */
 function cardRoutes(v: GameView, g: GroupView) {
   const { u, s } = g.units
   if (u.dead) return []
@@ -510,7 +510,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
           )}
           {roles.map((k) => (
             <details className="map-skills" key={k}>
-              <summary>{k === 's' ? '幻身' : '篡者'}能力</summary>
+              <summary>{k === 's' ? '幻身' : '御主'}能力</summary>
               <div className="panel stack" onMouseLeave={() => setTip(undefined)}>
                 {!me.units[k].abilities?.length && <small>暂无能力</small>}
                 {me.units[k].abilities?.map((ab) => (
@@ -670,7 +670,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
         )}
         {active && !me.units.u.dead && (
           <div className="row loc-cards">
-            <small>篡者地点牌</small>
+            <small>御主地点牌</small>
             {cards.map((c) => (
               <button
                 key={c.name}

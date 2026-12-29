@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { motion, useAnimate } from 'motion/react'
+import { motion, useAnimate, useReducedMotion } from 'motion/react'
 import { zh } from '../common/labels'
 import type {
   BattleView,
@@ -30,6 +30,7 @@ import {
 } from '../common/uiHelpers'
 import { RoleSwitch, send } from '../common/Controls'
 import { useShortcut } from '../common/useShortcut'
+import { AttackPreview } from './AttackPreview'
 import { HandFan } from './HandFan'
 import { response } from './responses'
 import { Clash, ResponseButtons } from '../modals/StrikeModal'
@@ -39,15 +40,17 @@ import { AbilityTip } from '../common/AbilityTip'
 
 function Plate({ u, show, ally = false }: { u: UnitView; show: boolean; ally?: boolean }) {
   const [plate, animate] = useAnimate()
+  const reducedMotion = useReducedMotion()
   const hit = presentation((s) => (s.lastHitUnit?.ref === u.ref ? s.lastHitUnit.ts : null))
   useEffect(() => {
-    if (!hit || Date.now() - hit > 500) return
-    void animate(plate.current, { x: [0, -5, 4, -2, 0], rotate: [0, -1, 1, 0, 0] }, { duration: 0.24 })
-  }, [hit, plate, animate])
+    if (reducedMotion || !hit || Date.now() - hit > 500) return
+    void animate(plate.current, { x: [0, -5, 4, -2, 0], rotate: [0, -1, 1, 0, 0] }, { duration: 0.18, ease: 'easeOut' })
+  }, [hit, plate, animate, reducedMotion])
   const hp = presentation((s) => getDisplayHp(u, s.unitHpOverride))
   const mp = presentation((s) => s.unitMpOverride[u.ref] ?? u.mp)
   const max = u.hpMax ?? u.maxHp ?? hp ?? 1
-  const pct = 100 * Math.max(0, Math.min(1, (hp ?? 0) / Math.max(1, max))) + '%'
+  const ratio = Math.max(0, Math.min(1, (hp ?? 0) / Math.max(1, max)))
+  const fill = { transform: `scaleX(${ratio})` }
   const status = statusText(u)
   return (
     <motion.div ref={plate} className="unit">
@@ -62,9 +65,9 @@ function Plate({ u, show, ally = false }: { u: UnitView; show: boolean; ally?: b
               {' '}
               生命 {hp}/{max}
             </span>
-            <div className="hp">
-              <i style={{ width: pct }} />
-              <i style={{ width: pct }} />
+            <div className="hp" aria-hidden="true">
+              <i style={fill} />
+              <i style={fill} />
             </div>
           </>
         ) : (
@@ -95,7 +98,7 @@ function Abilities({ v, b, unit }: { v: GameView; b: BattleView; unit: UnitRole 
       <div className="ability-list">
         {unit === 'u' && (
           <div className="style-summary">
-            <small>篡者范型</small>
+            <small>御主范型</small>
             <strong>{zh(u.arch || '未定范型')}</strong>
             <span>
               战术风格 · {colorLabel(u.style)} ·{' '}
@@ -176,6 +179,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
     if (incoming && targetOf(p).endsWith(':s')) setRole('s')
   }, [resetKey, incoming])
   const foes = v.groups.filter((g) => g.id !== me?.id && b.groups.includes(g.id) && g.units)
+  const actingGroup = groupName(v, currentGroup(b))
   const myTurn =
     !!me && currentGroup(b) === me.id && !p && !b.chain?.frames.length && !b.chain?.window && !b.over
   const u = me?.units[role]
@@ -215,10 +219,8 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
     return list.find((x) => x.ref === target) ?? list.find((x) => x.role === 'servant') ?? list[0]
   }
   const legal = legalEnemies(activeCard)
-  const styleTarget =
-    role === 'u' && u?.style && u.style !== 'none' && !u.styleUsed
-      ? preferred(legalEnemies(undefined, true))
-      : undefined
+  const styleReady = role === 'u' && u?.style && u.style !== 'none' && !u.styleUsed
+  const styleTarget = styleReady ? preferred(legalEnemies(undefined, true)) : undefined
   const validTarget = preferred(legal)
   const targetRef = validTarget?.ref ?? null
   useEffect(() => {
@@ -256,7 +258,11 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
     if (ref && target !== ref && legalEnemies(card).some((x) => x.ref === ref)) aim(ref)
   }
   const r = incoming && me ? response(v, p, role, selected) : undefined
-  const remaining = role === 'u' && u?.ownActions ? b.uLeft : b.actionsLeft
+  const independent = role === 'u' && u?.ownActions
+  const remaining = independent ? b.uLeft : b.actionsLeft
+  const shared = me?.units.s.dead ? me.units.u : me?.units.s
+  const capacity = independent ? Number(u.ownActions) : shared?.actions
+  const pipCount = Math.max(remaining ?? 0, capacity ?? 0)
   const canAttack = myTurn && !!u && !u.dead && remaining !== 0
   const other: UnitRole = role === 's' ? 'u' : 's'
   const otherUnit = me?.units[other]
@@ -274,13 +280,20 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
       .map(([name]) => ({ name, left: ammo[name] ? '剩 ' + ammo[name] : '用通用子弹' }))
   }
   const canBleed = !!u && !!getEngines().Gm!.flag(u, 'hpPay')
+  function selectedAmmo(card: CardView) {
+    return bullets(card).map((x) => x.name).filter((name) => rounds.includes(name))
+  }
+  const payWithHp = (card: CardView) => bleed && canBleed && plain(card)
+  const previewAmmo = activeCard ? selectedAmmo(activeCard) : []
+  const previewBleed = !!activeCard && payWithHp(activeCard)
+  const needsMp = (activeCard || !styleReady) && !previewBleed && !previewAmmo.includes('燧发枪子弹')
   // 只提示不拦：有的能力可以用别的东西代付魔力
   const short =
     !me || !u || u.dead
       ? ''
       : v.round <= me.noCardsUntil
         ? '逃离后还不能用牌'
-        : (u.mp ?? 0) + (u.extraMp ?? 0) < 1
+        : needsMp && (u.mp ?? 0) + (u.extraMp ?? 0) < 1
           ? roleName(role) + ((u.mpMax ?? u.maxMp) === 0 ? '魔力上限是 0' : '魔力用完了') + '，出牌要 1 点'
           : ''
   function aimTarget() {
@@ -311,9 +324,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
     const enemy = (drop && candidates.find((x) => x.ref === drop)) || preferred(candidates)
     if (!enemy) return
     aim(enemy.ref)
-    const ammo = bullets(c)
-      .map((x) => x.name)
-      .filter((x) => rounds.includes(x))
+    const ammo = selectedAmmo(c)
     void send({
       type: 'attack',
       unit: role,
@@ -322,7 +333,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
       declared: c.color === 'rainbow' ? color : c.color,
       targets: [enemy.ref],
       ammo: ammo.length ? ammo : undefined,
-      hpPay: (bleed && canBleed && plain(c)) || undefined,
+      hpPay: payWithHp(c) || undefined,
     }).then((ok) => {
       if (!ok) return
       load([])
@@ -330,6 +341,8 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
     })
   }
   useShortcut((e) => {
+    const control = e.target instanceof Element && e.target.closest('button, a, summary')
+    if (control && (e.key === 'Tab' || (e.key === 'Enter' && !control.matches('.hand-slot')))) return
     if (!me || !u || dragging || b.over) return
     if (/^[1-9]$/.test(e.key)) {
       const card = hand[Number(e.key) - 1]
@@ -337,9 +350,9 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
       e.preventDefault()
       if (selected.includes(card.id)) play(card)
       else selectCard(card)
-    } else if (e.key === 'Tab') {
+    } else if ((e.key === 'Tab' && !e.shiftKey) || e.key.toLowerCase() === 'q') {
       e.preventDefault()
-      switchRole(role === 's' ? 'u' : 's')
+      switchRole(other)
     } else if (e.key === 'Enter') {
       if (r) {
         e.preventDefault()
@@ -358,7 +371,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
     <>
       <div className="battle-band">
         <div className="ribbon">
-          第 {b.round} 战斗轮 · {groupName(v, currentGroup(b))} 行动 · {b.damaged ? '已造成' : '尚无'}
+          第 {b.round} 战斗轮 · <b className="acting-group">{actingGroup}</b> 行动 · {b.damaged ? '已造成' : '尚无'}
           有效伤害
           <span>
             连锁 ·{' '}
@@ -408,12 +421,19 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
                 <span className="role-tag">{roleName(k)}</span>
                 <Plate u={me.units[k]} show ally />
                 <div className="pile-links">
-                  {(['deck', 'discard'] as const).map((kind) => (
-                    <button key={kind} onClick={() => ui.getState().setPileView({ unit: k, kind })}>
-                      {kind === 'deck' ? '牌堆' : '弃牌堆'}{' '}
-                      {me.units[k][kind]?.length ?? me.units[k][kind + 'Count'] ?? 0}
-                    </button>
-                  ))}
+                  {(['deck', 'discard'] as const).map((kind) => {
+                    const label = kind === 'deck' ? '牌堆' : '弃牌堆'
+                    const count = me.units[k][kind]?.length ?? me.units[k][kind + 'Count'] ?? 0
+                    return (
+                      <button
+                        key={kind}
+                        aria-label={`${roleName(k)}${label}，${count} 张`}
+                        onClick={() => ui.getState().setPileView({ unit: k, kind })}
+                      >
+                        {label} {count}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             ))}
@@ -441,6 +461,19 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
               onClearSelect={() => select([])}
               onCardPlay={play}
             />
+            {myTurn && (activeCard || styleReady) && (
+              <AttackPreview
+                v={v}
+                b={b}
+                u={u}
+                card={activeCard}
+                target={activeCard ? validTarget : styleTarget}
+                styleMode={!activeCard}
+                ammo={previewAmmo}
+                bleed={previewBleed}
+                declaredColor={color}
+              />
+            )}
             <div className="row hand-actions">
               {otherUnit && !otherUnit.dead && !!otherUnit.hand?.length && (
                 <button className="other-hand" onClick={() => switchRole(other)}>
@@ -450,7 +483,9 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
               {myTurn ? (
                 <>
                   {short && <small className="short">{short}</small>}
-                  <small>{validTarget ? unitName(v, validTarget.ref) : '暂无可攻击目标'}</small>
+                  {!activeCard && !styleReady && (
+                    <small>{validTarget ? unitName(v, validTarget.ref) : '暂无可攻击目标'}</small>
+                  )}
                   {(chosen?.color === 'rainbow' || u.style === 'rainbow') && (
                     <select aria-label="宣言颜色" value={color} onChange={(e) => declare(e.target.value)}>
                       {['r', 'g', 'b'].map((c) => (
@@ -474,13 +509,18 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
                       用生命付魔力 · 1 换 3
                     </button>
                   )}
+                  <span className="pips" aria-hidden="true">
+                    {Array.from({ length: pipCount }, (_, i) => (
+                      <i key={i} className={i < (remaining ?? 0) ? 'lit' : ''} />
+                    ))}
+                  </span>
                   <button
                     disabled={!chosen || !validTarget || u.dead || remaining === 0}
                     onClick={() => chosen && play(chosen)}
                   >
                     攻击 · 余 {remaining ?? 0} 动作
                   </button>
-                  {role === 'u' && u.style && u.style !== 'none' && !u.styleUsed && (
+                  {styleReady && (
                     <button
                       disabled={u.dead || !styleTarget}
                       onClick={() =>

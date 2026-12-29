@@ -46,7 +46,7 @@ const bonuses = {
   cd: ['清除冷却', '最多三项能力，各减 3 回合冷却'],
   reshuffle: ['重洗牌堆', '先把弃牌洗回牌堆，再补手牌'],
   heal: ['回满生命', ''],
-  attrs: ['幻身属性 +2', '篡者是非法参战者才能选'],
+  attrs: ['幻身属性 +2', '御主是非法参战者才能选'],
 }
 type Bonus = keyof typeof bonuses
 function KillReward({ g, close }: { g: GroupView; close: () => void }) {
@@ -67,7 +67,7 @@ function KillReward({ g, close }: { g: GroupView; close: () => void }) {
     reshuffle: '',
     heal: '',
     attrs:
-      g.units.u.arch !== '非法参战者' ? '篡者不是非法参战者' : g.units.s.dead ? '幻身已退场' : '',
+      g.units.u.arch !== '非法参战者' ? '御主不是非法参战者' : g.units.s.dead ? '幻身已退场' : '',
   }
   const spent = Object.values(attrs).reduce((n, x) => n + x, 0)
   const ok = bonus === 'cd' ? cds.length > 0 : bonus === 'attrs' ? spent === 2 : true

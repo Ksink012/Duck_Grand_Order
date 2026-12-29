@@ -42,4 +42,5 @@ const terms: Record<string, string> = {
 }
 const pattern = new RegExp('(?<![a-zA-Z])(' + Object.keys(terms).join('|') + ')(?![a-zA-Z])', 'g')
 // Keep protocol ids, user input and rules data intact. Translate only at display time.
-export const zh = (s?: string | null) => s?.replace(pattern, (token) => terms[token]) ?? ''
+export const zh = (s?: string | null) =>
+  s?.replace(pattern, (token) => terms[token]).replace(/篡者/g, '御主') ?? ''
