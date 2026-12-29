@@ -193,8 +193,20 @@ for (const negate of [false, true]) {
   const dmg = events(g, 'DAMAGE_DEALT').at(-1);
   assert.deepEqual({ ...dmg }, { target: t.ref, before: 20, after: 17, dmg: 3, absorbed: 2, reduced: 1, dmgType: 'normal' });
   assert.equal(t.hp, dmg.after);
-  assert.equal(events(Gm.viewFor(g, 'g0'), 'DAMAGE_DEALT').length, 0);
-  assert.equal(events(Gm.viewFor(g, 'g1'), 'DAMAGE_DEALT').length, 1);
+  // 攻击方看得到打了几点，但看不到对方剩余生命；没参战的组什么都收不到
+  const seen = events(Gm.viewFor(g, 'g0'), 'DAMAGE_DEALT');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].dmg, 3);
+  assert.ok(!('before' in seen[0]) && !('after' in seen[0]));
+  assert.equal(events(Gm.viewFor(g, 'g1'), 'DAMAGE_DEALT')[0].after, 17);
+  assert.equal(events(Gm.viewFor(g, 'g2'), 'DAMAGE_DEALT').length, 0);
+  // 篡者的地点牌可以当无色攻击打出：花 1 魔力 1 动作，打完进弃牌堆
+  const y = g.groups[0].units.u, id = y.deck.find(k => g.cards[k].kind === 'loc'), left = g.battles[0].actionsLeft;
+  y.deck = y.deck.filter(k => k !== id); y.hand.push(id); t.ac = t.dr = 0;
+  act(g, 'g0', { type: 'attack', unit: 'u', source: 'card', card: id, declared: 'none', targets: [t.ref] });
+  act(g, 'g1', { type: 'respond', take: true });
+  assert.equal(events(Gm.viewFor(g, 'g0'), 'DAMAGE_DEALT').at(-1).dmg, 6);
+  assert.ok(y.mp === 3 && g.battles[0].actionsLeft === left - 1 && y.discard.includes(id));
   Gm.act(g, GM, { type: 'damage', unit: t.ref, amount: 2, dmgType: 'true' });
   assert.equal(events(g, 'DAMAGE_DEALT').at(-1).dmgType, 'true');
   Gm.act(g, GM, { type: 'setChainMode', mode: 'strict' });

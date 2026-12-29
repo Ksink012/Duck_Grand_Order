@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type { UnitRole } from '../protocol/types'
 
+export type Claim = 'reward' | 'prize' | 'absorb'
+
 interface Interaction {
   selectedCardId: string | null
   selectedTargetRef: string | null
@@ -16,6 +18,11 @@ interface Interaction {
   peekBoard: boolean
   keyModalOpen: boolean
   gmDrawerOpen: boolean
+  /** 正在领的奖励 */
+  claim: Claim | null
+  /** 打开了哪个角色的状态面板 */
+  unitPanel: UnitRole | null
+  trueNameOpen: boolean
 }
 
 type Actions = {
@@ -37,6 +44,9 @@ export const useInteractionStore = create<Interaction & Actions>((set) => ({
   peekBoard: false,
   keyModalOpen: false,
   gmDrawerOpen: false,
+  claim: null,
+  unitPanel: null,
+  trueNameOpen: false,
   setSelectedCardId: (selectedCardId) => set({ selectedCardId }),
   setSelectedTargetRef: (selectedTargetRef) => set({ selectedTargetRef }),
   setSelectedAbility: (selectedAbility) => set({ selectedAbility }),
@@ -51,6 +61,9 @@ export const useInteractionStore = create<Interaction & Actions>((set) => ({
   setPeekBoard: (peekBoard) => set({ peekBoard }),
   setKeyModalOpen: (keyModalOpen) => set({ keyModalOpen }),
   setGmDrawerOpen: (gmDrawerOpen) => set({ gmDrawerOpen }),
+  setClaim: (claim) => set({ claim }),
+  setUnitPanel: (unitPanel) => set({ unitPanel }),
+  setTrueNameOpen: (trueNameOpen) => set({ trueNameOpen }),
   clearSelection: () => set({
     selectedCardId: null, selectedTargetRef: null, selectedAbility: null, draggingCardId: null,
   }),

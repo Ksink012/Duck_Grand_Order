@@ -171,8 +171,12 @@ export interface GroupView {
   encounter?: { others: string[]; forced?: string[]; decided?: boolean; targets?: string[] } | null;
   pendingDiscard?: Record<string, number>;
   intel?: Array<{ r: number; loc: string; text?: string; [key: string]: any }>;
-  prizeOffer?: { offer: string[]; [key: string]: any } | null;
+  prizeOffer?: { loc: string; offer: string[] } | null;
   locHand?: string[];
+  strongholds?: string[];
+  /** 侦查到的别组据点，键是「组id@地点」 */
+  known?: Record<string, boolean>;
+  sh?: { cap: number; used: number; back: boolean; any: boolean };
   art?: string[];
   reveal?: Record<string, any>;
   revealed?: Array<{ id: string; name: string; kind: string; color: string; owner: string }>;
@@ -436,7 +440,17 @@ export interface SoloGameOptions {
   playerCount?: number;
   mode?: 'su' | 's' | 'u';
   chainMode?: ChainMode;
-  usurper?: { name?: string; attrs: Record<string, number>; style: string };
+  usurper?: {
+    name?: string;
+    title?: string;
+    attrs: Record<string, number>;
+    style: string;
+    arch?: string;
+    artPick?: number[];
+    abilities?: Array<{ slot: string; name: string; body: string }>;
+  };
+  /** 落点；不填就随机 */
+  start?: string;
 }
 
 export interface SessionAPI {
@@ -474,7 +488,8 @@ export interface StageActorSpec {
 
 export interface StageAPI {
   setMode(mode: StageMode): void;
-  syncMap(map: MapDef | null, view: GameView | null, highlights?: { move?: string[]; scout?: string[]; current?: string | null; akasha?: string | null }): void;
+  setMapInset(bottom: number): void;
+  syncMap(map: MapDef | null, view: GameView | null, highlights?: { move?: string[]; scout?: string[]; current?: string | null; akasha?: string | null; selected?: string | null; chain?: string[]; landing?: boolean; jump?: string[]; strongholds?: { own: string[]; foe: string[] } }): void;
   syncBattle(view: GameView | null): void;
   setActorMode(mode: ActorRendererMode): void;
   loadCustomGltf(unitRef: string, url: string): Promise<void>;

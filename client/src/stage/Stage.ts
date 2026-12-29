@@ -110,6 +110,7 @@ export class Stage implements StageAPI {
     if (this.renderer) this.raf = requestAnimationFrame(this.tick)
   }
 
+  private mapInsets: [number, number] = [44, 0]
   private resize = () => {
     this.width = this.container.clientWidth
     this.height = this.container.clientHeight
@@ -143,7 +144,8 @@ export class Stage implements StageAPI {
   }
 
   private frame() {
-    if (this.mode === 'map' && this.map) this.rig.frame(this.map.w * 0.0107, this.map.h * 0.011)
+    this.rig.setMapInsets(...(this.mode === 'map' ? this.mapInsets : [0, 0]) as [number, number])
+    if (this.mode === 'map' && this.map) this.rig.frame(this.map.w * 0.0107, this.map.h * 0.0103)
     else if (this.mode === 'battle') this.rig.frame(11.4, 7.4, tilt, 0.65)
     else this.rig.frame(10, 8)
   }
@@ -298,7 +300,7 @@ export class Stage implements StageAPI {
   private missing() { return { ...this.getCenterScreenPos(), visible: false } }
 
   getActorScreenPos(unitRef: string): ScreenPos {
-    const p = this.anchor(unitRef)
+    const p = this.actors.get(unitRef)?.getRestAnchor() ?? this.anchor(unitRef)
     return p && this.mode === 'battle' ? this.bridge.worldToScreen(p) : this.missing()
   }
   getNodeScreenPos(nodeId: string): ScreenPos {
@@ -355,6 +357,11 @@ export class Stage implements StageAPI {
     }
   }
 
+  /** 底栏有多高，地图就往上让多少 */
+  setMapInset(bottom: number) {
+    this.mapInsets = [44, Math.min(bottom, this.height * 0.36)]
+    if (this.mode === 'map') this.rig.setMapInsets(...this.mapInsets)
+  }
   panBy(dx: number, dy: number) { if (this.mode === 'map') this.rig.panBy(dx,dy) }
   zoomAt(x: number, y: number, factor: number) {
     if (this.mode !== 'map') return

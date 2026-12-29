@@ -138,11 +138,7 @@ export class LocalSession implements SessionAPI {
     const { Gm } = getEngines()
     const usurpers = draft.seats.map((_, i) =>
       i === 0 && opts.usurper
-        ? {
-            name: opts.usurper.name || '篡者',
-            attrs: { ...opts.usurper.attrs },
-            style: opts.usurper.style || 'r',
-          }
+        ? structuredClone(opts.usurper)
         : {
             name: '篡者',
             attrs: { str: 1, end: 1, mag: 1, act: 2 },
@@ -165,6 +161,7 @@ export class LocalSession implements SessionAPI {
       group.bot = { s: i !== 0 || !mode.includes('s'), u: i !== 0 || !mode.includes('u') }
     })
     game.solo = { group: 'g0', roles: mode === 'su' ? ['s', 'u'] : [mode] }
+    Gm.placeStarts(game, opts.start)
     Gm.act(game, { gm: true }, { type: 'start' })
     this.gameState = game
     this.role = mode === 'u' ? 'u' : 's'

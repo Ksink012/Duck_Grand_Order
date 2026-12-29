@@ -376,7 +376,9 @@ async function playGame(game, tok, role) {
     for (let k = 0; k < 40; k++) { if (!(await playDraftSeat(solo.id, solo.token, 0))) break; }
     const sv = await get(`/api/room/state?room=${solo.id}&token=${solo.token}`);
     assert.equal(sv.phase, 'building'); step('单人轮抓（AI在服务器上代抓）');
-    const sg = await post('/api/solo/game', { room: solo.id, token: solo.token, mode: 's', count: 4, mapId: 'chains' });
+    const sg = await post('/api/solo/game', { room: solo.id, token: solo.token, mode: 's', count: 4, mapId: 'chains', start: '医院' });
+    await assert.rejects(post('/api/solo/game', { room: solo.id, token: solo.token, mapId: 'chains', start: '不存在' }), /落点/);
+    assert.equal((await get(`/api/game/state?game=${sg.id}&token=${sg.token}&role=s`)).groups.find(x => x.id === 'g0').loc, '医院');
     const gs = sse(`/api/game/events?game=${sg.id}&token=${sg.token}&role=s`);
     let round0 = 0, maxRound = 0;
     const t0 = Date.now();

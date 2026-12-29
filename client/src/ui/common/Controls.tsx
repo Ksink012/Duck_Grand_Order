@@ -100,7 +100,16 @@ export function CardText({ card: c }: { card: CardView }) {
         {c.dmg != null ? ' · 伤害 ' + c.dmg : ''}
       </small>
       <span>
-        {zh(c.text || c.body || c.desc || c.loc || (c.kind === 'base' ? '用于攻击或响应。' : ''))}
+        {zh(
+          c.text ||
+            c.body ||
+            c.desc ||
+            (c.kind === 'loc'
+              ? '战斗中可以当' + colorLabel(c.color) + '攻击打出（1 魔力、1 动作）。行动阶段打出，可以直接移动到这里。'
+              : c.kind === 'base'
+                ? '用于攻击或响应。'
+                : ''),
+        )}
       </span>
     </>
   )

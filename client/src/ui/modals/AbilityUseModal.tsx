@@ -26,6 +26,70 @@ export function choices(v: GameView, ab: AbilityView) {
     .map((s, i) => ({ s, i }))
     .filter(({ s }) => s && !s.passive && !s.counter && (!s.card || s.use) && (!freeOnly || s.free))
 }
+/** 引擎判断不了时机的被动效果，条件满足时由玩家自己点 */
+export function triggers(ab: AbilityView) {
+  const segments = ab.fx && typeof ab.fx === 'object' ? (ab.fx.segs ?? []) : []
+  return segments.flatMap((s, seg) =>
+    !s?.passive || s.card
+      ? []
+      : (s.parts ?? []).flatMap((p, part) => {
+          const auto =
+            p.trig ||
+            p.empty ||
+            (p.evt && !p.gm?.length) ||
+            (!p.when && !p.gm?.length && p.fx.every((e) => e.k === 'stat'))
+          return auto || !p.fx.some((e) => e.k !== 'attack') ? [] : [{ seg, part, p }]
+        }),
+  )
+}
+function Triggers({ v, unit, ab, close }: { v: GameView; unit: UnitRole; ab: AbilityView; close: () => void }) {
+  const [target, aim] = useState('')
+  const list = triggers(ab)
+  if (!list.length) return null
+  const { AN } = getEngines()
+  const b = findMyBattle(v)
+  const foes = v.groups
+    .filter((g) => g.alive && g.id !== v.me && (!b || b.groups.includes(g.id)))
+    .flatMap((g) => roles.filter((k) => !g.units?.[k]?.dead).map((k) => g.id + ':' + k))
+  const aimed = list.some(({ p }) => p.fx.some((e) => e.k === 'status' && e.who !== 'self'))
+  return (
+    <>
+      <h3>手动触发</h3>
+      <small>引擎看不出条件什么时候满足。满足时点一下，就按下面的效果结算。</small>
+      {aimed && (
+        <label>
+          效果目标{' '}
+          <select value={target} onChange={(e) => aim(e.target.value)}>
+            <option value="">请选择</option>
+            {foes.map((r) => (
+              <option key={r} value={r}>
+                {unitName(v, r)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {list.map(({ seg, part, p }) => (
+        <button
+          key={seg + '.' + part}
+          disabled={!!ab.cdLeft || (aimed && !target)}
+          onClick={async () =>
+            (await send({ type: 'trigger', unit, abilityId: ab.id, seg, part, target: target || undefined })) &&
+            close()
+          }
+        >
+          {p.when ? zh(p.when) + '：' : ''}
+          {zh(
+            p.fx
+              .filter((e) => e.k !== 'attack')
+              .map(AN.fxText)
+              .join('，'),
+          )}
+        </button>
+      ))}
+    </>
+  )
+}
 function inspect(s: AbilityFxSeg, ab: AbilityView) {
   const fx = s.parts?.flatMap((part) => part.fx) ?? []
   return {
@@ -76,6 +140,7 @@ function use(
 }
 export function openAbility(v: GameView, unit: UnitRole, ab: AbilityView) {
   const options = choices(v, ab)
+  if (triggers(ab).length) return ui.getState().setSelectedAbility({ unit, abilityId: ab.id })
   if (!options.length) return
   const { s, i } = options[0],
     { attack, target } = inspect(s, ab)
@@ -113,7 +178,8 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
   if (!options.length)
     return (
       <Modal title={ab.name} close={close}>
-        当前时机不可使用
+        <p>{zh(ab.body)}</p>
+        {triggers(ab).length ? <Triggers v={v} unit={unit} ab={ab} close={close} /> : '当前时机不可使用'}
       </Modal>
     )
   const { s, i } = options[index] ?? options[0]
@@ -403,6 +469,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
       >
         确认发动
       </button>
+      <Triggers v={v} unit={unit} ab={ab} close={close} />
     </Modal>
   )
 }

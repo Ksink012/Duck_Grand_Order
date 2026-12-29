@@ -20,12 +20,31 @@ export class CameraRig {
   private topInset = 0
   private bottomInset = 0
   private framingOffset = 0
+  private mapTop = 0
+  private mapBottom = 0
+  private atHome = true
 
   get active() { return this.sweep ? this.persp : this.ortho }
 
   setBattleInsets(top: number, bottom: number) {
     this.topInset = top
     this.bottomInset = bottom
+  }
+
+  /** 地图上下被顶栏、底栏占掉的像素，整张图缩放到剩下的空间里 */
+  setMapInsets(top: number, bottom: number) {
+    this.mapTop = top
+    this.mapBottom = bottom
+  }
+
+  private layout() {
+    const c = this.ortho
+    const room = Math.max(this.height * 0.5, this.height - this.mapTop - this.mapBottom)
+    const stretch = this.pitch ? 1 : this.height / room
+    c.top = Math.max(this.fitHeight * stretch, this.fitWidth * this.height / this.width) / 2
+    if (!this.pitch && this.atHome) {
+      this.target.y = this.homeY + (this.mapTop - this.mapBottom) * c.top / this.height
+    }
   }
 
   easeIn() {
@@ -40,6 +59,7 @@ export class CameraRig {
     this.homeY = homeY
     this.restore()
     this.reset()
+    this.layout()
     this.center.copy(this.target)
     this.framingOffset = 0
     this.ortho.zoom = 1
@@ -49,12 +69,17 @@ export class CameraRig {
   focus(x: number, y: number, zoom = 1.7) {
     this.target.set(x, y, 0)
     this.goalZoom = T.MathUtils.clamp(zoom, 0.6, 5)
+    this.atHome = false
   }
 
-  reset() { this.focus(0, this.homeY, 1) }
+  reset() {
+    this.focus(0, this.homeY, 1)
+    this.atHome = true
+  }
 
   panBy(dx: number, dy: number) {
     const scale = 2 * this.ortho.top / (this.height * this.goalZoom)
+    this.atHome = false
     this.target.x -= dx * scale
     this.target.y += dy * scale
   }
@@ -63,6 +88,7 @@ export class CameraRig {
   // and center together so the point under a stationary cursor stays fixed.
   zoomAt(x: number, y: number, factor: number) {
     const zoom = T.MathUtils.clamp(this.goalZoom * factor, 0.6, 5)
+    this.atHome = false
     const delta = (1 / this.goalZoom - 1 / zoom) * 2 * this.ortho.top / this.height
     this.target.x += (x - this.width / 2) * delta
     this.target.y -= (y - this.height / 2) * delta
@@ -94,10 +120,10 @@ export class CameraRig {
     this.height = Math.max(1, height)
     const aspect = this.width / this.height
     const a = 1 - Math.exp(-11 * dt)
+    this.layout()
     this.center.lerp(this.target, a)
     const c = this.ortho
     c.zoom = 1 / T.MathUtils.lerp(1 / c.zoom, 1 / this.goalZoom, a)
-    c.top = Math.max(this.fitHeight, this.fitWidth / aspect) / 2
     // Keep the projected bases and bracket tips inside the playable band on short screens.
     if (this.pitch) {
       const available = Math.max(this.height * 0.2, this.height - this.topInset - this.bottomInset)

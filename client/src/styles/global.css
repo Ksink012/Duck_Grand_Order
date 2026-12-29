@@ -416,30 +416,9 @@ dialog {
   gap: 6px 16px;
   min-width: 0;
 }
-.briefing > div:first-child {
-  flex: 1 1 132px;
-  max-height: 92px;
-  overflow: auto;
-}
-.briefing small,
-.brief-units {
+.briefing small {
   color: #d1bfa3;
   font-size: 12px;
-}
-.brief-units {
-  flex: 1 1 330px;
-  border-left: 2px solid var(--line);
-  padding-left: 12px;
-  line-height: 2;
-}
-.brief-units > div {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  column-gap: 8px;
-}
-.brief-units b {
-  color: var(--paper);
 }
 .map-dock .ready-battle {
   background: linear-gradient(#ead199, var(--brass));
@@ -452,6 +431,10 @@ dialog {
 .map-dock .ready-battle:hover:not(:disabled) {
   color: var(--deep);
   background: #eed396;
+}
+.landing [role='status'] {
+  color: #d1bfa3;
+  font-size: 13px;
 }
 .map-skills summary {
   border: 1px solid var(--line);
@@ -1197,6 +1180,221 @@ button.hand-slot[aria-pressed='true']:not(.paper) {
 .ability-tip small {
   color: #cfbaa0;
 }
+.ability-tip p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.ability-tip .ability-tags {
+  justify-content: flex-start;
+}
+.ability-tip .usable {
+  color: #a9dc9a;
+}
+.ability-tip .tag {
+  color: var(--gold);
+}
+.ability-tip .ref {
+  color: #fff3da;
+}
+.ability-tip .cost {
+  color: #ffd9cf;
+  background: #7a2a22;
+  padding: 1px 6px;
+  margin: 0 2px;
+}
+.skill button {
+  width: 100%;
+}
+.skill {
+  position: relative;
+  transition: transform 0.12s;
+}
+.skill.on {
+  transform: translateX(-5px);
+}
+.skill.on button,
+.ability-list > span:hover button {
+  opacity: 1;
+  color: #fff6df;
+  border-color: var(--gold);
+  background: linear-gradient(90deg, #8a6426, #4a3519);
+  box-shadow:
+    inset 4px 0 var(--gold),
+    0 0 14px #e4c58266;
+}
+.sh-count {
+  color: #e3cda3;
+  font-size: 13px;
+}
+.unit-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.unit-strip button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 6px 12px;
+  text-align: left;
+  font-size: 13px;
+}
+.unit-strip b {
+  font: 600 14px var(--display);
+  color: var(--gold);
+}
+.unit-strip .hp-text > i {
+  display: inline-block;
+  width: 64px;
+  height: 6px;
+  margin-left: 7px;
+  vertical-align: middle;
+  background: var(--deep);
+}
+.unit-strip .hp-text > i > i {
+  display: block;
+  height: 100%;
+  background: var(--seal);
+  transition: width 0.5s ease-out;
+}
+.unit-strip .low {
+  color: #ff9c86;
+}
+.unit-strip .status {
+  color: var(--gold);
+}
+.unit-strip em {
+  margin-left: auto;
+  font-style: normal;
+  color: #cfbaa0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.claims {
+  position: fixed;
+  z-index: 6;
+  top: calc(var(--bar) + 14px);
+  right: 14px;
+  display: grid;
+  gap: 8px;
+}
+.claims button {
+  padding: 11px 18px;
+  font: 600 15px var(--display);
+  outline: 1px solid #ffdd944d;
+  outline-offset: -5px;
+  box-shadow: 0 8px 22px #0009;
+}
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.stat,
+.attr-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--fine);
+}
+.stat small,
+.attr-pick small {
+  color: #cfbaa0;
+}
+.stat b {
+  margin-left: auto;
+}
+.attr-pick > :nth-child(2) {
+  margin-left: auto;
+}
+.step {
+  display: flex;
+  gap: 3px;
+}
+.step button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.note input,
+.foe-name input,
+.drawer form input {
+  flex: 1;
+  min-width: 0;
+}
+.foe-name {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--fine);
+}
+.foe-name strong {
+  font: 600 20px var(--display);
+  color: var(--gold);
+}
+.tactic {
+  display: flex;
+  gap: 8px;
+}
+.tactic span {
+  border-left: 5px solid var(--stripe);
+  padding-left: 6px;
+}
+.archs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 6px;
+}
+.usurper .slot {
+  gap: 6px;
+}
+.usurper textarea {
+  width: 100%;
+  resize: vertical;
+}
+.reading {
+  display: grid;
+  gap: 3px;
+  color: #cfbaa0;
+}
+.reading em {
+  display: block;
+  font-style: normal;
+  color: #ff9c86;
+}
+.loc-cards {
+  border-top: 1px solid var(--fine);
+  padding-top: 7px;
+}
+.loc-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 12px;
+  border-top: 4px solid #8e8274;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+.loc-card small {
+  color: #7a5a3c;
+  font-size: 11px;
+}
+.loc-card:hover:not(:disabled),
+.loc-card[aria-pressed='true'] {
+  transform: translateY(-5px);
+  border-top-color: var(--seal);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 8px 14px #0008;
+}
+.hand-actions .short {
+  color: #ff9c86;
+}
 .ability-tip strong,
 .inspector strong {
   font-size: 18px;
@@ -1319,7 +1517,11 @@ button.hand-slot[aria-pressed='true']:not(.paper) {
   text-shadow: 0 4px 6px #100608;
 }
 .float.dmg {
-  font-size: clamp(42px, 4vw, 70px);
+  font-size: clamp(56px, 6vw, 104px);
+  -webkit-text-stroke-width: 7px;
+  text-shadow:
+    0 0 22px #ff3a1e,
+    0 5px 8px #100608;
 }
 .flight {
   left: -54px;
@@ -1526,21 +1728,34 @@ button.hand-slot[aria-pressed='true']:not(.paper) {
     padding: 6px;
     font-size: 13px;
   }
-  .brief-units {
-    line-height: 1.6;
-  }
   .map-dock .ready-battle {
     width: 100%;
     padding: 10px;
   }
-  .brief-units > div {
-    gap: 0;
-  }
   .plan-chip strong {
     display: block;
   }
+  /* 讲的是滚轮和键盘，手机上用不到，还会盖住地图 */
+  .map-hint {
+    display: none;
+  }
   .map-hint + .plan-chip {
-    bottom: calc(100% + 58px);
+    bottom: calc(100% + 9px);
+  }
+  .unit-strip {
+    gap: 4px;
+  }
+  .unit-strip button {
+    gap: 0 9px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .unit-strip b {
+    font-size: 13px;
+  }
+  .unit-strip .hp-text > i,
+  .unit-strip em {
+    display: none;
   }
   .style-summary {
     padding: 4px;

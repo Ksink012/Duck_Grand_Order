@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { zh } from '../common/labels'
-import type { GameView, GroupView, StageAPI } from '../../protocol/types'
+import type { AbilityView, GameView, GroupView, StageAPI } from '../../protocol/types'
 import { getEngines } from '../../runtime/engineBridge'
 import { useInteractionStore as interaction } from '../../stores/interaction'
 import {
@@ -15,13 +16,27 @@ import {
 } from '../common/uiHelpers'
 import { send } from '../common/Controls'
 import { useShortcut } from '../common/useShortcut'
-import { openAbility } from '../modals/AbilityUseModal'
+import { openAbility, triggers } from '../modals/AbilityUseModal'
+import { AbilityTip } from '../common/AbilityTip'
+import { useMapInset } from './useMapInset'
+import { UnitStrip } from './UnitStrip'
 
-type Way = { kind: 'move'; mode: 'adj' | 'chain' | 'free'; to: string; via: string }
+type Way = {
+  kind: 'move'
+  mode: 'adj' | 'chain' | 'free' | 'stronghold' | 'card' | 'anywhere'
+  to: string
+  via: string
+  card?: string
+  /** 目的地可以自己挑的地点牌，to 为空表示还没挑 */
+  any?: boolean
+}
 type Plan =
   | Way
   | { kind: 'scout'; target: string; extra?: string }
   | { kind: 'pass' }
+  | { kind: 'build'; card: string; remove?: string }
+  | { kind: 'destroy' }
+  | { kind: 'absorb' }
   | { kind: 'akasha'; op: 'channel' | 'place' | 'carry' }
 export function routes(v: GameView, g: GroupView, retreat = false) {
   const gm = getEngines().Gm!
@@ -41,6 +56,48 @@ export function routes(v: GameView, g: GroupView, retreat = false) {
   for (const to of gm.chainMoves(map, loc, g)) ways.push({ kind: 'move', mode: 'chain', via: '锁链', to })
   return ways
 }
+/** 篡者手里能用来移动的地点牌；打出当前地点的那张可以去任意地点 */
+function cardRoutes(v: GameView, g: GroupView) {
+  const { u, s } = g.units
+  if (u.dead) return []
+  const seen = new Map<string, Way & { card: string; name: string; count: number; frozen: boolean }>()
+  for (const id of [...(u.hand ?? []), ...(s.dead ? [] : (s.hand ?? []).filter((x) => v.cards[x]?.anyLoc))]) {
+    const c = v.cards[id]
+    if (!c || !getEngines().Gm!.isLoc(c)) continue
+    const wild = !!c.anyLoc || c.loc === '*'
+    const here = !wild && c.loc === g.loc
+    const name = wild ? c.name : String(c.loc)
+    const frozen = !!c.frozen || !!c.st?.includes('冻结')
+    const old = seen.get(name)
+    if (old && (!old.frozen || frozen)) old.count++
+    else
+      seen.set(name, {
+        kind: 'move',
+        mode: here ? 'anywhere' : 'card',
+        to: wild || here ? '' : name,
+        via: '地点牌',
+        card: id,
+        any: wild || here,
+        name,
+        frozen,
+        count: (old?.count ?? 0) + 1,
+      })
+  }
+  return [...seen.values()]
+}
+/** 能在当前地点建据点的牌，先用这里的地点牌，万能牌留到最后 */
+function buildCards(v: GameView, g: GroupView) {
+  const { u, s } = g.units
+  if (u.dead) return []
+  const rank = (id: string) => {
+    const c = v.cards[id]
+    if (!c || !getEngines().Gm!.isLoc(c) || c.noBuild || c.frozen || c.st?.includes('冻结')) return 9
+    return c.anyLoc || c.loc === '*' ? 2 : c.loc === g.loc ? 0 : g.sh?.any ? 1 : 9
+  }
+  return [...(u.hand ?? []), ...(s.dead ? [] : (s.hand ?? []).filter((x) => v.cards[x]?.anyLoc))]
+    .filter((id) => rank(id) < 9)
+    .sort((a, b) => rank(a) - rank(b))
+}
 function Encounter({ v, g }: { v: GameView; g: GroupView }) {
   const [targets, set] = useState<string[]>(g.encounter?.forced ?? [])
   const [to, destination] = useState('')
@@ -49,8 +106,9 @@ function Encounter({ v, g }: { v: GameView; g: GroupView }) {
     return (
       <>
         <b>选择追击地点</b>
-        {v.pursueWays?.map(({ to }) => (
+        {v.pursueWays?.map(({ to, card }) => (
           <button key={to} onClick={() => send({ type: 'pursue', to })}>
+            {card ? '地点牌 · ' : ''}
             {to}
           </button>
         ))}
@@ -121,32 +179,10 @@ function Briefing({ v, g }: { v: GameView; g: GroupView }) {
   const battle = findMyBattle(v)
   return (
     <div className="briefing">
-      <div>
-        <h3>备战简报 · {battle?.loc ?? g.loc}</h3>
-        <small>
-          {battle ? '参战组 · ' + battle.groups.map((id) => groupName(v, id)).join('、') : '本组未参战'}
-        </small>
-      </div>
-      <div className="brief-units">
-        {roles.map((k) => {
-          const u = g.units[k]
-          return (
-            <div key={k}>
-              <b>
-                {roleName(k)} · {zh(u.name)}
-              </b>
-              {u.dead ? (
-                '已退场'
-              ) : (
-                <span>
-                  生命 {u.hp}/{u.hpMax ?? u.maxHp}　魔力 {u.mp}/{u.mpMax ?? u.maxMp}　手牌{' '}
-                  {u.hand?.length ?? u.handCount ?? 0}
-                </span>
-              )}
-            </div>
-          )
-        })}
-      </div>
+      <h3>备战简报 · {battle?.loc ?? g.loc}</h3>
+      <small>
+        {battle ? '参战组 · ' + battle.groups.map((id) => groupName(v, id)).join('、') : '本组未参战'}
+      </small>
     </div>
   )
 }
@@ -156,6 +192,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
   const [plan, choose] = useState<Plan>()
   const submitting = useRef(false)
   const dock = useRef<HTMLElement>(null)
+  useMapInset(stage, dock)
   const ways = useMemo(() => (me?.loc ? routes(v, me) : []), [v, me])
   const scout: { main: string[]; extra: string[] } = useMemo(
     () =>
@@ -169,11 +206,65 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
         : { main: [], extra: [] },
     [me, v],
   )
+  const cards = useMemo(() => (me?.loc ? cardRoutes(v, me) : []), [v, me])
+  const cardsBlocked = !!me && v.round <= me.noCardsUntil
+  const usable = cardsBlocked ? [] : cards.filter((x) => !x.frozen)
+  const picking = plan?.kind === 'move' && !!plan.any
+  // 据点
+  const mine = useMemo(() => me?.strongholds ?? [], [me])
+  const homes: Way[] = useMemo(
+    () =>
+      me?.sh?.back === false
+        ? []
+        : mine
+            .filter((to) => to !== me?.loc)
+            .map((to) => ({ kind: 'move', mode: 'stronghold', via: '回据点', to })),
+    [me, mine],
+  )
+  const known = useMemo(
+    () =>
+      Object.keys(me?.known ?? {})
+        .map((key) => ({ id: key.slice(0, key.indexOf('@')), at: key.slice(key.indexOf('@') + 1) }))
+        .filter((x) => x.id !== me?.id && v.groups.find((g) => g.id === x.id)?.alive !== false),
+    [me, v],
+  )
+  const knownHere = known.filter((x) => x.at === me?.loc).map((x) => groupName(v, x.id))
+  const cap = me?.sh?.cap ?? 2
+  const used = me?.sh?.used ?? mine.length
+  const removable = used >= cap ? mine.filter((x) => !me?.shKeep?.includes(x)) : []
+  const materials = useMemo(() => (me?.loc ? buildCards(v, me) : []), [v, me])
+  const noBuild = !me
+    ? ''
+    : mine.includes(me.loc!)
+      ? '这里已有你的据点'
+      : cardsBlocked
+        ? '逃离后还不能用牌'
+        : !materials.length
+          ? '缺「' + me.loc + '」地点牌'
+          : used >= cap && !removable.length
+            ? '据点满了'
+            : ''
+  function build() {
+    if (plan?.kind === 'build') return void submit(plan)
+    const picked = plan?.kind === 'move' && plan.card && materials.includes(plan.card)
+    choose({ kind: 'build', card: picked ? plan.card! : materials[0], remove: removable[0] })
+  }
+  const elsewhere = useMemo(
+    () =>
+      getEngines()
+        .Gm!.mapFor(v)
+        .nodes.map((n: { id: string }) => n.id)
+        .filter((id: string) => id !== me?.loc) as string[],
+    [v, me?.loc],
+  )
+  // 指着按钮或地点牌时，地图上同时亮出它通向哪里
+  const [pointed, point] = useState<string>()
+  const [tip, setTip] = useState<{ ab: AbilityView; style: CSSProperties }>()
   const active = !!me && v.phase === 'action' && me.alive && !me.engaged && !!me.ap && !me.submitted
   async function submit(p?: Plan) {
-    if (!p || submitting.current) return
+    if (!p || submitting.current || (p.kind === 'move' && !p.to)) return
     submitting.current = true
-    const action = p.kind === 'move' ? { kind: p.kind, mode: p.mode, to: p.to } : p
+    const action = p.kind === 'move' ? { kind: p.kind, mode: p.mode, to: p.to, card: p.card } : p
     try {
       await send({ type: 'submit', action })
     } finally {
@@ -183,10 +274,10 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
   function dockAction(next: Exclude<Plan, { kind: 'scout' }>) {
     const selected =
       next.kind === 'move'
-        ? plan?.kind === 'move' && plan.mode === next.mode && plan.to === next.to
+        ? plan?.kind === 'move' && plan.mode === next.mode && plan.to === next.to && plan.card === next.card
         : next.kind === 'akasha'
           ? plan?.kind === 'akasha' && plan.op === next.op
-          : plan?.kind === 'pass'
+          : plan?.kind === next.kind
     return {
       'aria-pressed': selected,
       onClick: () => {
@@ -194,6 +285,19 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
         else choose(next)
       },
     }
+  }
+  function showTip(ab: AbilityView, el: HTMLElement) {
+    const box = el.closest('.panel')!.getBoundingClientRect()
+    const bottom = Math.max(8, innerHeight - box.bottom)
+    setTip({
+      ab,
+      style:
+        box.left > 390
+          ? { right: innerWidth - box.left + 10, bottom }
+          : innerWidth - box.right > 390
+            ? { left: box.right + 10, right: 'auto', bottom }
+            : { left: 12, bottom: innerHeight - box.top + 8 },
+    })
   }
   function ready() {
     if (preparing && me && !me.ready) void send({ type: 'ready' })
@@ -210,10 +314,21 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
       ready()
     }
   })
+  // 走到新地点、过了一回合或打出了牌，之前选的就作废
+  useEffect(() => {
+    choose(undefined)
+    point(undefined)
+  }, [me?.loc, v.round, me?.units.u.hand?.length])
+  // 建、拆据点做完就取消，免得按回车又来一次
+  useEffect(() => {
+    choose((p) => (p?.kind === 'build' || p?.kind === 'destroy' ? undefined : p))
+  }, [me?.ap])
   useEffect(() => {
     function dismiss(e: PointerEvent) {
       dock.current?.querySelectorAll<HTMLDetailsElement>('.map-skills[open]').forEach((menu) => {
-        if (!menu.contains(e.target as Node)) menu.open = false
+        if (menu.contains(e.target as Node)) return
+        menu.open = false
+        setTip(undefined)
       })
     }
     document.addEventListener('pointerdown', dismiss, true)
@@ -221,22 +336,50 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
   }, [])
   useEffect(() => {
     if (!stage) return
+    const here = plan?.kind === 'build' || plan?.kind === 'destroy'
+    const go = [...ways, ...homes, ...usable].map((x) => x.to).filter(Boolean)
+    const move = !active ? [] : picking ? [...elsewhere, ...(noBuild ? [] : [me!.loc!])] : here ? [...go, me!.loc!] : go
+    const direct = plan?.kind === 'move' && ['card', 'anywhere', 'stronghold'].includes(plan.mode)
     stage.syncMap(getEngines().Gm!.mapFor(v), v, {
-      move: active ? ways.map((x) => x.to) : [],
+      move,
+      jump:
+        plan?.kind === 'scout'
+          ? []
+          : move.filter((to) => !ways.some((x) => x.to === to) || (direct && (picking || plan.to === to))),
+      strongholds: { own: mine, foe: known.map((x) => x.at) },
       scout: active && plan?.kind === 'scout' ? scout.main : [],
       current: me?.loc,
       akasha: v.akasha?.loc,
+      selected: active
+        ? (pointed ??
+          (plan?.kind === 'move' ? plan.to : plan?.kind === 'scout' ? plan.target : here ? me?.loc : null))
+        : null,
+      chain: ways
+        .filter((x) => x.mode === 'chain')
+        .map((x) => x.to)
+        .filter((to) =>
+          plan?.kind === 'move' && plan.to === to
+            ? plan.mode === 'chain'
+            : !ways.some((x) => x.to === to && x.mode !== 'chain'),
+        ),
     })
-  }, [stage, v, ways, active, me, scout, plan?.kind])
+  }, [stage, v, ways, homes, cards, active, me, scout, plan, pointed, mine, known, noBuild])
   useEffect(() => {
     if (!stage || !active) return
     return stage.onNodeClick((node) => {
-      const way = ways.find((x) => x.to === node)
+      if (plan?.kind === 'move' && plan.any) {
+        if (plan.to === node) void submit(plan)
+        else if (node !== me?.loc) choose({ ...plan, to: node })
+        else if (!noBuild) build()
+        return
+      }
+      if ((plan?.kind === 'build' || plan?.kind === 'destroy') && node === me?.loc) return void submit(plan)
+      const way: Way | undefined = [...ways, ...homes, ...usable].find((x) => x.to === node)
       const canScout = scout.main.includes(node)
       if (
         (plan?.kind === 'move' &&
           plan.to === node &&
-          ways.some((x) => x.to === node && x.mode === plan.mode)) ||
+          [...ways, ...homes, ...usable].some((x) => x.to === node && x.mode === plan.mode)) ||
         (plan?.kind === 'scout' && plan.target === node && canScout)
       ) {
         void submit(plan)
@@ -244,19 +387,52 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
       }
       choose(canScout && (!way || plan?.kind === 'scout') ? { kind: 'scout', target: node } : way)
     })
-  }, [stage, active, ways, scout, plan])
+  }, [stage, active, ways, homes, cards, scout, plan, noBuild])
   if (!me) return null
   const a = v.akasha
+  const servant = me.units.s
+  const absorbNeed = getEngines().Gm!.flag(servant, 'absorb1')
+    ? 1
+    : servant.abilities?.some((x) => x.name === '兽之权能')
+      ? 2
+      : 3
   const label =
     plan?.kind === 'move'
-      ? plan.via + '至' + plan.to
+      ? !plan.card
+        ? plan.via + (plan.mode === 'stronghold' ? ' · ' : '至') + plan.to
+        : plan.to
+          ? '打出地点牌，前往' + plan.to
+          : '在地图上点要去的地点'
       : plan?.kind === 'scout'
         ? '侦查' + plan.target
         : plan?.kind === 'pass'
           ? '休整 · 放弃本次行动'
           : plan?.kind === 'akasha'
             ? { channel: '输魔', carry: '携带', place: '放置' }[plan.op]
-            : '选择地点或行动'
+            : plan?.kind === 'build'
+              ? '在' + me.loc + '建据点'
+              : plan?.kind === 'destroy'
+                ? '拆掉' + me.loc + '的据点'
+                : plan?.kind === 'absorb'
+                  ? '吸收残灵 ' + (me.absorb ?? 0) + '/' + absorbNeed
+                  : '选择地点或行动'
+  const hint =
+    plan?.kind === 'absorb'
+      ? '在原地连做 ' + absorbNeed + ' 个行动点就完成，被宣战或离开会打断。再点一次确认'
+      : plan?.kind === 'build'
+      ? (plan.remove ? '据点满了，会拆掉' + plan.remove + '的 · ' : '') +
+        '打出「' +
+        (v.cards[plan.card]?.name ?? me.loc) +
+        '」，再点一次确认'
+      : plan?.kind === 'destroy'
+        ? knownHere.length
+          ? '已知有 ' + knownHere.join('、') + ' 的据点，再点一次确认'
+          : '还没侦查到这里有别组的据点，可能白拆'
+        : plan?.kind === 'move' && !plan.to
+          ? noBuild
+            ? '除了当前地点都能去'
+            : '点别处就过去，点当前地点是建据点'
+          : '再次点击该地点或按下方确认'
   return (
     <>
       <details className="intel panel">
@@ -273,6 +449,14 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                   ?.map((u: { name: string; action: string }) => zh(u.name) + ' ' + zh(u.action))
                   .join('、') ||
                 '未发现其他组'}
+              {!i.text && (
+                <>
+                  <br />
+                  {i.strongholds?.length
+                    ? '据点：' + i.strongholds.map((x: { name: string }) => zh(x.name)).join('、')
+                    : '没有别组的据点'}
+                </>
+              )}
             </p>
           ))
         ) : (
@@ -285,9 +469,10 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
             滚轮缩放 · 拖动平移 · 双击地点直达 · Space 聚焦己方 · Enter 确认
           </small>
         )}
-        {active && (plan?.kind === 'move' || plan?.kind === 'scout') && (
+        {active && plan && ['move', 'scout', 'build', 'destroy', 'absorb'].includes(plan.kind) && (
           <div className="plan-chip" role="status">
-            <strong>{label}</strong>再次点击该地点或按下方确认
+            <strong>{label}</strong>
+            {hint}
           </div>
         )}
         <div className="row">
@@ -302,6 +487,10 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                   <i key={i} className={i < (me.ap ?? 0) ? 'lit' : ''} />
                 ))}
               </div>
+              <span className="sh-count">
+                据点 {used}/{cap}
+                {!!mine.length && ' · ' + mine.join('、')}
+              </span>
               {a?.loc && (
                 <small>
                   阿克夏 · {a.loc} {a.progress}/{a.need}
@@ -313,20 +502,32 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
           {roles.map((k) => (
             <details className="map-skills" key={k}>
               <summary>{k === 's' ? '幻身' : '篡者'}能力</summary>
-              <div className="panel stack">
+              <div className="panel stack" onMouseLeave={() => setTip(undefined)}>
                 {!me.units[k].abilities?.length && <small>暂无能力</small>}
                 {me.units[k].abilities?.map((ab) => (
-                  <button
+                  // 不能点的能力也要能看说明，所以悬停挂在外层
+                  <span
                     key={ab.id}
-                    disabled={abilityFlags(ab).off || abilityFlags(ab).passive || !!ab.cdLeft}
-                    title={zh(ab.body)}
-                    onClick={(e) => {
-                      e.currentTarget.closest('details')?.removeAttribute('open')
-                      openAbility(v, k, ab)
-                    }}
+                    className={'skill' + (tip?.ab.id === ab.id ? ' on' : '')}
+                    onMouseEnter={(e) => showTip(ab, e.currentTarget)}
+                    onFocus={(e) => showTip(ab, e.currentTarget)}
+                    onBlur={() => setTip(undefined)}
                   >
-                    {zh(ab.name)}
-                  </button>
+                    <button
+                      disabled={
+                        abilityFlags(ab).off ||
+                        !!ab.cdLeft ||
+                        (abilityFlags(ab).passive && !triggers(ab).length)
+                      }
+                      onClick={(e) => {
+                        e.currentTarget.closest('details')?.removeAttribute('open')
+                        setTip(undefined)
+                        openAbility(v, k, ab)
+                      }}
+                    >
+                      {zh(ab.name)}
+                    </button>
+                  </span>
                 ))}
               </div>
             </details>
@@ -340,12 +541,18 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
             </button>
           )}
         </div>
+        <UnitStrip g={me} />
         {!preparing && (
           <div className="row plan">
             {active ? (
               <>
-                {ways.map((w) => (
-                  <button key={w.mode + w.to} {...dockAction(w)}>
+                {[...ways, ...homes].map((w) => (
+                  <button
+                    key={w.mode + w.to}
+                    {...dockAction(w)}
+                    onMouseEnter={() => point(w.to)}
+                    onMouseLeave={() => point(undefined)}
+                  >
                     {w.via} · {w.to}
                   </button>
                 ))}
@@ -382,6 +589,33 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                   </>
                 )}
                 <button {...dockAction({ kind: 'pass' })}>休整</button>
+                {!me.units.u.dead && (
+                  <button aria-pressed={plan?.kind === 'build'} disabled={!!noBuild} onClick={build}>
+                    建据点{noBuild && '（' + noBuild + '）'}
+                  </button>
+                )}
+                {plan?.kind === 'build' && plan.remove && (
+                  <select
+                    aria-label="拆掉哪个据点"
+                    value={plan.remove}
+                    onChange={(e) => choose({ ...plan, remove: e.target.value })}
+                  >
+                    {removable.map((x) => (
+                      <option key={x} value={x}>
+                        拆掉{x}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  aria-pressed={plan?.kind === 'destroy'}
+                  onClick={() => (plan?.kind === 'destroy' ? void submit(plan) : choose({ kind: 'destroy' }))}
+                >
+                  拆据点{!!knownHere.length && ' · ' + knownHere.join('、')}
+                </button>
+                <button disabled={servant.dead || !!servant.electronic} {...dockAction({ kind: 'absorb' })}>
+                  吸收残灵 {me.absorb ?? 0}/{absorbNeed}
+                </button>
                 <button
                   disabled={!a?.loc || a.loc !== me.loc || a.carried}
                   {...dockAction({ kind: 'akasha', op: 'channel' })}
@@ -395,7 +629,11 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                 )}
                 <span className="spacer" />
                 <small>{label}</small>
-                <button disabled={!plan} className="primary" onClick={() => submit(plan)}>
+                <button
+                  disabled={!plan || (plan.kind === 'move' && !plan.to)}
+                  className="primary"
+                  onClick={() => submit(plan)}
+                >
                   确认提交
                 </button>
               </>
@@ -409,7 +647,36 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
             )}
           </div>
         )}
+        {active && !me.units.u.dead && (
+          <div className="row loc-cards">
+            <small>篡者地点牌</small>
+            {cards.map((c) => (
+              <button
+                key={c.name}
+                className="paper loc-card"
+                disabled={cardsBlocked || c.frozen}
+                aria-pressed={plan?.kind === 'move' && plan.card === c.card}
+                onMouseEnter={() => point(c.to || undefined)}
+                onMouseLeave={() => point(undefined)}
+                onClick={() => {
+                  if (plan?.kind !== 'move' || plan.card !== c.card) choose(c)
+                  else if (plan.to) void submit(plan)
+                  else choose(undefined)
+                }}
+              >
+                <b>
+                  {zh(c.name)}
+                  {c.count > 1 ? ' ×' + c.count : ''}
+                </b>
+                <small>{c.frozen ? '冻结' : c.any ? '去任意地点' : '直接前往'}</small>
+              </button>
+            ))}
+            {!cards.length && <span>手里没有</span>}
+            {!!cards.length && cardsBlocked && <span>逃离后还不能用牌</span>}
+          </div>
+        )}
       </section>
+      {tip && createPortal(<AbilityTip ab={tip.ab} style={tip.style} />, document.body)}
     </>
   )
 }

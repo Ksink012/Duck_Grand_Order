@@ -268,6 +268,23 @@ function duel(left = [], right = []) {
   console.log('✓ 逃离后追击：宣战方移动一次、对新地点宣战、对方不能逃离');
 }
 {
+  // 建据点 → 走开 → 回据点；界面靠 sh 知道上限和能不能建
+  const g = mk(['P', 'Q']), [p, q] = g.groups;
+  const nodes = Gm.mapOf(g).nodes.map(n => n.id), sh = () => { const s = Gm.viewFor(g, p.id, 'u').groups.find(o => o.id === p.id).sh; return [s.used, s.cap, s.back, s.any]; };
+  const go = action => { Gm.act(g, P(g, 0), { type: 'submit', action }); Gm.act(g, P(g, 1), { type: 'submit', action: { kind: 'pass' } }); };
+  Gm.act(g, GM, { type: 'group', group: p.id, field: 'loc', value: nodes[3] }); Gm.act(g, GM, { type: 'group', group: q.id, field: 'loc', value: nodes[7] });
+  assert.deepStrictEqual(sh(), [0, 2, true, false]);
+  const card = give(g, p.units.u, 'none', { kind: 'loc', loc: nodes[3] });
+  go({ kind: 'build', card });
+  assert.ok(p.strongholds.join() === nodes[3] && p.units.u.discard.includes(card));
+  assert.deepStrictEqual(sh(), [1, 2, true, false]);
+  Gm.act(g, GM, { type: 'group', group: p.id, field: 'loc', value: nodes[5] });
+  go({ kind: 'move', mode: 'stronghold', to: nodes[3] });
+  assert.strictEqual(p.loc, nodes[3]);
+  assert.ok(!Gm.viewFor(g, q.id, 'u').groups.find(o => o.id === p.id).sh, '别组看不到你的据点数');
+  console.log('✓ 建据点、回据点，据点数只有自己看得到');
+}
+{
   // 拆除已知据点 + 能力先于据点移动
   const g = mk(['P', 'Q']);
   const [p, q] = g.groups;

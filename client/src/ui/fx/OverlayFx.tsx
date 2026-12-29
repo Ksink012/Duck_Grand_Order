@@ -60,8 +60,8 @@ export function OverlayFx() {
             key={n.id}
             style={{ left: n.x, top: n.y, color: n.kind === 'miss' ? 'var(--gold)' : n.color }}
             initial={{ x: '-50%', y: '-50%', scale: 0.52 }}
-            animate={{ y: ['-50%', '-108%', '-98%', '-148%'], scale: [0.52, 1.36, 0.96, 1] }}
-            exit={{ y: '-180%', opacity: 0, transition: { duration: 0.14 / speed } }}
+            animate={{ y: ['-50%', '-108%', '-98%', '-118%'], scale: [0.52, 1.5, 1, 1] }}
+            exit={{ y: '-190%', opacity: [1, 1, 0], transition: { duration: 0.7 / speed } }}
             transition={{ duration: 0.58 / speed, times: [0, 0.22, 0.43, 1] }}
           >
             {n.kind === 'dmg' && /^\d+$/.test(n.text) ? '-' : ''}

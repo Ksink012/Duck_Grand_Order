@@ -55,6 +55,43 @@ ok(`${ids.length} 张地图数据自洽，新图都有底图`);
   ok('大厅换地图：起始地点、篡者地点牌、地点大奖都对上新图，换回来大奖回原处');
 }
 
+// 单人开局选落点：玩家落在选的地点，其他组不重叠；随机时不分到出不去的地点
+{
+  assert.strictEqual(Gm.waysOut('ascend', '窗外风景').length, 0, '窗外风景只进不出');
+  const four = () => ['A', 'B', 'C', 'D', 'E', 'F'].map(n => ({ name: n, servant: {}, usurper: { name: 'u' + n } }));
+  for (const id of ids) {
+    const names = Gm.MAPS[id].nodes.map(n => n.id);
+    for (const loc of names.concat(null)) {
+      const g = Gm.newGame({ seed: 11 + names.indexOf(loc), mapId: id, groups: four() });
+      Gm.placeStarts(g, loc);
+      const at = g.groups.map(x => x.loc);
+      if (loc) assert.strictEqual(at[0], loc, `${id}：没有落在 ${loc}`);
+      assert.strictEqual(new Set(at).size, at.length, `${id}：落点重叠`);
+      assert.ok(at.slice(loc ? 1 : 0).every(l => Gm.waysOut(id, l).length), `${id}：随机分到了出不去的地点`);
+      for (const grp of g.groups) {
+        const locs = grp.units.u.deck.filter(k => g.cards[k].kind === 'loc').map(k => g.cards[k].loc);
+        assert.strictEqual(locs.filter(l => l === grp.loc).length, 2, `${id}：起始地点应有两张地点牌`);
+        assert.strictEqual(new Set(locs).size, names.length, `${id}：每个地点至少一张地点牌`);
+      }
+    }
+  }
+  const g = Gm.newGame({ seed: 1, mapId: 'terra', groups: four() });
+  assert.throws(() => Gm.placeStarts(g, '海底'), /没有「海底」/);
+  Gm.act(g, GM, { type: 'start' });
+  assert.throws(() => Gm.placeStarts(g, '龙门'), /开局后/);
+  ok('单人开局选落点：每张图每个地点都能选，其他组不重叠、不落在出不去的地点');
+}
+
+// 线索墙的红绳按底图：伦敦、巴比伦、柏林是两段，阿卡迪亚岛不连柏林
+{
+  const g = Gm.newGame({ seed: 2, mapId: 'cityboard', groups: [{ name: 'A', start: '巴比伦', servant: {}, usurper: {} }] });
+  const to = l => Array.from(Gm.adjMoves(g, l), x => x.to).sort();
+  assert.deepStrictEqual(to('巴比伦'), ['伦敦', '佛罗伦萨', '柏林', '阿卡迪亚岛'].sort());
+  assert.deepStrictEqual(to('切尔诺贝利'), ['无锡', '浮空城乌罗邦', '燃烧的冬木市', '佛罗伦萨'].sort());
+  assert.ok(to('无锡').includes('燃烧的冬木市') && !to('柏林').includes('阿卡迪亚岛'));
+  ok('线索墙连线和底图的红绳一致');
+}
+
 // 每张新图上 AI 对打 6 回合不出错、不卡住
 for (const id of ids.filter(k => Gm.MAPS[k].nw)) {
   const names = Gm.MAPS[id].nodes.map(n => n.id);

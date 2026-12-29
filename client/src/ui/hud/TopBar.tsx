@@ -17,6 +17,7 @@ export function TopBar({ v }: { v: GameView }) {
   const { speed, setSpeed, isAnimating, sfxEnabled, sfxVolume } = usePresentationStore()
   const { setStageLabOpen, setLogOpen, setGmDrawerOpen } = ui.getState()
   const logOpen = ui((s) => s.logOpen)
+  const trueNameOpen = ui((s) => s.trueNameOpen)
   const [logAboveDialog, setLogAboveDialog] = useState(false)
   const phase = ['answer', 'encounter'].includes(v.phase) ? 'action' : v.phase === 'over' ? 'end' : v.phase
   const chain =
@@ -89,6 +90,11 @@ export function TopBar({ v }: { v: GameView }) {
         />
         <button onClick={() => setStageLabOpen(true)}>舞台演练</button>
         {v.gm && <button onClick={() => setGmDrawerOpen(true)}>主持席</button>}
+        {me && (
+          <button aria-pressed={trueNameOpen} onClick={() => ui.getState().setTrueNameOpen(!trueNameOpen)}>
+            真名
+          </button>
+        )}
         <button aria-pressed={logOpen} onClick={() => setLogOpen(!logOpen)}>
           战报
         </button>

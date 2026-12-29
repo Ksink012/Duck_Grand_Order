@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import type { ChainMode, LobbyGameItem, SoloGameOptions, UnitRole } from '../../protocol/types'
 import { getMaps, hasEngines, loadSeedLibrary } from '../../runtime/engineBridge'
-import { localSession } from '../../runtime/LocalSession'
 import { remoteSession as remote } from '../../runtime/RemoteSession'
 import { loadLobbyTab, saveLobbyTab } from '../../runtime/sessionPersistence'
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { phaseLabel } from '../common/uiHelpers'
-import { RoleSwitch, run } from '../common/Controls'
+import { Modal, RoleSwitch, run } from '../common/Controls'
+import { UsurperBuilder } from '../draft/UsurperBuilder'
+import { blankUsurper, loadUsurper, saveUsurper, toEngine } from '../draft/usurper'
 import { chainLabels } from '../hud/TopBar'
 
 function GameJoin({ game }: { game: LobbyGameItem }) {
@@ -201,7 +202,13 @@ function Online({ count }: { count: number }) {
     </>
   )
 }
-export function LobbyScreen({ onDraft }: { onDraft: (opts: SoloGameOptions) => void }) {
+export function LobbyScreen({
+  onDraft,
+  onQuick,
+}: {
+  onDraft: (opts: SoloGameOptions) => void
+  onQuick: (opts: SoloGameOptions) => void
+}) {
   const { lastChainMode, busy, account } = auth()
   const maps = Object.values(getMaps())
   const [mapId, map] = useState(maps.find((m) => m.id === 'chains')?.id ?? maps[0]?.id)
@@ -209,6 +216,8 @@ export function LobbyScreen({ onDraft }: { onDraft: (opts: SoloGameOptions) => v
   const [mode, control] = useState<NonNullable<SoloGameOptions['mode']>>('su')
   const [chainMode, chain] = useState(lastChainMode)
   const [online, setOnline] = useState(() => loadLobbyTab() === 'online')
+  const [usurper, setUsurper] = useState(loadUsurper)
+  const [building, build] = useState(false)
   const show = (next: boolean) => {
     setOnline(next)
     saveLobbyTab(next ? 'online' : 'solo')
@@ -287,12 +296,20 @@ export function LobbyScreen({ onDraft }: { onDraft: (opts: SoloGameOptions) => v
                 ))}
               </div>
             </div>
+            <div className="setting">
+              篡者
+              <button disabled={!ready} onClick={() => build(true)}>
+                {usurper
+                  ? [usurper.name || usurper.title, usurper.arch].filter(Boolean).join(' · ')
+                  : '默认篡者 · 点这里建卡'}
+              </button>
+            </div>
             <button
               className="primary start"
               disabled={busy || !ready}
-              onClick={() => run(() => localSession.startQuickSolo(opts))}
+              onClick={() => onQuick({ ...opts, usurper: usurper ? toEngine(usurper) : undefined })}
             >
-              {!ready ? '引擎未就绪' : busy ? '筹备中…' : '一键开局'}
+              {!ready ? '引擎未就绪' : busy ? '筹备中…' : '选择落点'}
             </button>
             <div className="secondary">
               <button disabled={!ready || busy} onClick={() => onDraft(opts)}>
@@ -305,6 +322,24 @@ export function LobbyScreen({ onDraft }: { onDraft: (opts: SoloGameOptions) => v
           </>
         )}
       </section>
+      {building && (
+        <Modal title="篡者建卡" close={() => build(false)}>
+          <UsurperBuilder
+            u={usurper ?? blankUsurper()}
+            onChange={(next) => {
+              setUsurper(next)
+              saveUsurper(next)
+            }}
+          />
+          <div className="row">
+            <small>改动会自动存在这台设备上。</small>
+            <span className="spacer" />
+            <button className="primary" onClick={() => build(false)}>
+              好了
+            </button>
+          </div>
+        </Modal>
+      )}
       <nav className="row" aria-label="辅助入口">
         <a href="review.html">轮抓回顾</a>
         <a href="deduce.html">轮抓推演</a>

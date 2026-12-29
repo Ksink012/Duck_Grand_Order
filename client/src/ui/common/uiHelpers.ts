@@ -93,6 +93,21 @@ export function abilityFlags(ab: AbilityView) {
     off: Array.isArray(ab.off) ? ab.off.length > 0 : !!ab.off,
   }
 }
+/** 「流血2 中毒1」；状态在引擎里是 { n: 层数 } */
+export const statusText = (u: UnitView) =>
+  zh(
+    [
+      u.status,
+      ...Object.entries(u.statuses ?? {})
+        .filter(([, s]) => (typeof s === 'number' ? s : s?.n))
+        .map(([k, s]) => k + (typeof s === 'number' ? s : s.n)),
+      ...Object.entries(u.ammo ?? {})
+        .filter(([, n]) => n)
+        .map(([k, n]) => k + '×' + n),
+    ]
+      .filter(Boolean)
+      .join(' '),
+  )
 export const findMyGroup = (v: GameView) => v.groups.find((g) => g.id === v.me)
 export function findMyBattle(v: GameView) {
   const me = findMyGroup(v)

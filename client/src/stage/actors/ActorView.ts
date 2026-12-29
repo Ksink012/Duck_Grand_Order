@@ -10,6 +10,7 @@ export interface IActorView {
   play(clip: ActorClip, opts?: PlayOptions): void
   moveTo(pos: T.Vector3): void
   getAnchor(): T.Vector3
+  getRestAnchor(): T.Vector3
   setTargeted(on: boolean): void
   setSelected(on: boolean): void
   setDead(dead: boolean): void
@@ -103,6 +104,8 @@ export abstract class ActorView implements IActorView {
 
   moveTo(pos: T.Vector3) { this.group.position.copy(pos) }
   getAnchor() { return this.body.localToWorld(new T.Vector3(0, 1.47, 0)) }
+  /** 不受受击、出招动作影响的站位，扣血数字用它，才不会飘到旁边的人身上 */
+  getRestAnchor() { return this.group.localToWorld(new T.Vector3(0, 1.47, 0)) }
   setTargeted(on: boolean) { this.targeted = on; this.indicate() }
   setSelected(on: boolean) {
     if (on && !this.mark) {

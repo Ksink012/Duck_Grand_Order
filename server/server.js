@@ -1396,10 +1396,12 @@ const routes = {
     const used = order.slice(0, n);
     const us = cleanUsurper(b.usurper); if (us) used[0].usurper = us;
     const mapId = Gm.MAPS[b.mapId] ? b.mapId : 'chains';
+    if (b.start && !Gm.MAPS[mapId].nodes.some(n => n.id === b.start)) fail(400, '这张地图上没有这个落点');
     const g = Gm.newGame({ id: shortId('G'), name: '单人对战', mapId, groups: used, prizes, pool: pool.concat(order.slice(n).flatMap(x => x.servant.abilities.filter(a => a.type !== 'class'))) });
     if (['off', 'auto', 'strict'].includes(b.chainMode)) g.chainMode = b.chainMode;
     g.groups.forEach((x, i) => { x.bot = i === 0 ? { s: !mode.includes('s'), u: !mode.includes('u') } : { s: true, u: true }; });
     g.solo = { group: 'g0', roles: mode.split('') };
+    if (Gm.placeStarts) Gm.placeStarts(g, b.start || null);
     Gm.act(g, { gm: true }, { type: 'start' });
     const t = token(); const name = d.seats[seat].name;
     const game = { id: g.id, name: g.name, private: true, owner: t, state: g, tokens: { [t]: { group: 'g0', roles: g.solo.roles, name } }, players: { g0: g.solo.roles.map(r => ({ name, role: r })) }, solo: g.solo, createdAt: Date.now() };

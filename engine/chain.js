@@ -103,7 +103,13 @@
   }
 
   function filterEvents(g, gid) {
-    return copy((g.events || []).filter(e => e.vis === 'all' || (Array.isArray(e.vis) && e.vis.includes(gid))));
+    const list = copy((g.events || []).filter(e => e.vis === 'all' || (Array.isArray(e.vis) && e.vis.includes(gid))));
+    // 打中别人能看到扣了几点，看不到对方还剩多少生命
+    for (const { type, payload } of list) if (type === 'DAMAGE_DEALT' && String(payload.target).split(':')[0] !== gid) {
+      delete payload.before;
+      delete payload.after;
+    }
+    return list;
   }
 
   const api = { create, push, openWindow, pass, negate, popNext, markUsedFree, hasUsedFree, snapshot, emitEvent, filterEvents };

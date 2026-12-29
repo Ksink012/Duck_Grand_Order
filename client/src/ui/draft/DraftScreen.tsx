@@ -7,6 +7,8 @@ import { getEngines } from '../../runtime/engineBridge'
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { classIconUrl, colorLabel, kindLabel, phaseLabel, toggle } from '../common/uiHelpers'
 import { run } from '../common/Controls'
+import { UsurperBuilder } from './UsurperBuilder'
+import { blankUsurper, loadUsurper, saveUsurper, toEngine } from './usurper'
 
 const roomAct = (action: Record<string, unknown>) => run(() => getActiveSession().roomAct!(action))
 import { HostControls } from './HostControls'
@@ -42,15 +44,15 @@ function Wishes() {
   )
 }
 const attrs = { str: '筋力', end: '耐久', agi: '敏捷', mag: '魔力', luk: '幸运' }
-function Build({ d, opts }: { d: RoomView; opts: SoloGameOptions }) {
+type OnLanding = (opts: SoloGameOptions, begin: (opts: SoloGameOptions) => unknown) => void
+function Build({ d, opts, onLanding }: { d: RoomView; opts: SoloGameOptions; onLanding: OnLanding }) {
   const { E } = getEngines()
   const local = auth((s) => s.mode === 'local')
   const seat = d.seats?.[d.seat ?? 0]
   const kept = d.kept ?? seat?.kept ?? []
   const names = [...new Set<string>(kept.map((id) => d.cards?.[id]?.character).filter(Boolean))]
   const [build, set] = useState<Record<string, any>>(d.build ?? seat?.build ?? {})
-  const [style, setStyle] = useState('r')
-  const [stats, stat] = useState<Record<string, number>>({ str: 1, end: 1, mag: 1, act: 2 })
+  const [draft, setDraft] = useState(() => loadUsurper() ?? blankUsurper())
   const points = E.servantPoints(build)
   function fill() {
     const keys = Object.keys(attrs)
@@ -65,16 +67,14 @@ function Build({ d, opts }: { d: RoomView; opts: SoloGameOptions }) {
       berserkColor: 'r',
       casterOpt: '2',
     })
-    stat({ str: 1, end: 1, mag: 1, act: 2 })
-    setStyle('r')
   }
-  const usurper = { name: '篡者', attrs: stats, style }
   async function start() {
+    const usurper = toEngine(draft)
     if (!d.game && !(await roomAct({ type: 'build', build, submit: true }))) return
-    if (local) await run(() => localSession.startGameFromLocalDraft({ ...opts, usurper }))
+    if (local) onLanding({ ...opts, usurper }, (o) => localSession.startGameFromLocalDraft(o))
     else if (d.game && !d.gameStarted) await roomAct({ type: 'setUsurper', usurper })
     else if (!d.game && d.room?.id?.startsWith('S'))
-      await run(() => remoteSession.createSoloGame({ ...opts, usurper }))
+      onLanding({ ...opts, usurper }, (o) => remoteSession.createSoloGame({ ...o }))
   }
   const sum = (key: string) => Object.values<number>(build[key] ?? {}).reduce((n, x) => n + x, 0)
   const fields = (key: string, labels: Record<string, string>) => (
@@ -98,7 +98,7 @@ function Build({ d, opts }: { d: RoomView; opts: SoloGameOptions }) {
       <div className="row">
         <h2>幻身 · {classes[build.cls]}</h2>
         <span className="spacer" />
-        <button onClick={fill}>一键填充合法构筑</button>
+        <button onClick={fill}>一键填充幻身</button>
       </div>
       <label>
         真名{' '}
@@ -143,31 +143,17 @@ function Build({ d, opts }: { d: RoomView; opts: SoloGameOptions }) {
         </label>
       )}
       <h2>篡者</h2>
-      {!local && !d.game && !d.room?.id?.startsWith('S') ? (
-        <small>主持人创建对局后可提交篡者。</small>
-      ) : (
-        <div className="row">
-          {Object.entries({ str: '筋力', end: '耐久', mag: '魔力', act: '行动' }).map(([k, l]) => (
-            <label key={k}>
-              {l}{' '}
-              <input
-                min="0"
-                max="6"
-                type="number"
-                value={stats[k]}
-                onChange={(e) => stat({ ...stats, [k]: +e.target.value })}
-              />
-            </label>
-          ))}
-          <select aria-label="战术风格" value={style} onChange={(e) => setStyle(e.target.value)}>
-            {['r', 'g', 'b'].map((c) => (
-              <option key={c} value={c}>
-                {colorLabel(c)}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      <small>
+        草稿存在这台设备上，下次开局还在。
+        {!local && !d.game && !d.room?.id?.startsWith('S') && '主持人创建对局后才能提交篡者。'}
+      </small>
+      <UsurperBuilder
+        u={draft}
+        onChange={(next) => {
+          setDraft(next)
+          saveUsurper(next)
+        }}
+      />
       {d.gameStarted && d.gameSeat ? (
         <button onClick={() => run(() => remoteSession.joinGame(d.game, d.gameSeat.group, 's'))}>
           进入对战
@@ -180,7 +166,7 @@ function Build({ d, opts }: { d: RoomView; opts: SoloGameOptions }) {
     </section>
   )
 }
-export function DraftScreen({ d, opts }: { d: RoomView; opts: SoloGameOptions }) {
+export function DraftScreen({ d, opts, onLanding }: { d: RoomView; opts: SoloGameOptions; onLanding: OnLanding }) {
   const { E } = getEngines()
   const i = d.seat ?? 0,
     s = d.seats?.[i]
@@ -294,7 +280,7 @@ export function DraftScreen({ d, opts }: { d: RoomView; opts: SoloGameOptions })
                 确认留牌 {keep.length}/{need}
               </button>
             )}
-            {['building', 'done'].includes(d.phase) && !d.config?.draftOnly && <Build d={d} opts={opts} />}
+            {['building', 'done'].includes(d.phase) && !d.config?.draftOnly && <Build d={d} opts={opts} onLanding={onLanding} />}
             <h3>已抓取 · {picks.length}</h3>
             {cards(picks, keeping ? 'keep' : undefined)}
           </>

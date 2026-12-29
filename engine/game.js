@@ -3408,8 +3408,10 @@
   // 在保底伤害、保留 HP 等修正之后记录，避免把后续触发的治疗计入伤害。
   function damageEvent(g, t, r) {
     if (!t.ref) return;
+    const own = t.ref.split(':')[0], y = G(g, own), b = (y && liveBattle(g, y)) || fieldStrikes(g).find(s => s.groups.includes(own));
+    // 扣了几点对参战各方公开（战报也是这样）；before/after 只留给受伤的那组，见 filterEvents
     emitEvent(g, 'DAMAGE_DEALT', { target: t.ref, before: r.before, after: r.before - r.hp, dmg: r.hp,
-      absorbed: r.absorbed || 0, reduced: r.reduced || 0, dmgType: r.type }, [t.ref.split(':')[0]]);
+      absorbed: r.absorbed || 0, reduced: r.reduced || 0, dmgType: r.type }, [...new Set([own].concat(b ? b.groups : []))]);
   }
   function applyDamage(g, u, base, bonus, type, o = {}) {
     let T = DMG_TYPES[type] || DMG_TYPES.normal;
@@ -4810,6 +4812,8 @@
     v.groups = g.groups.map(o => {
       if (o.id === gid) {
         const c = clone(o);
+        // 据点：上限、占了几个、能不能据点移动、是不是任意地点牌都能建
+        c.sh = { cap: shCap(o), used: shCount(o), back: !gflag(o, 'noShMove'), any: !!gflag(o, 'locBuild') };
         // 同组的幻身和篡者互相看得到手牌（牌堆顺序不给，只给数量）
         if (role === 's' || role === 'u') {
           c.locHand = c.units.u.hand.filter(id => g.cards[id].kind === 'loc');
@@ -4861,6 +4865,27 @@
     return v;
   }
 
+  /** 从这个地点能走去哪些地点（双向、单向、下坠、锁链）；空数组就是出不去 */
+  function waysOut(mapId, loc) {
+    const m = MAPS[mapId], out = new Set();
+    for (const e of m.edges) {
+      if (e.type === 'block') continue;
+      if (e.a === loc) out.add(e.b);
+      if (e.b === loc && e.type === 'two') out.add(e.a);
+    }
+    for (const c of m.chains) for (const [a, b] of c.segments) { if (a === loc) out.add(b); if (b === loc) out.add(a); }
+    return Array.from(out);
+  }
+  /** 单人开局的落点：玩家（第一组）落在 loc，不填就随机；其余各组随机散开。随机时不会分到出不去的地点 */
+  function placeStarts(g, loc) {
+    if (g.phase !== 'lobby') throw new Error('开局后不能再选落点');
+    const ids = mapOf(g).nodes.map(n => n.id);
+    if (loc && !ids.includes(loc)) throw new Error('这张地图上没有「' + loc + '」');
+    const stuck = ids.filter(id => !waysOut(g.mapId, id).length);
+    const left = shuffle(g, ids.filter(id => !stuck.includes(id))).concat(stuck).filter(id => id !== loc);
+    g.groups.forEach((grp, i) => gmCore(g, { type: 'setStart', group: grp.id, loc: i === 0 && loc ? loc : left.shift() }));
+  }
+
   /** 从轮抓结果生成对局的各组（篡者没提交的用默认值） */
   function groupsFromDraft(draft, usurpers, seed) {
     const tmp = { seed: seed || 12345 };
@@ -4883,6 +4908,6 @@
     return { groups, pool, prizes };
   }
 
-  const api = { mapFor: v => mapOf(v, true), AMMO_NAMES: Object.keys(AMMO), mpAll, isLoc, respCard, xCap, gainX, keyCan, cardUseBlocked, draw, revertTmp, gflag, flag, newGame, dump, keyBanned, needN, warded, muteList, offSync, fireAll, poke: (g, u, hook, x) => fireScript(g, u, hook, liveBattle(g, grpOfUnit(g, u)), x), topAct, quietWar, apNeed, costAt, costLv, lvMax, hasX, groupsFromDraft, botAct, botTouches, addGroup, act, viewFor, canRespond, parseColor, colorLabel, adjMoves, chainMoves, freeMoves, scoutTargets, openChain, canFlee, mapOf, layerOf, COLOR_NAME, PHASE_NAME, DMG_TYPES, BEATEN_BY, handSize, MAPS };
+  const api = { mapFor: v => mapOf(v, true), AMMO_NAMES: Object.keys(AMMO), mpAll, isLoc, respCard, xCap, gainX, keyCan, cardUseBlocked, draw, revertTmp, gflag, flag, newGame, dump, keyBanned, needN, warded, muteList, offSync, fireAll, poke: (g, u, hook, x) => fireScript(g, u, hook, liveBattle(g, grpOfUnit(g, u)), x), topAct, quietWar, apNeed, costAt, costLv, lvMax, hasX, waysOut, placeStarts, groupsFromDraft, botAct, botTouches, addGroup, act, viewFor, canRespond, parseColor, colorLabel, adjMoves, chainMoves, freeMoves, scoutTargets, openChain, canFlee, mapOf, layerOf, COLOR_NAME, PHASE_NAME, DMG_TYPES, BEATEN_BY, handSize, MAPS };
   if (isNode) module.exports = api; else root.SGGame = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -16,6 +16,7 @@ import { LobbyScreen } from './ui/lobby/LobbyScreen'
 import { DraftScreen } from './ui/draft/DraftScreen'
 import { TopBar } from './ui/hud/TopBar'
 import { MapOverlay } from './ui/map/MapOverlay'
+import { LandingPicker } from './ui/map/LandingPicker'
 import { BattleOverlay } from './ui/battle/BattleOverlay'
 import { ChainStack } from './ui/chain/ChainStack'
 import { OverlayFx } from './ui/fx/OverlayFx'
@@ -30,6 +31,9 @@ import { KeyModal } from './ui/modals/KeyModal'
 import { LogDrawer } from './ui/modals/LogDrawer'
 import { GmDrawer } from './ui/modals/GmDrawer'
 import { StageLabModal } from './ui/modals/StageLabModal'
+import { ClaimBar, ClaimModal, claimsOf } from './ui/modals/ClaimModals'
+import { UnitDrawer } from './ui/modals/UnitDrawer'
+import { TrueNameModal } from './ui/modals/TrueNameModal'
 
 class ErrorBoundary extends Component<{ children: ReactNode }> {
   state = { failed: false }
@@ -69,6 +73,7 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
   const post = b?.post?.[v.me ?? '']
   const recap = b?.over && unlocked && post && (post.retreat === null || post.replaced === null)
   const { selectedAbility: a, pileView, keyModalOpen, stageLabOpen, logOpen, gmDrawerOpen } = ui()
+  const { claim, unitPanel, trueNameOpen } = ui()
   const ab = a && me?.units[a.unit].abilities?.find((ab) => ab.id === a.abilityId)
   // A field strike can itself be holding an ask. Never mask its response with askHold.
   const required = ask ? (
@@ -123,11 +128,14 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
       {!lab && !battle && !map && v.phase !== 'over' && v.phase !== 'end' && (
         <div className="wait panel">{v.phase === 'battle' ? '等待其他组完成战斗' : '等待开局'}</div>
       )}
+      {!lab && <ClaimBar v={v} />}
       {required ??
         (lab ? (
           <StageLabModal stage={stage} v={v} />
         ) : me && a && ab ? (
           <AbilityUseModal key={ab.id} v={v} unit={a.unit} ab={ab} />
+        ) : claim && claimsOf(v).some((x) => x.kind === claim) ? (
+          <ClaimModal key={claim} v={v} kind={claim} />
         ) : me && pileView ? (
           <PileModal v={v} />
         ) : me && keyModalOpen ? (
@@ -136,6 +144,10 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
           <GmDrawer v={v} />
         ) : logOpen ? (
           <LogDrawer v={v} />
+        ) : me && trueNameOpen ? (
+          <TrueNameModal v={v} />
+        ) : me && unitPanel ? (
+          <UnitDrawer key={unitPanel} v={v} role={unitPanel} />
         ) : null)}
       <OverlayFx />
     </>
@@ -145,6 +157,8 @@ export default function App() {
   const [stage, ready] = useState<StageAPI | null>(null)
   const [host, setHost] = useState<HTMLDialogElement | null>(null)
   const [opts, setOpts] = useState<SoloGameOptions>({})
+  // 单人开局先选落点，选完才真正开局
+  const [landing, setLanding] = useState<{ opts: SoloGameOptions; begin: (o: SoloGameOptions) => unknown } | null>(null)
   const { gameView, roomView, error, setError } = auth()
   const view = presentation((s) => s.displayView)
   const current = gameView && view?.id === gameView.id ? view : gameView
@@ -161,12 +175,13 @@ export default function App() {
     }
   }, [stage])
   useEffect(() => {
-    if (stage && !gameView) {
+    if (gameView) setLanding(null)
+    if (stage && !gameView && !landing) {
       stage.setMode('lobby')
       stage.syncBattle(null)
       stage.syncMap(null, null)
     }
-  }, [stage, gameView])
+  }, [stage, gameView, landing])
   return (
     <ToastHost.Provider value={setHost}>
       <div className="stage">
@@ -177,13 +192,25 @@ export default function App() {
           <Game stage={stage} v={current} />
         </ErrorBoundary>
       ) : roomView ? (
-        <DraftScreen d={roomView} opts={opts} />
-      ) : (
+        // 选落点时轮抓界面只是藏起来，返回后填过的篡者还在
+        <div hidden={!!landing}>
+          <DraftScreen d={roomView} opts={opts} onLanding={(opts, begin) => setLanding({ opts, begin })} />
+        </div>
+      ) : landing ? null : (
         <LobbyScreen
+          onQuick={(opts) => setLanding({ opts, begin: (o) => localSession.startQuickSolo(o) })}
           onDraft={(o) => {
             setOpts(o)
             void run(() => localSession.startLocalDraft(o))
           }}
+        />
+      )}
+      {!current && landing && (
+        <LandingPicker
+          stage={stage}
+          opts={landing.opts}
+          onStart={(start) => void run(() => landing.begin({ ...landing.opts, start }))}
+          onBack={() => setLanding(null)}
         />
       )}
       {createPortal(
