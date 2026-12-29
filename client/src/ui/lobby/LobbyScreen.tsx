@@ -10,6 +10,10 @@ import { Modal, RoleSwitch, run } from '../common/Controls'
 import { UsurperBuilder } from '../draft/UsurperBuilder'
 import { blankUsurper, loadUsurper, saveUsurper, toEngine } from '../draft/usurper'
 import { chainLabels } from '../hud/TopBar'
+import { RoomSettingsModal } from '../modals/RoomSettingsModal'
+import { MyCardsPanel } from './MyCardsPanel'
+import { LibraryPanel } from './LibraryPanel'
+import { AccountSecurityModal } from './AccountSecurityModal'
 
 function GameJoin({ game }: { game: LobbyGameItem }) {
   const [role, set] = useState<UnitRole>('s')
@@ -33,15 +37,18 @@ function GameJoin({ game }: { game: LobbyGameItem }) {
       >
         加入对局
       </button>
+      <button onClick={() => run(() => remote.watchGame(game.id))}>观战</button>
     </div>
   )
 }
 function Online({ count }: { count: number }) {
   const { account, gmKey, roomsList, gamesList, busy } = auth()
+  const [tab, setTab] = useState<'rooms' | 'cards' | 'library'>('rooms')
+  const [roomModal, setRoomModal] = useState(false)
+  const [pwModal, setPwModal] = useState(false)
   const [name, setName] = useState(''),
     [pw, password] = useState(''),
     [key, setKey] = useState(''),
-    [title, setTitle] = useState(''),
     [id, setId] = useState('')
   const refresh = () => run(() => remote.refreshLists())
   useEffect(() => {
@@ -50,15 +57,6 @@ function Online({ count }: { count: number }) {
       await remote.refreshLists()
     })
   }, [])
-  async function create() {
-    const library = await loadSeedLibrary()
-    await remote.createRoom({
-      name: title || '时缝之战',
-      cardIds: Object.keys(library.cards),
-      config: { seats: count, packSize: 16, leftover: 'discard' },
-      seats: Array.from({ length: count }, (_, i) => ({ name: '座位' + (i + 1), bot: false })),
-    })
-  }
   async function createCloudDraft() {
     const library = await loadSeedLibrary()
     const cards = Object.values(library.cards)
@@ -80,12 +78,23 @@ function Online({ count }: { count: number }) {
           取消连接
         </button>
       )}
+      <div className="segments">
+        <button aria-pressed={tab === 'rooms'} onClick={() => setTab('rooms')}>房间与对局</button>
+        <button aria-pressed={tab === 'cards'} onClick={() => setTab('cards')}>我的卡</button>
+        <button aria-pressed={tab === 'library'} onClick={() => setTab('library')}>素材库</button>
+      </div>
+      {tab === 'cards' ? (
+        <MyCardsPanel />
+      ) : tab === 'library' ? (
+        <LibraryPanel />
+      ) : (
       <fieldset disabled={busy} className="stack">
         {account ? (
           <div className="stack">
             <div className="row">
               <b>已登录 · {account.name}</b>
               <span className="spacer" />
+              <button onClick={() => setPwModal(true)}>修改密码</button>
               <button onClick={() => run(createCloudDraft)}>云端单人轮抓</button>
               <button onClick={() => run(() => remote.logout())}>退出登录</button>
             </div>
@@ -167,6 +176,7 @@ function Online({ count }: { count: number }) {
               </small>
               <span className="spacer" />
               <button onClick={() => run(() => remote.joinRoom(r.id))}>加入</button>
+              <button onClick={() => run(() => remote.watchRoom(r.id))}>观战</button>
             </div>
           ))
         ) : (
@@ -178,27 +188,31 @@ function Online({ count }: { count: number }) {
         ) : (
           <small>暂无公开对局</small>
         )}
-        <details>
+        <details open={!!gmKey}>
           <summary>主持人 · 创建房间</summary>
-          <div className="row">
-            <input
-              type="password"
-              placeholder="主持人密钥"
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-            />
-            <button disabled={!key} onClick={() => run(() => remote.gmLogin(key))}>
-              主持人登录
-            </button>
-          </div>
-          {gmKey && (
+          {!gmKey ? (
             <div className="row">
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="房间名" />
-              <button onClick={() => run(create)}>创建 {count} 人房间</button>
+              <input
+                type="password"
+                placeholder="主持人密钥"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              />
+              <button disabled={!key} onClick={() => run(() => remote.gmLogin(key))}>
+                主持人登录
+              </button>
+            </div>
+          ) : (
+            <div className="row">
+              <button className="primary" onClick={() => setRoomModal(true)}>创建房间（含魔女模式 / 设置）</button>
+              <button onClick={() => remote.clearGm()}>退出主持</button>
             </div>
           )}
         </details>
       </fieldset>
+      )}
+      <RoomSettingsModal open={roomModal} onClose={() => setRoomModal(false)} />
+      <AccountSecurityModal open={pwModal} onClose={() => setPwModal(false)} />
     </>
   )
 }

@@ -423,13 +423,19 @@ function duel(left = [], right = []) {
   const nodes = Gm.mapOf({ mapId: 'chains' }).nodes.map(n => n.id);
   const [p, q, r, s] = g.groups;
   [p, q, r, s].forEach((x, i) => Gm.act(g, GM, { type: 'group', group: x.id, field: 'loc', value: nodes[i * 3] }));
+  assert.throws(() => Gm.act(g, P(g, 0), { type: 'submit', action: { kind: 'absorb' } }), /没有残灵/);
+  Gm.act(g, GM, { type: 'spirit', loc: nodes[0], delta: 1 });
+  Gm.act(g, GM, { type: 'spirit', loc: nodes[3], delta: 1 });
   const step = kinds => { kinds.forEach((k, i) => { if (g.groups[i].alive && !g.groups[i].engaged) Gm.act(g, P(g, i), { type: 'submit', action: { kind: k } }); }); };
   step(['absorb', 'absorb', 'pass', 'pass']);
   assert.strictEqual(p.absorb, 1); assert.strictEqual(q.absorb, 1);
   step(['absorb', 'absorb', 'pass', 'pass']);
   assert.strictEqual(p.absorb, 2); assert.ok(q.absorbPick && q.absorbPick.free, 'Beast 两个行动点就完成，可任意分配');
+  assert.strictEqual(g.spirits[nodes[3]] || 0, 0, 'Beast 吸完后残灵消失');
   step(['absorb', 'pass', 'pass', 'pass']);
   assert.ok(p.absorbPick && !p.absorbPick.free, '三个行动点完成');
+  assert.strictEqual(g.spirits[nodes[0]] || 0, 0, '吸完后残灵消失');
+  assert.throws(() => Gm.act(g, P(g, 0), { type: 'submit', action: { kind: 'absorb' } }), /没有残灵/);
   const ps = p.units.s; const dmg0 = ps.dmg, hp0 = ps.hpMax;
   assert.throws(() => Gm.act(g, P(g, 0), { type: 'absorbPick', attrs: { str: 2, end: 1 } }), /不同/);
   assert.throws(() => Gm.act(g, P(g, 0), { type: 'absorbPick', attrs: { str: 1, end: 1 } }), /正好/);
@@ -438,15 +444,17 @@ function duel(left = [], right = []) {
   assert.ok(ps.dmg > dmg0 && ps.hpMax > hp0, '属性提升同步数值'); assert.ok(!p.absorbPick);
   Gm.act(g, P(g, 1), { type: 'absorbPick', attrs: { mag: 3 } });
   assert.strictEqual(q.units.s.attrs.mag, 5, '兽之权能：3级全给魔力');
-  console.log('✓ 残灵吸收：3点完成、三项不同属性、Beast 2点完成且任意分配');
+  console.log('✓ 残灵吸收：无残灵禁吸、3点完成吸完消失、三项不同属性、Beast 2点完成且任意分配');
 }
 {
   // 打断与接手：P 吸收到 2/3 时被 Q 宣战 → 进度留在原地；R 来到这里从 0 开始吸收，接手为 2/3，再一步完成
-  const g = Gm.newGame({ seed: 4, mapId: 'chains', groups: ['P', 'Q', 'R', 'S'].map(n => ({ name: n, start: '', servant: sv(), usurper: { name: 'u' + n } })) });
+  const g = Gm.newGame({ seed: 4, mapId: 'chains', spirits: ['时雨台'], groups: ['P', 'Q', 'R', 'S'].map(n => ({ name: n, start: '', servant: sv(), usurper: { name: 'u' + n } })) });
+  assert.strictEqual(g.spirits['时雨台'], 1, '开局预设残灵');
   Gm.act(g, GM, { type: 'start' }); while (g.phase === 'prep') Gm.act(g, GM, { type: 'advance' });
   const nodes = Gm.mapOf({ mapId: 'chains' }).nodes.map(n => n.id);
   const [p, q, r, s] = g.groups; const L = nodes[0];
   [p, q, r, s].forEach((x, i) => Gm.act(g, GM, { type: 'group', group: x.id, field: 'loc', value: nodes[i * 3] }));
+  Gm.act(g, GM, { type: 'spirit', loc: L, count: 1 });
   p.absorb = 1;
   Gm.act(g, GM, { type: 'group', group: q.id, field: 'loc', value: L });
   [0, 1, 2, 3].forEach(i => Gm.act(g, P(g, i), { type: 'submit', action: { kind: i ? 'pass' : 'absorb' } }));
@@ -461,8 +469,45 @@ function duel(left = [], right = []) {
   r.submitted = null; if (g.phase === 'action') Gm.act(g, P(g, 2), { type: 'submit', action: { kind: 'absorb' } });
   g.groups.forEach((x, i) => { if (x.alive && !x.engaged && !x.submitted && g.phase === 'action') Gm.act(g, P(g, i), { type: 'submit', action: { kind: 'pass' } }); });
   assert.ok(r.absorbPick, '接手 2/3 后一步完成');
+  assert.strictEqual(g.spirits[L] || 0, 0, '接手完成后残灵消失');
   assert.ok(g.log.some(l => /进度被其他组夺走/.test(l.text) && l.vis.includes(p.id)), '原主收到提示');
-  console.log('✓ 残灵吸收：被宣战打断后进度留下、可被其他组接手');
+  // 从者阵亡在地点生成残灵
+  Gm.act(g, GM, { type: 'kill', unit: s.units.s.ref });
+  assert.strictEqual(g.spirits[s.loc], 1, '从者阵亡在地点生成残灵');
+  console.log('✓ 残灵吸收：被宣战打断后进度留下、可被其他组接手、阵亡生成残灵与开局预设');
+}
+{
+  // 迷途之叶：有色攻击造成的伤害虽转为体力流失，但在战斗轮规则判定中仍视为伤害（不自动休战）
+  const g = Gm.newGame({ seed: 11, mapId: 'chains', groups: [
+    { name: 'Leaf', start: '医院', servant: sv([{ name: '迷途之叶', body: '[被动]你造成和受到的伤害均视为体力流失，但特殊地，在战斗轮规则的判定中额外视为伤害，且仍会如常产生击杀者。', type: 'skill' }]), usurper: { name: 'uL' } },
+    { name: 'Foe', start: '医院', servant: sv(), usurper: { name: 'uF' } },
+  ] });
+  Gm.act(g, GM, { type: 'start' });
+  while (g.phase !== 'action') Gm.act(g, GM, { type: 'advance' });
+  Gm.act(g, P(g, 0), { type: 'submit', action: { kind: 'pass' } });
+  Gm.act(g, P(g, 1), { type: 'submit', action: { kind: 'pass' } });
+  Gm.act(g, P(g, 0), { type: 'declare', targets: [g.groups[1].id] });
+  Gm.act(g, P(g, 1), { type: 'declare', targets: [] });
+  Gm.act(g, P(g, 1), { type: 'answer', choice: 'fight' });
+  if (g.phase === 'preparation') Gm.act(g, GM, { type: 'advance' });
+  const b = g.battles[0];
+  const card = 'c_test_leaf_b';
+  g.cards[card] = { id: card, kind: 'base', name: '技击', color: 'b' };
+  const attIdx = b.order[0] === g.groups[0].id ? 0 : 1;
+  const att = g.groups[attIdx].units.s;
+  const defIdx = 1 - attIdx;
+  const def = g.groups[defIdx].units.s;
+  att.hand.push(card); att.mp = att.mpMax;
+  const hp0 = def.hp;
+  Gm.act(g, P(g, attIdx), { type: 'attack', unit: 's', card, target: def.ref });
+  Gm.act(g, P(g, defIdx), { type: 'respond', take: true });
+  assert.ok(def.hp < hp0, '蓝卡造成体力流失');
+  assert.strictEqual(b.damaged, true, '迷途之叶：战斗轮规则判定中额外视为伤害');
+  Gm.act(g, P(g, attIdx), { type: 'endTurn' });
+  Gm.act(g, P(g, defIdx), { type: 'endTurn' });
+  assert.strictEqual(b.over, false, '有色攻击命中后不应自动休战');
+  assert.strictEqual(b.round, 2, '进入第2战斗轮');
+  console.log('✓ 迷途之叶：有色攻击转体力流失后仍计入战斗轮伤害判定');
 }
 {
   // 卡包：内置素材已移除「魔法少女」与「027-超圣杯杀九人组（特殊包）」；

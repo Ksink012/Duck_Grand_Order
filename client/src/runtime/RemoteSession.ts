@@ -1,8 +1,9 @@
 import type {
-  AccountView, ChainMode, GameView, LobbyGameItem, LobbyRoomItem, RoomView, SessionAPI, UnitRole,
+  AccountView, ChainMode, GameView, LobbyGameItem, LobbyRoomItem, RoomView, SessionAPI, UnitRole, WatchRatingTier,
 } from '../protocol/types'
 import { director } from '../director/Director'
 import { useAuthoritativeStore as authority } from '../stores/authoritative'
+import { useInteractionStore } from '../stores/interaction'
 import { localSession } from './LocalSession'
 import {
   clearExplicitLobby,
@@ -23,6 +24,7 @@ type Connection = {
   key?: string
   role?: UnitRole
   seat?: number
+  watch?: boolean
 }
 type RoomTicket = { id: string; token: string; seat: number }
 type JoinReply = { pending: true; request: string } | { rejected: true; reason: string } | {
@@ -71,6 +73,34 @@ function accountToken() {
   } catch { return '' }
 }
 
+const gmStorageKey = 'dgoGmKeyV1'
+
+export function getSavedGmKey(): string {
+  try { return localStorage.getItem(gmStorageKey) || '' } catch { return '' }
+}
+
+function rememberGm(key: string) {
+  try {
+    if (key) localStorage.setItem(gmStorageKey, key)
+    else localStorage.removeItem(gmStorageKey)
+  } catch { /* Storage may be disabled. */ }
+  authority.getState().setGmKey(key)
+}
+
+// gameView(watch) contains only public groups and a short list of log strings.
+// Keep those data intact and supply the empty collections the director consumes.
+function spectatorView(view: GameView): GameView & { watch: true } {
+  return {
+    ...view, watch: true, me: null, role: null, gm: false,
+    chainMode: view.chainMode ?? authority.getState().lastChainMode,
+    eventSeq: view.eventSeq ?? 0, events: view.events ?? [],
+    battles: view.battles ?? [], strikes: view.strikes ?? [], asks: view.asks ?? [],
+    cards: view.cards ?? {}, decls: view.decls ?? [], offers: view.offers ?? {},
+    prizes: view.prizes ?? [], fx: view.fx ?? [], fxSeq: view.fxSeq ?? 0,
+    log: (view.log ?? []).map(entry => typeof entry === 'string' ? { text: entry } : entry),
+  }
+}
+
 function waitForApproval(signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -95,6 +125,7 @@ export class RemoteSession implements SessionAPI {
   private reconnect?: ReturnType<typeof setTimeout>
   private polling?: ReturnType<typeof setTimeout>
   private retryMs = 1000
+  private gmEpoch = 0
   private serverNow = 0
   private revision = 0
 
@@ -170,7 +201,7 @@ export class RemoteSession implements SessionAPI {
   async logout() {
     const session = this.session
     this.remember('', null)
-    authority.getState().setGmKey('')
+    this.clearGm()
     clearSavedSession(true)
     if (authority.getState().mode === 'remote') this.closeView()
     if (session) await this.foreground(() => request('account/logout', { session }))
@@ -178,10 +209,57 @@ export class RemoteSession implements SessionAPI {
 
   gmLogin(key: string, name?: string) {
     return this.foreground(async () => {
+      const epoch = ++this.gmEpoch
       const result = await request<{ gm: { role: string; name?: string }; key?: string }>('gm/login', { key, name })
-      authority.getState().setGmKey(result.key ?? key)
+      if (epoch === this.gmEpoch) rememberGm(result.key ?? key)
       return result.gm
     })
+  }
+
+  clearGm() {
+    this.gmEpoch++
+    rememberGm('')
+    const saved = loadSavedSession()
+    if (saved?.mode === 'remote' && saved.connection.key) clearSavedSession()
+    if (this.connection?.key) this.closeView()
+    useInteractionStore.getState().setGmDrawerOpen(false)
+  }
+
+  private async restoreGm() {
+    let key = getSavedGmKey()
+    if (!key) {
+      const saved = loadSavedSession()
+      if (saved?.mode === 'remote' && saved.connection.key) key = saved.connection.key
+    }
+    if (!key) return
+    const epoch = this.gmEpoch
+    rememberGm(key)
+    try {
+      const result = await request<{ gm?: { role: string } }>('gm/me', { key })
+      if (result.gm?.role) return
+    } catch (error) {
+      // A network outage must not sign the host out.
+      if (!(error instanceof RequestError && [401, 403].includes(error.status))) return
+    }
+    if (this.gmEpoch === epoch) this.clearGm()
+  }
+
+  enterGmGame(gameId: string) {
+    const key = authority.getState().gmKey
+    return this.enter(async () => {
+      if (!key) throw new Error('请重新登录主持席')
+      return { connection: { channel: 'game', id: gameId, key }, ticket: gameId }
+    }).then(id => {
+      useInteractionStore.getState().setGmDrawerOpen(true)
+      return id
+    })
+  }
+
+  async fetchGmGameState(gameId: string): Promise<GameView> {
+    const key = authority.getState().gmKey
+    if (!key) throw new Error('请重新登录主持席')
+    const params = new URLSearchParams({ game: gameId, key })
+    return request<GameView>('game/state?' + params, undefined, this.lifetime.signal)
   }
 
   private enter<T>(open: (signal: AbortSignal) => Promise<{ connection: Connection; ticket: T }>) {
@@ -281,6 +359,29 @@ export class RemoteSession implements SessionAPI {
     })
   }
 
+  // /room/join and /game/join are player-only. Both state and SSE authenticate
+  // spectators with watch=1 and an account session, without a player token.
+  private watch(channel: Channel, id: string, seat?: number) {
+    return this.enter(async () => {
+      if (!this.session) throw new Error('请先登录账号再观战')
+      return { connection: { channel, id, watch: true, seat }, ticket: id }
+    })
+  }
+
+  watchRoom(roomId: string, seat?: number) { return this.watch('room', roomId, seat) }
+  watchGame(gameId: string) { return this.watch('game', gameId) }
+
+  rateSeat(roomId: string, tier: WatchRatingTier) {
+    return this.foreground(async () => {
+      const c = this.connection
+      if (!c?.watch || c.channel !== 'room' || c.id !== roomId) throw new Error('请先观战该房间')
+      const { view } = await request<{ view: RoomView }>('room/rate', {
+        room: roomId, session: this.session, watch: '1', token: c.token, tier,
+      }, this.lifetime.signal)
+      this.accept(c, view)
+    })
+  }
+
   async resume(connection: SavedRemoteConnection) {
     try {
       await this.enter(async () => ({ ticket: connection, connection }))
@@ -304,7 +405,7 @@ export class RemoteSession implements SessionAPI {
   }
 
   async bootAccount() {
-    const account = await this.fetchMe()
+    const [, account] = await Promise.all([this.restoreGm(), this.fetchMe()])
     if (!account) return null
     const saved = loadSavedSession()
     if (saved) {
@@ -326,6 +427,12 @@ export class RemoteSession implements SessionAPI {
 
   private credentials(c: Connection) {
     const params: Record<string, string> = { [c.channel]: c.id }
+    if (c.watch) {
+      params.watch = '1'
+      params.session = this.session
+      if (c.channel === 'room' && c.seat != null) params.as = String(c.seat)
+      return params
+    }
     if (c.token) params.token = c.token
     if (c.key) params.key = c.key
     if (c.role) params.role = c.role
@@ -336,6 +443,7 @@ export class RemoteSession implements SessionAPI {
     return this.foreground(async () => {
       const c = this.connection
       if (!c || c.channel !== channel) throw new Error('请先加入房间或对局')
+      if (c.watch) throw new Error('观战时不能操作玩家席位')
       const result = await request<ActionReply>(channel + '/act', {
         ...this.credentials(c), action,
       }, this.lifetime.signal)
@@ -355,11 +463,21 @@ export class RemoteSession implements SessionAPI {
     this.serverNow = view.serverNow ?? this.serverNow
     this.revision++
     if (c.channel === 'game') {
-      const game = view as GameView
+      const game = c.watch ? spectatorView(view as GameView) : (view as GameView)
       authority.getState().setGameView(game)
       director.ingest(game)
     } else {
       const room = view as RoomView
+      if (c.watch) {
+        // The server locks the account on the first GET. Replaying "as" on
+        // reconnect would immediately undo a subsequent unlock by the host.
+        delete c.seat
+        authority.getState().setRoomView({
+          ...room, watch: true, gm: false, seat: room.watchSeat ?? undefined,
+          watchLocked: room.watchLocked ?? (room.watchSeat != null),
+        })
+        return
+      }
       authority.getState().setRoomView({ ...room, seat: c.seat ?? room.seat, gm: !!c.key || room.gm })
     }
   }

@@ -324,6 +324,7 @@ export interface GameView {
   canUndo?: number;
   updatedAt?: number;
   winner?: { group?: string; name?: string; why?: string; [key: string]: any } | null;
+  spirits?: Record<string, number>;
   akasha: {
     loc: string | null;
     secret?: boolean;
@@ -385,6 +386,7 @@ export interface MapDef {
   chains: MapChainDef[];
   chainPeriod: number;
   blockScout?: boolean;
+  initialSpirits?: string[];
   rules: string;
 }
 
@@ -432,6 +434,66 @@ export interface LobbyGameItem {
   groups?: number;
   [key: string]: any;
 }
+
+export interface MyCardSummary {
+  id: string;
+  name: string;
+  cls: string;
+  trueName: string;
+  hasUsurper: boolean;
+  usurperName: string;
+  at: number;
+  abilities: Array<{ name: string; type: string; body: string }>;
+  attrs: Record<string, number>;
+}
+
+export interface LibraryCard {
+  id: string;
+  name: string;
+  hr?: boolean;
+  character?: string;
+  source?: string;
+  type: 'skill' | 'noble' | string;
+  code?: string;
+  location?: string;
+  pool?: string;
+  pools?: string[];
+  body: string;
+  kind?: string[];
+  file?: string;
+  pack?: string;
+  fx?: string;
+  witchSlot?: string;
+  plus?: boolean;
+}
+
+export interface LibraryPackFile {
+  pack: string;
+  group: 'open' | 'dark' | 'prize' | string;
+  name: string;
+  id?: string;
+  cards?: string[];
+}
+
+export interface LibraryData {
+  version: number;
+  packs: string[];
+  packFiles?: LibraryPackFile[];
+  cards: Record<string, LibraryCard>;
+}
+
+export interface GmPendingItem {
+  id?: string;
+  who?: string;
+  unit?: string;
+  name?: string;
+  ab?: string;
+  text?: string;
+  body?: string;
+  [key: string]: any;
+}
+
+export type WatchRatingTier = '夯' | '顶级' | '人上人' | 'NPC' | '拉完了' | '区';
 
 export type SessionMode = 'local' | 'remote';
 

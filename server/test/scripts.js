@@ -1674,7 +1674,7 @@ const T = {
   '礼炮！': () => { const x = A('礼炮！'); assert.ok(x.names().includes('炮火阵列')); x.poke('battleBegin'); eq(x.s.bonus, 1); const y = A('礼炮！'); y.ab(y.s).sv.d = y.g.round; y.poke('battleBegin'); eq(y.s.bonus, 0); },
   '掀起波涛的龙骨': () => { const x = A('掀起波涛的龙骨'); for (let i = 0; i < 3; i++) { x.give(x.es, 'g'); x.give(x.s, 'g'); } assert.throws(() => x.use(costOf(x)), /失去牌/); Gm.dump(x.g, x.s, x.s.hand.slice(0, 2), x.es, x.b); x.use(costOf(x)); while ((x.g.asks || []).length) x.ans(2); eq(x.es.hand.length, 1); },
   // ---- 第25批 ----
-  '迷途之叶': () => { const x = A('迷途之叶'); x.s.bonus = 3; x.es.ac = 9; x.es.dr = 2; eq(x.hit('r'), 4); eq(x.es.ac, 9); x.s.dr = 2; x.s.ac = 5; eq(x.hit('r', { foe: 1 }), 4); eq(x.s.ac, 5); eq(x.b.damaged, false); },
+  '迷途之叶': () => { const x = A('迷途之叶'); x.s.bonus = 3; x.es.ac = 9; x.es.dr = 2; eq(x.hit('r'), 4); eq(x.es.ac, 9); x.s.dr = 2; x.s.ac = 5; eq(x.hit('r', { foe: 1 }), 4); eq(x.s.ac, 5); eq(x.b.damaged, true); },
   '狮子心': () => { const x = A('狮子心'); x.give(x.es, 'g'); const m = x.es.mp; x.use({ actions: 1 }); if ((x.g.asks || []).length) x.ans(x.es.ref); eq(x.b.pending.from, x.es.ref); eq(x.b.pending.color, 'g'); eq(x.es.hand.length, 0); eq(x.es.mp, m); x.es.bonus = 5; x.take(1); eq(x.s.hp, 26); eq(x.s.dr, 1); x.give(x.es, 'g'); assert.throws(() => x.use({ actions: 1 }), /已经用了1次/); eq(x.hit('r', { foe: 1 }), 8); eq(x.s.dr, 2); x.b.cur = 0; x.b.damaged = true; x.endTurn(); x.endTurn(); eq(x.s.dr, 0); },
   '“乱音”': () => { const x = F(['“乱音”', '必须促成的接触']); x.useAp(); x.ans('胃袋'); eq(x.g.noise.l.join(), '胃袋'); const a = x.ab(x.s, 1); x.step({ kind: 'ability', unit: 's', abilityId: a.id, seg: 0, ...costOf(x, 0, 1) }); x.ans('胃袋'); assert.ok(x.A.loc !== '胃袋' && x.A.loc !== '医院'); },
   '凯瑟琳，我请求你杀死这个社会的顽疾': () => { const x = A('凯瑟琳，我请求你杀死这个社会的顽疾'); assert.ok(x.ab(x.s).cdLeft >= 6); x.ab(x.s).cdLeft = 0; x.s.extraMp = 2; const l = [x.give(x.s, 'g'), x.give(x.s, 'g')]; x.use({ mp: 4, extraMp: 2, cards: l, x: 2, target: x.es.ref }); eq(x.s.mp, 1); eq(x.b.pending.color, 'g'); eq(x.b.pending.ordinary, true); eq(x.takeAll(), 4); eq(x.es.hp, 14); x.ab(x.s).cdLeft = 0; x.s.mp = 5; x.s.extraMp = 2; assert.throws(() => x.use({ mp: 4, extraMp: 2, cards: [x.give(x.s, 'r')], x: 1, target: x.es.ref }), /每局限一次/); },
@@ -2160,7 +2160,7 @@ console.log(`✓ ${Object.keys(T).length} 条技能行为用例全部通过`);
   Gm.act(x.g, { gm: true }, { type: 'edit', unit: x.s.ref, field: 'acu:' + x.ab(x.s, 1).id, value: 0 }); eq(on(x), '000');
   const y = A(['罗汉金身', '永恒执念']); y.u.keys = 1; KEY(y); y.none(); eq(on(y), '10'); // 只有一项就直接激活
   const z = A('永恒执念'); z.u.keys = 1; KEY(z); z.none(); eq(z.A.acuDone, undefined);
-  const w = F('盾壁', []); let n = 0; w.u.keys = 3; while (!w.A.absorbPick && n++ < 12) { w.A.ap = 4; w.A.submitted = null; w.g.phase = 'action'; w.step({ kind: 'absorb' }); } assert.ok(w.A.absorbPick, '没有吸收完成'); eq(on(w), '1');
+  const w = F('盾壁', []); Gm.act(w.g, { gm: true }, { type: 'spirit', loc: w.A.loc, count: 1 }); let n = 0; w.u.keys = 3; while (!w.A.absorbPick && n++ < 12) { w.A.ap = 4; w.A.submitted = null; w.g.phase = 'action'; w.step({ kind: 'absorb' }); } assert.ok(w.A.absorbPick, '没有吸收完成'); eq(on(w), '1');
   // 奇穴的说明文字不当成层数状态
   const s = A('芙蓉并蒂'); assert.ok(!Object.keys(s.g.statusDefs || {}).some(k => /^奇穴/.test(k)));
   console.log('✓ 奇穴：最后一划令咒或吸收残灵激活一项、整局一次、多项时玩家选，GM可手动开关，别的组看不到');

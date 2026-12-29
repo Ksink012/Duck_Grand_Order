@@ -53,12 +53,14 @@ fi
 echo "== 3/5 复制程序文件 =="
 id -u "$SVC" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$SVC"
 mkdir -p "$APP_DIR" "$DATA_DIR"
-rm -rf "$APP_DIR/server" "$APP_DIR/assets"
+rm -rf "$APP_DIR/server" "$APP_DIR/assets" "$APP_DIR/engine" "$APP_DIR/client"
 cp "$SRC_DIR/index.html" "$APP_DIR/"
 [ -f "$SRC_DIR/review.html" ] && cp "$SRC_DIR/review.html" "$APP_DIR/"
 [ -f "$SRC_DIR/deduce.html" ] && cp "$SRC_DIR/deduce.html" "$APP_DIR/"
 cp -r "$SRC_DIR/server" "$APP_DIR/"
+[ -d "$SRC_DIR/engine" ] && cp -r "$SRC_DIR/engine" "$APP_DIR/"
 [ -d "$SRC_DIR/assets" ] && cp -r "$SRC_DIR/assets" "$APP_DIR/"
+if [ -d "$SRC_DIR/client/dist" ]; then mkdir -p "$APP_DIR/client" && cp -r "$SRC_DIR/client/dist" "$APP_DIR/client/"; fi
 chown -R root:root "$APP_DIR"
 chown -R "$SVC:$SVC" "$DATA_DIR" && chmod 750 "$DATA_DIR"
 

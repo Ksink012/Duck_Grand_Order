@@ -391,6 +391,8 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
   if (!me) return null
   const a = v.akasha
   const servant = me.units.s
+  const spiritsHere = me.loc ? (v.spirits?.[me.loc] ?? 0) : 0
+  const spiritList = Object.entries(v.spirits ?? {}).filter(([, n]) => n > 0)
   const absorbNeed = getEngines().Gm!.flag(servant, 'absorb1')
     ? 1
     : servant.abilities?.some((x) => x.name === '兽之权能')
@@ -414,11 +416,13 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
               : plan?.kind === 'destroy'
                 ? '拆掉' + me.loc + '的据点'
                 : plan?.kind === 'absorb'
-                  ? '吸收残灵 ' + (me.absorb ?? 0) + '/' + absorbNeed
+                  ? '吸收残灵 ' + (me.absorb ?? 0) + '/' + absorbNeed + (spiritsHere > 0 ? '（残灵×' + spiritsHere + '）' : '（无残灵）')
                   : '选择地点或行动'
   const hint =
     plan?.kind === 'absorb'
-      ? '在原地连做 ' + absorbNeed + ' 个行动点就完成，被宣战或离开会打断。再点一次确认'
+      ? spiritsHere > 0
+        ? '在原地连做 ' + absorbNeed + ' 个行动点就完成（吸完残灵消失），被宣战或离开会打断。再点一次确认'
+        : '当前地点没有残灵（仅从者阵亡或地图开局配置时出现）'
       : plan?.kind === 'build'
       ? (plan.remove ? '据点满了，会拆掉' + plan.remove + '的 · ' : '') +
         '打出「' +
@@ -494,6 +498,11 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
               {a?.loc && (
                 <small>
                   阿克夏 · {a.loc} {a.progress}/{a.need}
+                </small>
+              )}
+              {spiritList.length > 0 && (
+                <small>
+                  残灵 · {spiritList.map(([loc, n]) => loc + (n > 1 ? '×' + n : '')).join('、')}
                 </small>
               )}
               <span className="spacer" />
@@ -613,8 +622,20 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                 >
                   拆据点{!!knownHere.length && ' · ' + knownHere.join('、')}
                 </button>
-                <button disabled={servant.dead || !!servant.electronic} {...dockAction({ kind: 'absorb' })}>
-                  吸收残灵 {me.absorb ?? 0}/{absorbNeed}
+                <button
+                  disabled={servant.dead || !!servant.electronic || spiritsHere <= 0}
+                  title={
+                    servant.dead
+                      ? '幻身已退场，不能吸收残灵'
+                      : servant.electronic
+                        ? '电子体无法吸收残灵'
+                        : spiritsHere <= 0
+                          ? '当前地点没有残灵（仅从者在此阵亡或地图开局配置时出现）'
+                          : '吸完后残灵消失'
+                  }
+                  {...dockAction({ kind: 'absorb' })}
+                >
+                  {spiritsHere > 0 ? `吸收残灵 ${me.absorb ?? 0}/${absorbNeed}（×${spiritsHere}）` : '吸收残灵（无残灵）'}
                 </button>
                 <button
                   disabled={!a?.loc || a.loc !== me.loc || a.carried}

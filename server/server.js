@@ -46,7 +46,7 @@ const SEAT_GRACE_MS = +process.env.SEAT_GRACE_MS || 500_000; // 断线后保留�
 const seatActivity = new Map(); // room player token → last client activity
 
 // ---------------- 引擎 / 存档 ----------------
-const { E, Gm, seed, html } = loadEngines(CFG.index);
+const { E, Gm, seed } = loadEngines(CFG.index);
 const store = openStore(CFG.dataDir, CFG.store === 'json' ? 'json' : 'auto');
 function loadPage(file) {
   const raw = fs.readFileSync(file);
@@ -1423,7 +1423,8 @@ const routes = {
     if (room.game && games.has(room.game) && !b.again) fail(409, '这个房间已经开了对局：' + room.game);
     const { groups, pool, prizes } = Gm.groupsFromDraft(d, null, crypto.randomInt(1e6));
     const botSeats = d.seats.filter(s => s.kept).map(s => s.bot);
-    const g = Gm.newGame({ id: shortId('G'), name: str(b.name, 40) || '时缝之战', groups, pool, prizes });
+    const mapId = typeof b.mapId === 'string' && Object.hasOwn(Gm.MAPS, b.mapId) ? b.mapId : 'chains';
+    const g = Gm.newGame({ id: shortId('G'), name: str(b.name, 40) || '时缝之战', mapId, groups, pool, prizes });
     if (['off', 'auto', 'strict'].includes(b.chainMode)) g.chainMode = b.chainMode;
     g.groups.forEach((x, i) => { if (botSeats[i]) x.bot = { s: true, u: true }; }); // 轮抓时的AI座位，对局里也由AI操作
     const game = { id: g.id, name: g.name, private: false, owner: null, host: room.host || null, room: room.id, state: g, tokens: {}, players: {}, solo: null, createdAt: Date.now() };
@@ -1529,8 +1530,65 @@ const STATIC_TYPES = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
-const ENGINE_DIR = path.join(ROOT, 'engine');
+const ENGINE_DIR = path.join(path.dirname(CFG.index), 'engine');
 const APP_ASSETS_DIR = path.join(DIST_DIR, 'app-assets');
+const COMPRESSIBLE = new Set(['application/javascript', 'text/css', 'application/json', 'image/svg+xml', 'model/gltf+json']);
+const staticCache = new Map();
+
+function loadStatic(full, type) {
+  const { mtimeMs, size } = fs.statSync(full);
+  const cached = staticCache.get(full);
+  if (cached && cached.mtimeMs === mtimeMs && cached.size === size) return cached;
+
+  const raw = fs.readFileSync(full);
+  const compressible = COMPRESSIBLE.has(type.split(';')[0]);
+  const etag = '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"';
+  const file = { mtimeMs, size, type, raw, gz: null, br: null, etag, compressible };
+  if (compressible && raw.length > 1024) {
+    file.etag = 'W/' + etag; // 不同编码共用同一份内容的弱校验符
+    file.gz = zlib.gzipSync(raw, { level: 6 });
+    // 首次访问才开始压缩。回调只更新当前版本，文件替换后不会覆盖新缓存。
+    zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }, (err, buf) => {
+      if (!err) file.br = buf;
+    });
+  }
+  staticCache.set(full, file);
+  return file;
+}
+
+function staticEncoding(header, file) {
+  if (!header || !file.gz) return null;
+  const weights = new Map();
+  for (const token of header.toLowerCase().split(',')) {
+    const [name, q = '1'] = token.trim().split(/\s*;\s*q\s*=\s*/);
+    weights.set(name, Number(q));
+  }
+  const wildcard = weights.get('*') ?? 0;
+  const br = file.br ? (weights.get('br') ?? wildcard) : 0;
+  const gzip = weights.get('gzip') ?? wildcard;
+  if ((weights.get('identity') ?? 0) > Math.max(br, gzip)) return null;
+  if (br > 0 && br >= gzip) return 'br';
+  return gzip > 0 ? 'gzip' : null;
+}
+
+function serveStatic(req, res, full, type, cacheControl) {
+  let file;
+  try { file = loadStatic(full, type); }
+  catch (e) { staticCache.delete(full); res.writeHead(404); return res.end(); }
+  const headers = { 'Content-Type': file.type, 'Cache-Control': cacheControl, 'ETag': file.etag, 'X-Content-Type-Options': 'nosniff' };
+  if (file.compressible) headers.Vary = 'Accept-Encoding';
+  const tags = req.headers['if-none-match'];
+  if (tags && tags.split(',').some(t => t.trim() === '*' || t.trim().replace(/^W\//, '') === file.etag.replace(/^W\//, ''))) {
+    res.writeHead(304, headers); return res.end();
+  }
+  const encoding = staticEncoding(req.headers['accept-encoding'], file);
+  const body = encoding === 'br' ? file.br : encoding === 'gzip' ? file.gz : file.raw;
+  if (encoding) headers['Content-Encoding'] = encoding;
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+
 function serveSafeDir(req, res, baseDir, relUrl, cacheControl) {
   let clean; try { clean = decodeURIComponent(relUrl); } catch (e) { clean = relUrl; }
   const normalized = path.normalize(clean).replace(/^(\.\.[/\\])+/, '').replace(/^[/\\]+/, '');
@@ -1538,14 +1596,10 @@ function serveSafeDir(req, res, baseDir, relUrl, cacheControl) {
   if (!full.startsWith(path.resolve(baseDir) + path.sep)) { res.writeHead(403); return res.end(); }
   const type = STATIC_TYPES[path.extname(full).toLowerCase()];
   if (!type) { res.writeHead(404); return res.end(); }
-  let raw; try { raw = fs.readFileSync(full); } catch (e) { res.writeHead(404); return res.end(); }
-  const etag = '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"';
-  const headers = { 'Content-Type': type, 'Cache-Control': cacheControl, 'ETag': etag, 'X-Content-Type-Options': 'nosniff' };
-  if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
-  res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : raw);
+  return serveStatic(req, res, full, type, cacheControl);
 }
 
-// 静态素材（地图底图、职阶图标）：启动时读进内存，只认白名单扩展名，不能跳出 assets 目录
+// 静态素材（地图底图、职阶图标）：启动时只登记路径，按需读取并缓存内容。
 const ASSET_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 const ASSETS = new Map();
 (function loadAssets(dir, rel) {
@@ -1553,16 +1607,17 @@ const ASSETS = new Map();
   for (const d of list) {
     const full = path.join(dir, d.name), r = rel + '/' + d.name;
     if (d.isDirectory()) loadAssets(full, r);
-    else if (ASSET_TYPES[path.extname(d.name).toLowerCase()]) { const raw = fs.readFileSync(full); ASSETS.set(r, { raw, type: ASSET_TYPES[path.extname(d.name).toLowerCase()], etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"' }); }
+    else if (d.isFile()) {
+      const type = ASSET_TYPES[path.extname(d.name).toLowerCase()];
+      if (type) ASSETS.set(r, { full, type });
+    }
   }
 })(path.join(path.dirname(CFG.index), 'assets'), '/assets');
 function serveAsset(req, res, p) {
   let key; try { key = decodeURIComponent(p); } catch (e) { key = p; }
   const a = ASSETS.get(key);
   if (!a) { res.writeHead(404); return res.end(); }
-  const headers = { 'Content-Type': a.type, 'Cache-Control': 'public, max-age=86400', 'ETag': a.etag, 'X-Content-Type-Options': 'nosniff' };
-  if (req.headers['if-none-match'] === a.etag) { res.writeHead(304, headers); return res.end(); }
-  res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : a.raw);
+  return serveStatic(req, res, a.full, a.type, 'public, max-age=86400');
 }
 
 const server = http.createServer(async (req, res) => {

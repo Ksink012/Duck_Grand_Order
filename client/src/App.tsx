@@ -128,6 +128,9 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
       {!lab && !battle && !map && v.phase !== 'over' && v.phase !== 'end' && (
         <div className="wait panel">{v.phase === 'battle' ? '等待其他组完成战斗' : '等待开局'}</div>
       )}
+      {!!v.gmPendingCount && !v.gm && (
+        <div className="wait panel">等待主持人完成手动结算（{v.gmPendingCount} 项）</div>
+      )}
       {!lab && <ClaimBar v={v} />}
       {required ??
         (lab ? (

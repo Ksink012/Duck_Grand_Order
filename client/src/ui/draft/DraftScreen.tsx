@@ -12,6 +12,8 @@ import { blankUsurper, loadUsurper, saveUsurper, toEngine } from './usurper'
 
 const roomAct = (action: Record<string, unknown>) => run(() => getActiveSession().roomAct!(action))
 import { HostControls } from './HostControls'
+import { WatchRatingBar } from './WatchRatingBar'
+import { CardExportModal } from './CardExportModal'
 import { classes, zh } from '../common/labels'
 function Wishes() {
   const { E, R } = getEngines()
@@ -171,6 +173,7 @@ export function DraftScreen({ d, opts, onLanding }: { d: RoomView; opts: SoloGam
   const i = d.seat ?? 0,
     s = d.seats?.[i]
   const [keep, set] = useState<string[]>([])
+  const [exportOpen, setExportOpen] = useState(false)
   const picks: string[] = s?.picks ?? d.kept ?? []
   const need = Math.min(d.config?.keep ?? 7, picks.length)
   const keeping = d.phase === 'keeping'
@@ -225,14 +228,31 @@ export function DraftScreen({ d, opts, onLanding }: { d: RoomView; opts: SoloGam
         </h2>
         {d.phase === 'drafting' && <b>第 {d.pickNo ?? d.pick} 抓</b>}
         <span className="spacer" />
+        {(d.packLog?.length || ['building', 'done'].includes(d.phase)) && (
+          <button onClick={() => setExportOpen(true)}>包记录 / 导出</button>
+        )}
         {auth.getState().mode === 'local' && !['building', 'done'].includes(d.phase) && (
           <button onClick={() => roomAct({ type: 'auto' })}>自动选择</button>
         )}
       </header>
       <div className="stack draft-inner">
+        {d.watch && <WatchRatingBar room={d} />}
         {d.gm || d.phase === 'lobby' ? (
           <>
-            <h3>房间号 · {d.room?.id || d.id}</h3>
+            <div className="row">
+              <h3>房间号 · {d.room?.id || d.id}</h3>
+              <span className="spacer" />
+              {d.gm && (
+                <>
+                  <button
+                    onClick={() => roomAct({ type: 'rateWindow', on: d.config?.rateWindow === false })}
+                  >
+                    {d.config?.rateWindow === false ? '开启观战评价' : '关闭观战评价'}
+                  </button>
+                  <button onClick={() => roomAct({ type: 'delete' })}>删除房间</button>
+                </>
+              )}
+            </div>
             {d.seats?.map((seat, j) => (
               <div className="row" key={j}>
                 {j + 1} 席 · {zh(seat.name)} {seat.taken ? '已入座' : seat.bot ? '电脑' : '空位'}
@@ -241,13 +261,17 @@ export function DraftScreen({ d, opts, onLanding }: { d: RoomView; opts: SoloGam
                     {seat.bot ? '改为空位' : '电脑补位'}
                   </button>
                 )}
+                {d.gm && seat.taken && (
+                  <button onClick={() => roomAct({ type: 'kick', seat: j })}>释放座位</button>
+                )}
               </div>
             ))}
             {d.gm &&
               d.joinRequests?.map((q: { id: string; name: string }) => (
-                <div key={q.id}>
-                  {q.name}
-                  <button onClick={() => roomAct({ type: 'approveJoin', request: q.id })}>同意入座</button>
+                <div className="row" key={q.id}>
+                  <span>{q.name}</span>
+                  <button className="primary" onClick={() => roomAct({ type: 'approveJoin', request: q.id })}>同意入座</button>
+                  <button onClick={() => roomAct({ type: 'rejectJoin', request: q.id })}>拒绝</button>
                 </div>
               ))}
             {d.gm && d.phase === 'lobby' && (
@@ -286,6 +310,13 @@ export function DraftScreen({ d, opts, onLanding }: { d: RoomView; opts: SoloGam
           </>
         )}
       </div>
+      <CardExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        room={d}
+        servantBuild={d.build ?? s?.build}
+        initialTab={d.packLog?.length ? 'packlog' : 'card'}
+      />
     </main>
   )
 }

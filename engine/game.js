@@ -1509,7 +1509,7 @@
       v: 1, id: opt.id || ('G' + Date.now().toString(36)), name: opt.name || '时缝之战', mapId: opt.mapId || 'chains',
       seed: (opt.seed != null ? opt.seed : Math.floor(Math.random() * 2 ** 31)) >>> 0, nextId: 1,
       phase: 'lobby', round: 0, step: 0, maxSteps: 4,
-      groups: [], cards: {}, battles: [], decls: [], pool: [], akasha: { loc: null, carrier: null, progress: {} },
+      groups: [], cards: {}, battles: [], decls: [], pool: [], spirits: {}, akasha: { loc: null, carrier: null, progress: {} },
       chainMode: ['auto', 'strict'].includes(opt.chainMode) ? opt.chainMode : 'off', events: [], eventSeq: 0,
       log: [], history: [], updatedAt: Date.now(),
     };
@@ -1518,11 +1518,23 @@
     // 地点大奖：按地点分的奖池，不进普通替换池；holder = 持有的组
     g.prizes = (opt.prizes || []).filter(p => p && p.location).map(p => Object.assign({ pid: 'z' + (g.nextId++), holder: null }, p));
     fitMap(g);
+    seedSpirits(g, opt.spirits);
     return g;
+  }
+  function seedSpirits(g, extra) {
+    g.spirits = {};
+    const ids = mapOf(g).nodes.map(n => n.id);
+    for (const loc of mapOf(g).initialSpirits || []) if (ids.includes(loc)) g.spirits[loc] = (g.spirits[loc] || 0) + 1;
+    if (Array.isArray(extra)) {
+      for (const loc of extra) if (ids.includes(loc)) g.spirits[loc] = (g.spirits[loc] || 0) + 1;
+    } else if (extra && typeof extra === 'object') {
+      for (const [loc, n] of Object.entries(extra)) if (ids.includes(loc) && +n > 0) g.spirits[loc] = (g.spirits[loc] || 0) + Math.floor(+n);
+    }
   }
   // 换地图（或开局用的不是素材里大奖所在的那张图）：起始地点、篡者牌堆里的地点牌、地点大奖都对上这张图的地点
   function fitMap(g) {
     const ids = mapOf(g).nodes.map(n => n.id), has = l => ids.includes(l);
+    if (g.phase === 'lobby') seedSpirits(g);
     g.groups.forEach((grp, i) => {
       if (!has(grp.loc)) grp.loc = ids[i % ids.length];
       if (grp.start && !has(grp.start)) grp.start = grp.loc;
@@ -1872,7 +1884,7 @@
         { checkCosts(a); const s = abilitySegment(ab, a); prePay(g, u, ab, s, { ...a }, null, stylePayment(grp, u, a)); const n = apNeed(u, ab, a.seg, xOf(g, u, ab, s, a), a); if (grp.ap < n) throw new Error(`【${ab.name}】需要${n}个行动点，你们只剩${grp.ap}个`); if (s && s.charge && (ab.charge || 0) < s.charge.need) throw new Error(`充能不足（${ab.charge || 0}/${s.charge.need}）`); const d = scriptOf(ab), no = !d || d.at === 'action' ? '' : d.can ? d.can(scriptCtx(g, u, ab, 'can', null, { o: Object.assign({ cards: [] }, a) })) : timingNo(g, s, null); if (no && /^只能在/.test(no)) throw new Error(`【${ab.name}】${no}`); } // 时机不对的当场拒绝，不白扣行动点
         return `使用【${ab.name}】${a.note ? '：' + a.note : ''}`;
       }
-      case 'absorb': if (grp.units.s.dead) throw new Error('幻身已退场，不能吸收残灵'); if (grp.units.s.electronic) throw new Error('电子体无法吸收残灵'); return '吸收残灵';
+      case 'absorb': if (grp.units.s.dead) throw new Error('幻身已退场，不能吸收残灵'); if (grp.units.s.electronic) throw new Error('电子体无法吸收残灵'); if (!((g.spirits || {})[grp.loc] > 0)) throw new Error('当前地点没有残灵可以吸收'); return '吸收残灵';
       case 'akasha': {
         const A = g.akasha;
         if (!a.op) return a.note ? '阿克夏之钥：' + a.note : '阿克夏之钥';
@@ -3285,6 +3297,7 @@
       p.onHit.forEach(e => { if (e.k === 'status') { const got = addStatus(g, tu, e.name, e.n, p.srcGroup); log(g, `${unitLabel(g, tu)} 获得${got}层[${e.name}]（${stText(tu)}）`, b.groups); } });
     }
     const colored = !['none', 'unknown'].includes(p.color);
+    const roundDamage = damage || (p.dmgType !== 'loss' && (flag(shooter, 'allLoss') || flag(tu, 'allLoss')));
     if (r.hp > 0) { tu.lastHitBy = p.from.split(':')[0]; tu.lastRef = p.from; }
     const attacker = U(g, p.from);
     if (hasAb(attacker, '封印之仪') && r.before >= tu.hpMax / 2 && tu.hp < tu.hpMax / 2 && r.hp > 0) {
@@ -3315,7 +3328,7 @@
     if (damage && !prevented) fireScript(g, tu, 'struck', b, Object.assign({}, ax, { reduced: r.reduced, absorbed: r.absorbed }));
     if (damage && r.hp > 0 && tu.hp > 0) fireScript(g, tu, 'hurt', b, ax);
     if (tu.quiet && !tu.dead) killUnit(g, tu, b);
-    if (tu.dead) { p.queue = p.queue.filter((z, i) => i <= p.idx || groupOfRef(g, z).alive); advancePending(g, b); return; } // 被直接击杀
+    if (tu.dead) { if (r.hp > 0) { if (damage) groupDamage(g, shooter, tu, r.hp); if (colored && roundDamage) b.damaged = true; } p.queue = p.queue.filter((z, i) => i <= p.idx || groupOfRef(g, z).alive); advancePending(g, b); return; } // 被直接击杀
     if (tu.hp <= 0) fatalSave(g, tu, b, { p, loss: !damage, from: attacker, before: r.before });
     if (tu.hp > 0 && p.difficulty >= 3 && hasAb(tu, '必须开辟的……生路')) draw(g, tu, 2);
     if (tu.hp <= 0 && hasAb(tu, '电子之躯') && !tu.electronic) {
@@ -3325,10 +3338,10 @@
       log(g, `【电子之躯】${unitLabel(g, tu)}防止死亡，HP回复至${tu.hp}`, b.groups);
     }
     // 致命一击等秘钥①决定后再累计，避免回滚时覆盖其他攻击的记录。
-    const credit = damage && r.hp > 0 ? { from: p.from, n: r.hp, colored, deferred: deferHit && dtype } : null;
+    const credit = (damage || (colored && roundDamage)) && r.hp > 0 ? { from: p.from, n: r.hp, damage, colored: colored && roundDamage, deferred: deferHit && dtype } : null;
     if (tu.hp <= 0) { emitEvent(g, 'UNIT_DYING', { unit: tref }, b.groups); b.pending = { type: 'death', unit: tref, prevHp: r.before, resume: p, credit }; log(g, `${unitLabel(g, tu)} 濒死！`, b.groups); return; }
     if (deferHit) recordHit(g, shooter, tu, r.hp, dtype, b);
-    if (credit) { groupDamage(g, shooter, tu, r.hp); if (colored) b.damaged = true; }
+    if (credit) { if (credit.damage) groupDamage(g, shooter, tu, r.hp); if (credit.colored) b.damaged = true; }
     advancePending(g, b);
   }
   function advancePending(g, b) {
@@ -3456,9 +3469,9 @@
       log(g, `${unitLabel(g, us)} 使用秘钥，防止了这次致命伤害（剩余秘钥 ${us.keys}）`, b.groups);
     } else {
       if (p.credit) {
-        const { from, n, colored, deferred } = p.credit;
+        const { from, n, damage: isDmg = true, colored, deferred } = p.credit;
         if (deferred) recordHit(g, U(g, from), tu, n, deferred, b);
-        groupDamage(g, U(g, from), tu, n);
+        if (isDmg) groupDamage(g, U(g, from), tu, n);
         if (colored) b.damaged = true;
       }
       killUnit(g, tu, b);
@@ -3496,6 +3509,11 @@
     if (gone) (g.prizes || []).filter(z => z.holder === grp.id).forEach(z => { z.holder = null; log(g, `地点大奖【${z.name}】回到了 ${z.location} 的奖池`, 'all'); });
     // 在大奖所在地点击杀：战斗中的击杀 → 这场战斗后的替换多出大奖选项；战斗外的击杀 → 回合结束时（本回合没进战斗的话）多一次只能选大奖的替换
     const killLoc = b && !b.field ? b.loc : grp.loc;
+    if (gone && killLoc && killLoc !== ARENA) {
+      g.spirits = g.spirits || {};
+      g.spirits[killLoc] = (g.spirits[killLoc] || 0) + 1;
+      log(g, `${killLoc} 留下了残灵`, 'all');
+    }
     const noRw = !!killer && gflag(killer, 'noReward'); // 【祈愿//梦想】：没有击杀奖励和地点大奖
     if (gone && killer && !noRw && killer.id !== grp.id && killer.loc === killLoc && prizesAt(g, killLoc).length) {
       if (b && !b.field) (b.prizeFor = b.prizeFor || {})[killer.id] = killLoc;
@@ -3555,6 +3573,12 @@
     grp.absorb = 0;
   }
   function absorbStep(g, grp) {
+    if (!((g.spirits || {})[grp.loc] > 0)) {
+      grp.absorb = 0;
+      if (g.absorbLeft) delete g.absorbLeft[grp.loc];
+      log(g, `${grp.loc} 已经没有残灵可以吸收`, [grp.id]);
+      return;
+    }
     const need = absorbNeed(grp);
     // 抢夺：从0开始吸收时，如果这里有别的组被迫离开留下的进度，就接着它
     const left = (g.absorbLeft || {})[grp.loc];
@@ -3569,6 +3593,8 @@
     grp.absorb = (grp.absorb || 0) + 1;
     if (grp.absorb >= need) {
       grp.absorb = 0; if (g.absorbLeft) delete g.absorbLeft[grp.loc];
+      g.spirits[grp.loc] = Math.max(0, (g.spirits[grp.loc] || 0) - 1);
+      if (g.spirits[grp.loc] <= 0) delete g.spirits[grp.loc];
       const free = hasAb(grp.units.s, '兽之权能');
       grp.absorbPick = { n: 3, free }; grp.souls = (grp.souls || 0) + 1;
       log(g, `残灵吸收完成！选择${free ? '3级属性提升（【兽之权能】可以任意分配）' : '三项不同的属性各上升1级'}`, [grp.id]);
@@ -4061,7 +4087,7 @@
     if (here && !grp.strongholds.includes(loc) && g.round > grp.noCardsUntil) w.push([10, () => ({ kind: 'build', card: here, remove: shCount(grp) >= shCap(grp) ? grp.strongholds.find(l => !(grp.shKeep || []).includes(l)) : undefined })]);
     const away = locCards.filter(id => g.cards[id].loc !== loc);
     if (away.length && g.round > grp.noCardsUntil && !gflag(grp, 'noCardMove')) w.push([6, () => { const c = pickR(g, away); return { kind: 'move', mode: 'card', card: c, to: g.cards[c].loc }; }]);
-    if (grp.units.s.dead) { /* 幻身不在，不能吸收残灵 */ }
+    if (grp.units.s.dead || !(g.spirits && g.spirits[grp.loc] > 0)) { /* 幻身不在或这里没有残灵，不能吸收残灵 */ }
     else if (alone && grp.absorb > 0) w.push([60, () => ({ kind: 'absorb' })]);
     else if (alone) w.push([8, () => ({ kind: 'absorb' })]);
     w.push([4, () => ({ kind: 'pass' })]);
@@ -4651,6 +4677,17 @@
         return;
       }
       case 'setMap': { if (g.phase !== 'lobby') throw new Error('开局后不能换地图'); if (!MAPS[a.mapId]) throw new Error('没有这张地图'); g.mapId = a.mapId; fitMap(g); return; }
+      case 'spirit': {
+        const loc = a.loc;
+        const valid = mapOf(g).nodes.some(n => n.id === loc) || (g.xn || []).some(n => n.id === loc);
+        if (!valid) throw new Error('没有这个地点');
+        g.spirits = g.spirits || {};
+        const cur = g.spirits[loc] || 0;
+        const next = a.count != null ? Math.max(0, Math.floor(+a.count)) : Math.max(0, cur + Math.floor(a.delta != null ? +a.delta : 1));
+        if (next > 0) g.spirits[loc] = next; else delete g.spirits[loc];
+        log(g, `GM调整了 ${loc} 的残灵（现有 ${next}）`, 'all');
+        return;
+      }
       case 'strikeHit': { // GM：目标迟迟不响应，判定命中当前目标
         const s = (g.strikes || []).find(x => x.id === a.strike);
         if (!s || !s.pending || s.pending.type !== 'respond') throw new Error('这次攻击不在等响应');
@@ -4797,7 +4834,7 @@
       return v;
     }
     const me = G(g, gid);
-    const v = { chainMode, eventSeq, events: filterEvents(g, gid), v: g.v, id: g.id, name: g.name, mapId: g.mapId, xn: g.xn, phase: g.phase, round: g.round, step: g.step, maxSteps: g.maxSteps, me: gid, updatedAt: g.updatedAt, winner: g.winner || null,
+    const v = { chainMode, eventSeq, events: filterEvents(g, gid), v: g.v, id: g.id, name: g.name, mapId: g.mapId, xn: g.xn, phase: g.phase, round: g.round, step: g.step, maxSteps: g.maxSteps, me: gid, updatedAt: g.updatedAt, winner: g.winner || null, spirits: clone(g.spirits || {}),
       // 阿克夏之钥：所在地点公开；自己的输魔进度只给自己
       akasha: g.akasha.secret && !(G(g, gid) && (G(g, gid).loc === g.akasha.loc || G(g, gid).intel.some(z => z.r === g.round && z.loc === g.akasha.loc))) ? { loc: null, secret: true, carried: false, mine: false, need: 0, progress: 0 } : { loc: g.akasha.loc, carried: !!g.akasha.carrier, mine: g.akasha.carrier === gid, need: g.akasha.loc ? pourNeed(g, G(g, gid)) : 0, progress: (g.akasha.progress || {})[gid] || 0 } };
     v.gmPendingCount = g.gmPending?.length || 0;
