@@ -49,7 +49,7 @@ console.log('✓ [白] 1层 MP上限', mp0, '→', sA.mpMax);
 const before = sA.hand.length;
 Gm.act(g, GM, { type: 'advance' }); // 结束准备阶段的弃牌（如有）
 const keyAb = sA.abilities.find(a => a.name === '封印解除');
-const inPhase = (ph, f) => { const old = g.phase, gr = g.groups[0], w = gr.battle; if (ph === 'battle') { g.battles.push({ id: 'T', loc: gr.loc, groups: ['g0', 'g1'], order: ['g0', 'g1'], cur: 0, round: 1, started: true, over: false, pending: null, actionsLeft: 5 }); gr.battle = 'T'; } g.phase = ph; try { f(); } finally { g.phase = old; if (ph === 'battle') { g.battles.pop(); gr.battle = w; } } };
+const inPhase = (ph, f) => { const old = g.phase, gr = g.groups[0], w = gr.battle, engaged = gr.engaged; if (ph === 'preparation') gr.engaged = true; if (ph === 'battle') { g.battles.push({ id: 'T', loc: gr.loc, groups: ['g0', 'g1'], order: ['g0', 'g1'], cur: 0, round: 1, started: true, over: false, pending: null, actionsLeft: 5 }); gr.battle = 'T'; } g.phase = ph; try { f(); } finally { g.phase = old; gr.engaged = engaged; if (ph === 'battle') { g.battles.pop(); gr.battle = w; } } };
 const useKey = () => Gm.act(g, { group: 'g0', role: 's' }, { type: 'useAbility', unit: 's', abilityId: keyAb.id, free: true, mp: 2, seg: 0 });
 assert.throws(useKey, /只能在备战环节或战斗阶段使用/); // 原文写明的时机，行动阶段用不了
 inPhase('preparation', useKey);
@@ -108,7 +108,7 @@ console.log('✓ [白] 到期、MP上限恢复；[临时]光与暗消失');
   const [I, J, K] = g2.groups; J.loc = I.loc; K.loc = '深渊' === I.loc ? '海底' : '深渊';
   const atkFx = g2.groups[0].units.s.abilities.find(a => a.name === IL.name).fx.segs[0].parts.flatMap(p => p.fx).find(e => e.k === 'attack');
   assert.ok(atkFx.aoe && atkFx.where === 'here' && atkFx.diffDyn === 'used' && atkFx.diffMax === 3 && atkFx.alt.color === 'rb', '解析：范围、当前地点、动态难度、改色');
-  g2.phase = 'preparation';
+  g2.phase = 'preparation'; I.engaged = J.engaged = true;
   const sI = I.units.s; sI.mp = 9; sI.usedRound = 1; // 本回合已经用过一个技能
   const ab = sI.abilities.find(a => a.name === IL.name);
   const cards = sI.hand.slice(0, 3);
@@ -132,7 +132,8 @@ console.log('✓ [白] 到期、MP上限恢复；[临时]光与暗消失');
   console.log('✓ 战斗外范围攻击：只打同地点、动态响应难度2、红蓝双色、同组只响应一次、结算前不能推进');
   // AI 被战斗外攻击时自己响应/承受，不会卡住
   J.bot = { s: true, u: true }; ab.cdLeft = 0; sI.mp = 9;
-  Gm.act(g2, { group: 'g0', role: 's' }, { type: 'useAbility', unit: 's', abilityId: ab.id, seg: 0, mp: 3, attack: { loc: I.loc } });
+  g2.round++; Gm.draw(g2, sI, 3);
+  Gm.act(g2, { group: 'g0', role: 's' }, { type: 'useAbility', unit: 's', abilityId: ab.id, seg: 0, mp: 3, cards: sI.hand.slice(0, 3), attack: { loc: I.loc } });
   for (let i = 0; i < 10 && g2.strikes.length; i++) Gm.botAct(g2);
   assert.ok(!g2.strikes.length, 'AI处理完了战斗外攻击');
   console.log('✓ AI 目标自动响应战斗外攻击');

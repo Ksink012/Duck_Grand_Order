@@ -1,9 +1,9 @@
 'use strict';
-/* 规则书1.6 / 篡者车卡1.4：击杀奖励、阿克夏之钥（降落、秘钥补给、输入魔力、携带）、秘钥①②、战术风格（万色、代付） */
+/* 规则书1.7 / 御主1.5：击杀奖励、阿克夏之钥（降落、秘钥补给、输入魔力、携带）、秘钥①②、战术风格（万色、代付） */
 const path = require('node:path');
 const assert = require('node:assert');
 const { loadEngines } = require('../engines.js');
-const { Gm } = loadEngines(path.join(__dirname, '..', '..', 'index.html'));
+const { Gm, R, seed } = loadEngines(path.join(__dirname, '..', '..', 'index.html'));
 
 const GM = { gm: true };
 const sv = abilities => ({ trueName: 'x', cls: 'Saber', attrs: { str: 2, end: 2, agi: 2, mag: 2, luk: 2 }, tactic: { r: 8, g: 8, b: 8 }, abilities: abilities || [] });
@@ -21,6 +21,40 @@ function nextRound(g) {
   assert.ok(g.round > r && g.phase === 'action', '进入下一回合行动阶段');
 }
 
+// ---------- 时缝之战 V1.7 / 御主 V1.5 ----------
+const skill = name => {
+  const cls = R.classes.flatMap(c => c.abilities).find(a => a.name === name);
+  if (cls) return { name, body: cls.text, type: 'class' };
+  const c = Object.values(seed.cards).find(a => a.name === name);
+  assert.ok(c, name);
+  return { name, body: c.body, type: c.type };
+};
+const give = (g, u, color, extra) => {
+  const id = 'test' + g.nextId++;
+  g.cards[id] = { id, kind: 'base', name: color, color, ...extra };
+  u.hand.push(id);
+  return id;
+};
+const submit = (g, i, action = { kind: 'pass' }) => Gm.act(g, P(g, i), { type: 'submit', action });
+const take = (g, i = 1) => Gm.act(g, P(g, i), { type: 'respond', take: true });
+function duel(left = [], right = []) {
+  const g = Gm.newGame({ seed: 9, mapId: 'chains', groups: [left, right, []].map((l, i) => ({
+    name: 'PQR'[i], start: '', servant: sv(l.map(a => typeof a === 'string' ? skill(a) : a)), usurper: { name: 'u' + i }
+  })) });
+  Gm.act(g, GM, { type: 'start' });
+  const [p, q, r] = g.groups;
+  q.loc = p.loc;
+  const b = { id: 'test', groups: [p.id, q.id], order: [p.id, q.id], loc: p.loc, cur: 0, started: true, over: false, round: 3, actionsLeft: 9, damaged: false, post: {}, rolls: {} };
+  g.phase = 'battle'; g.battles = [b];
+  for (const y of [p, q]) {
+    y.engaged = true; y.battle = b.id;
+    for (const u of Object.values(y.units)) Object.assign(u, { hp: 30, hpMax: 40, dmg: 4, hand: [], ac: 0, dr: 0, mp: 8, mpMax: 8, extraMp: 0 });
+  }
+  const s = p.units.s, t = q.units.s;
+  const attack = (color = 'r', opts) => Gm.act(g, P(g, 0), { type: 'attack', unit: 's', card: give(g, s, color), targets: [t.ref], ...opts });
+  const use = (opts, i = 0) => Gm.act(g, P(g, 0), { type: 'useAbility', unit: 's', abilityId: s.abilities[i].id, ...opts });
+  return { g, b, p, q, r, s, t, attack, use };
+}
 // ---------- 击杀奖励 ----------
 {
   const g = mk(['P', 'Q', 'R']);
@@ -32,6 +66,7 @@ function nextRound(g) {
   const s = p.units.s;
   s.mp = 0; s.hp = 5; s.discard.push(...s.hand.splice(0, 3));
   assert.throws(() => Gm.act(g, P(g, 0), { type: 'killReward', unit: 's', bonus: 'cd', cds: [] }), /CD/);
+  assert.throws(() => Gm.act(g, P(g, 0), { type: 'killReward', unit: 's', bonus: 'cd', cds: ['x', 'x'] }), /重复/);
   assert.throws(() => Gm.act(g, P(g, 0), { type: 'killReward', unit: 's', bonus: 'attrs', attrs: { str: 2 } }), /非法参战者/);
   Gm.act(g, P(g, 0), { type: 'killReward', unit: 's', bonus: 'heal' });
   assert.strictEqual(s.mp, s.mpMax, '回满MP');
@@ -178,7 +213,7 @@ function nextRound(g) {
   assert.ok(!W.units.u.styleUsed, '武术家用了一次风格后还能再用');
   console.log('✓ 篡者范型：数值、移动次数、侦查范围、独立动作、据点上限、秘钥、人理的重压、伽蓝的丝线、圣堂反制');
 }
-// ---------- 第三档：范围攻击同组只响应一次、逃离后追击、拆除已知据点、据点移动先结算 ----------
+// ---------- 第三档：范围攻击同组只响应一次、逃离后追击、拆除已知据点、能力先于据点移动结算 ----------
 {
   // 范围攻击：幻身响应成功，篡者跟着成功
   const g = mk(['P', 'Q', 'R']);
@@ -188,14 +223,14 @@ function nextRound(g) {
   Gm.act(g, { group: p.id, role: 's' }, { type: 'attack', unit: 's', card: atkCard, loc: p.loc, mpCost: 0 });
   const st = g.strikes[0];
   assert.ok(st.pending.aoe && st.pending.queue.length === 2, '指定地点的攻击是范围攻击，打到幻身和篡者');
-  const rc = q.units.s.hand.find(id => g.cards[id].kind === 'base');
+  const rc = q.units.s.hand.find(id => g.cards[id].kind === 'base'); g.cards[rc].color = Gm.BEATEN_BY[st.pending.color];
   const hpU = q.units.u.hp;
-  Gm.act(g, { group: q.id, role: 's' }, { type: 'respond', unit: 's', cards: [rc], override: true });
+  Gm.act(g, { group: q.id, role: 's' }, { type: 'respond', unit: 's', cards: [rc] });
   assert.ok(!g.strikes.length, '一次响应结算完整个范围攻击');
   assert.strictEqual(q.units.u.hp, hpU, '篡者随幻身一起响应成功');
   // 单独分开指定不算：逐个响应
-  const atk2 = p.units.s.hand.find(id => g.cards[id].kind === 'base');
-  Gm.act(g, { group: p.id, role: 's' }, { type: 'attack', unit: 's', card: atk2, targets: [q.units.s.ref, q.units.u.ref], mpCost: 0 });
+  const atk2 = give(g, p.units.u, 'r');
+  Gm.act(g, { group: p.id, role: 'u' }, { type: 'attack', unit: 'u', card: atk2, targets: [q.units.s.ref, q.units.u.ref], mpCost: 0 });
   Gm.act(g, { group: q.id, role: 's' }, { type: 'respond', take: true });
   assert.ok(g.strikes.length && g.strikes[0].pending.queue[g.strikes[0].pending.idx] === q.units.u.ref, '分开指定：篡者还要自己响应');
   Gm.act(g, { group: q.id, role: 'u' }, { type: 'respond', take: true });
@@ -227,10 +262,13 @@ function nextRound(g) {
   Gm.act(g, P(g, 0), { type: 'pursue', targets: [r.id] });
   assert.ok(p.engaged && r.engaged, '追击宣战直接进入战斗（对方不能逃）');
   assert.notStrictEqual(g.phase, 'answer');
+  assert.ok(g.log.some(x => x.vis === 'all' && x.text.includes('弃置') && x.text.includes(g.cards[fc].name)));
+  Object.assign(g.battles[0], { started: true, round: 3, order: [p.id, r.id] }); g.phase = 'battle';
+  assert.throws(() => Gm.act(g, P(g, 2), { type: 'useKey', use: 'move', to: L }), /不能用秘钥撤离/);
   console.log('✓ 逃离后追击：宣战方移动一次、对新地点宣战、对方不能逃离');
 }
 {
-  // 拆除已知据点 + 据点移动先于能力
+  // 拆除已知据点 + 能力先于据点移动
   const g = mk(['P', 'Q']);
   const [p, q] = g.groups;
   const nodes = Gm.mapOf(g).nodes.map(n => n.id);
@@ -437,5 +475,386 @@ function nextRound(g) {
   const r = E.mergeLibrary(lib, [{ name: p002[0].name, character: p002[0].character, body: 'x', pack: '别的包' }]);
   assert.strictEqual(r.added, 1, '另一个卡包里的同名条目单独保存');
   console.log('✓ 卡包：72 包全部 4 角色；两个非 4 人包已移除，卡包之间互不合并');
+}
+
+{
+  const { g, q, t, attack, use } = duel(['团结的黑色国度', '花园的回忆']);
+  const master = q.units.u;
+  assert.throws(() => attack('r', { targets: [master.ref] }), /御主/);
+  assert.throws(() => use({ target: master.ref }), /御主/);
+  use({ target: master.ref, mp: 4 }, 1);
+  assert.strictEqual(master.hp, 26);
+  t.dead = true;
+  attack('r', { targets: [master.ref] }); take(g);
+  assert.strictEqual(master.hp, 22);
+  console.log('✓ C01 保护御主、明确指定御主的能力、从者退场后解除保护');
+}
+{
+  const { g, b, t, attack } = duel();
+  const reply = (cards, opts) => Gm.act(g, P(g, 1), { type: 'respond', unit: 's', cards, ...opts });
+  attack('black');
+  assert.strictEqual(b.pending.difficulty, 2);
+  const [red, red2, rb, none, unknown] = ['r', 'r', 'rb', 'none', 'unknown'].map(c => give(g, t, c));
+  assert.throws(() => reply([red, red]), /重复/);
+  assert.throws(() => reply([red, red2]), /颜色各异/);
+  assert.throws(() => reply([red, none]), /不能响应/);
+  assert.throws(() => reply([red, unknown]), /不能响应/);
+  assert.throws(() => reply([red, none], { override: true }), /GM/);
+  reply([rb, red]);
+  attack('black', { difficulty: 2 });
+  const w = give(g, t, 'rainbow'), green = give(g, t, 'g');
+  assert.throws(() => reply([w, red2, green], { declared: ['black'] }), /不能响应/);
+  reply([w, red2, green]);
+  assert.ok(!b.pending);
+  attack('black'); give(g, t, 'r'); give(g, t, 'r'); give(g, t, 'b');
+  g.groups[1].bot = { s: true, u: true }; Gm.botAct(g); assert.strictEqual(t.hp, 30); assert.ok(!b.pending);
+  console.log('✓ C02/B05/B20 黑色难度、异色匹配、万色宣言、机器人、重复牌和GM权限');
+}
+{
+  const { g, t, attack } = duel(['射翼之箭']);
+  t.mp = 1; t.extraMp = 1;
+  for (const c of ['r', 'b']) give(g, t, c, { respMp: 1 });
+  attack('black'); g.battles[0].pending.xResp = 1;
+  take(g); assert.strictEqual(t.hp, 26);
+  t.mp = 2; attack('black'); g.battles[0].pending.xResp = 1;
+  assert.throws(() => take(g), /必须响应/);
+  console.log('✓ H7 射翼之箭按整组响应牌和额外MP的合计费用判定');
+}
+{
+  const g = mk(['P', 'Q'], { P: { arch: '法师' }, Q: { arch: '魔眼使' } });
+  const [p, q] = g.groups;
+  assert.strictEqual(p.units.u.style, 'rainbow'); assert.strictEqual(q.units.u.style, 'none');
+  const dest = Gm.mapOf(g).nodes.find(n => n.id !== q.loc && n.id !== p.loc).id;
+  q.strongholds = [dest];
+  const ab = { id: 'observe', name: '观测', cd: 0, cdLeft: 0, fx: { segs: [{ cost: { cards: 1, colorCards: { b: 1 } }, parts: [] }] } };
+  p.units.s.abilities.push(ab);
+  const action = { kind: 'ability', abilityId: ab.id, stylePay: { n: 1, colors: ['b'] } };
+  assert.throws(() => submit(g, 0, { ...action, stylePay: { n: 1, colors: ['r'] } }), /蓝/);
+  submit(g, 0, action); submit(g, 1, { kind: 'move', mode: 'stronghold', to: dest });
+  const i = g.log.findIndex(x => x.text.includes('使用【观测】'));
+  assert.ok(i >= 0 && i < g.log.findIndex(x => x.text.includes('（回据点）')));
+  assert.ok(p.units.u.styleUsed);
+  console.log('✓ C03/C10 先使用能力后据点移动，行动点校验计入战术风格代付');
+}
+{
+  const { g, t, q, attack } = duel();
+  q.acPool = { r: g.round, n: 9 }; t.ac = 2;
+  attack(); take(g);
+  assert.deepStrictEqual([t.hp, t.ac, q.acPool.n], [29, 0, 8]);
+  t.ac = 8; t.dr = 1; attack(); take(g);
+  assert.deepStrictEqual([t.hp, t.ac, q.acPool.n], [29, 5, 8]);
+  t.ac = t.dr = q.acPool.n = 0;
+  attack('r', { dmgType: 'blunt', bonus: 7 }); take(g);
+  assert.strictEqual(t.hp, 25); assert.strictEqual(Gm.DMG_TYPES.blunt.bonus, false);
+  console.log('✓ C04/C05 个人和共享AC合计至少留1点，减伤可归零，钝性不受增伤');
+}
+{
+  const { g, b, t, p, q, attack } = duel([], ['无害的伪装', '灵格压制']);
+  t.statuses = { 伤害免疫: { n: 2, exp: [] } }; t.dr = 8; t.ac = 9;
+  attack('r', { dmgType: 'loss', bonus: 4 }); take(g);
+  assert.strictEqual(t.hp, 26); assert.ok(!t.lgHits && !b.damaged && !p.dealt && !q.taken && !t.trk?.hurt);
+  attack('b', { dmgType: 'true' }); take(g);
+  assert.deepStrictEqual([t.hp, t.ac, t.statuses.伤害免疫.n, t.lgHits.n, p.dealt, q.taken], [22, 9, 2, 1, 4, 4]);
+  b.damaged = false; t.hp = 3;
+  const taken = t.trk.taken;
+  attack('r', { dmgType: 'true' }); take(g);
+  Gm.act(g, P(g, 1), { type: 'death', useKey: true });
+  assert.strictEqual(t.trk.taken, taken);
+  assert.deepStrictEqual([t.hp, p.dealt, q.taken, b.damaged], [3, 4, 4, false]);
+  console.log('✓ C05/B11 体力流失不计伤害，真实伤害穿透免疫，令咒救命不累计');
+}
+
+{
+  const g = mk(['P', 'Q', 'R']), [p, q, r] = g.groups;
+  q.loc = r.loc = p.loc; p.co[q.id] = q.co[p.id] = 1;
+  for (const i of [0, 1, 2]) submit(g, i);
+  for (const [i, targets] of [[0, [r.id]], [1, []], [2, [p.id, q.id]]]) Gm.act(g, P(g, i), { type: 'declare', targets });
+  const b = g.battles[0];
+  assert.strictEqual(g.battles.length, 1); assert.strictEqual(b.groups.length, 3);
+  assert.ok(!g.decls.some(d => d.status === 'await') && g.phase !== 'answer');
+  assert.ok(b.declarers.includes(p.id) && b.declarers.includes(r.id));
+  p.units.u.keys = q.units.u.keys = r.units.u.keys = 1;
+  assert.ok(!Gm.keyCan(g, p, 1) && !Gm.keyCan(g, q, 1) && Gm.keyCan(g, r, 1));
+  assert.throws(() => Gm.act(g, P(g, 0), { type: 'useKey', use: 'mp' }), /秘钥/);
+  Gm.act(g, P(g, 2), { type: 'useKey', use: 'mp' });
+  g.phase = 'battle'; Object.assign(b, { started: true, round: 3, order: [p.id, q.id, r.id], actionsLeft: 2 });
+  p.units.u.keys = 2;
+  p.units.s.abilities.push({ id: 'keys', name: '消耗令咒', fx: { segs: [{ cost: { keys: 2 }, parts: [] }] } });
+  assert.throws(() => Gm.act(g, P(g, 0), { type: 'useAbility', unit: 's', abilityId: 'keys' }), /秘钥/);
+  q.counterKey = 1; q.units.s.hp = 1;
+  Gm.act(g, P(g, 0), { type: 'attack', unit: 's', card: give(g, p.units.s, 'r'), targets: [q.units.s.ref] });
+  assert.throws(() => Gm.act(g, P(g, 1), { type: 'respond', counter: true }), /秘钥/);
+  take(g);
+  assert.throws(() => Gm.act(g, P(g, 1), { type: 'death', useKey: true }), /秘钥/);
+  console.log('✓ C06/B01/B15 强迫战斗合并已有互宣，清掉待回应，第三方保留最后一枚令咒的使用权');
+}
+{
+  const { g, b, p, t } = duel();
+  p.units.u.style = 'rainbow'; b.actionsLeft = 0; b.uLeft = 1;
+  const style = declared => Gm.act(g, P(g, 0), { type: 'attack', unit: 'u', source: 'style', declared, targets: [t.ref] });
+  assert.throws(() => style('black'), /万色/);
+  style('b');
+  assert.deepStrictEqual([b.actionsLeft, b.uLeft, b.pending.fromRainbow], [0, 1, true]);
+  console.log('✓ C10 万色战术风格按迅捷攻击处理');
+}
+{
+  const { g, s, attack } = duel();
+  const cap = Gm.xCap(g, s); s.mp = 0;
+  Gm.gainX(g, s, cap - 2); Gm.gainX(g, s, 9, true);
+  assert.deepStrictEqual([s.extraMp, s.tmpExtraMp], [cap, 2]);
+  attack();
+  assert.deepStrictEqual([s.extraMp, s.tmpExtraMp], [cap - 1, 1]);
+  console.log('✓ C13 额外MP封顶并优先消耗临时部分');
+}
+{
+  const { g, b, p, s, use } = duel(['人型之龙']);
+  s.abilities[0].charge = 10;
+  const initial = b.actionsLeft;
+  use({ actions: 0 });
+  assert.strictEqual(b.actionsLeft, initial + 2);
+  Gm.revertTmp(g, s, 'roundEnd');
+  assert.strictEqual(b.actionsLeft, initial);
+  p.absorbPick = { n: 3, free: true };
+  const old = s.actions;
+  Gm.act(g, P(g, 0), { type: 'absorbPick', attrs: { agi: 3 } });
+  assert.ok(s.actions > old); assert.strictEqual(b.actionsLeft, initial + s.actions - old);
+  console.log('✓ C15 本轮动作随属性变化和临时增益的取得、失去同步增减');
+}
+{
+  const g = mk(['P', 'Q']), [p, q] = g.groups;
+  q.loc = p.loc;
+  Object.assign(g.akasha, { loc: p.loc, landed: true, carrier: null, progress: { [p.id]: 7 } });
+  submit(g, 0, { kind: 'akasha', op: 'channel' }); submit(g, 1, { kind: 'akasha', op: 'carry' });
+  assert.strictEqual(g.akasha.carrier, q.id); assert.ok(!g.akasha.progress[p.id] && g.phase !== 'over');
+  console.log('✓ B02 同步携带先于最后一点输入魔力结算');
+}
+{
+  const { g, b, p, s, use } = duel([{ name: '复合消耗', body: '[CD1]<2MP+2牌>你摸一张牌。', type: 'skill' }]);
+  const ab = s.abilities[0]; delete ab.fx.script;
+  ab.fx.segs[0].cost = { mp: 2, hp: 1, extraMp: 1, cards: 2 };
+  const cards = ['r', 'b'].map(c => give(g, s, c)), pay = { mp: 2, hp: 1, extraMp: 1, cards };
+  for (const seg of [-1, 1, NaN, 0.5]) assert.throws(() => use({ seg }), /段落/);
+  for (const [k, v] of Object.entries({ mp: -1, ap: NaN, actions: -1, extraMp: Infinity, hp: -5, hpMax: -1 })) {
+    assert.throws(() => use({ ...pay, [k]: v }), /非负/);
+  }
+  for (const wrong of [{ mp: 0 }, { hp: 0 }, { extraMp: 0 }, { cards: cards.slice(1) }]) {
+    assert.throws(() => use({ ...pay, ...wrong }), /要消耗/);
+  }
+  assert.throws(() => use({ ...pay, cards: [cards[0], cards[0]] }), /重复/);
+  b.cur = 1; assert.throws(() => use({ ...pay, actions: 0 }), /轮到/); b.cur = 0;
+  p.noCardsUntil = g.round; assert.throws(() => use(pay), /逃离/); delete p.noCardsUntil;
+  // 最后支付额外MP时才失败，前面已扣的MP、HP、卡牌和撤销记录都应复原。
+  for (const headless of [false, true]) {
+    g.headless = headless;
+    const before = JSON.stringify(g);
+    assert.throws(() => use(pay), /额外MP不足/);
+    assert.ok(JSON.stringify(g) === before);
+    assert.deepStrictEqual([s.mp, s.hp, s.hand.length], [8, 30, 2]);
+  }
+  const z = duel(['花园的回忆']);
+  assert.throws(() => z.use({ target: z.q.units.u.ref, mp: 1 }), /4MP/);
+  console.log('✓ B03/B04/B05/C08/H1 含脚本与无脚本的固定费用、非法参数、时机、禁卡及中途失败回滚');
+}
+{
+  // 回归：人类 Saber 触发【辉煌之剑】待选询问期间，botAct 必须返回 null 不空转闪屏
+  const { g, b, p, q, s } = duel(['辉煌之剑']);
+  q.bot = { s: true, u: true };
+  q.units.u.style = 'b'; q.units.u.styleUsed = false; q.units.u.styleMax = 1;
+  q.units.s.hand = []; q.units.u.hand = [];
+  const rc = give(g, s, 'r');
+  give(g, s, 'g'); give(g, s, 'b');
+  Gm.act(g, { group: p.id, role: 's' }, { type: 'attack', unit: 's', card: rc, targets: [q.units.s.ref], mpCost: 0 });
+  const r1 = Gm.botAct(g);
+  assert.ok(r1 && r1.type === 'respond', 'AI 使用战术风格响应');
+  assert.ok((g.asks || []).some(k => k.name === '辉煌之剑' && k.unit === p.units.s.ref), '生成玩家【辉煌之剑】询问');
+  assert.strictEqual(Gm.botAct(g), null, '玩家待选期间 botAct 必须返回 null，不能空转刷屏');
+  const ask = g.asks.find(k => k.name === '辉煌之剑');
+  Gm.act(g, { group: p.id, role: 's' }, { type: 'choose', id: ask.id, pick: [] });
+  assert.ok(!b.pending, '玩家取消【辉煌之剑】后攻击正常结算');
+  console.log('✓ 回归：【辉煌之剑】待选询问期间 botAct 返回 null，不再反复闪烁');
+}
+{
+  const { g, s } = duel(['无尽之力']);
+  const ab = s.abilities[0];
+  const trigger = () => Gm.act(g, P(g, 0), { type: 'trigger', unit: 's', abilityId: ab.id, part: 0 });
+  assert.throws(trigger, /常驻/);
+  assert.throws(() => Gm.act(g, P(g, 0), { type: 'useAbility', unit: 's', abilityId: ab.id }), /常驻/);
+  ab.off = [{ until: 'game' }];
+  assert.throws(trigger, /失效/);
+  console.log('✓ H2 常驻增益和失效被动不能手动触发');
+}
+{
+  const g = mk(['P', 'Q'], { P: { arch: '人理救世者' } }), u = g.groups[0].units.u;
+  const id = u.hand.concat(u.deck).find(c => g.cards[c].kind === 'burden');
+  if (!u.hand.includes(id)) { u.deck.splice(u.deck.indexOf(id), 1); u.hand.push(id); }
+  u.hp = 4; u.keys = 2;
+  Gm.act(g, P(g, 0), { type: 'useKey', use: 'redraw', unit: 'u', cards: [id] });
+  assert.strictEqual(g.strikes[0].pending.unit, u.ref);
+  Gm.act(g, P(g, 0), { type: 'death', useKey: true });
+  assert.strictEqual(u.hp, 4);
+  console.log('✓ B19 人理的重压流失5HP触发濒死处理');
+}
+{
+  const g = mk(['P', 'Q', 'R']), [p, q, r] = g.groups, t = q.units.s;
+  t.hp = 1; q.units.u.keys = 0;
+  for (const y of [p, r]) Gm.act(g, { group: y.id, role: 's' }, { type: 'attack', unit: 's', card: give(g, y.units.s, 'r'), targets: [t.ref] });
+  assert.strictEqual(g.strikes.length, 2);
+  take(g);
+  Gm.act(g, P(g, 1), { type: 'death', useKey: false });
+  assert.ok(t.dead && !g.strikes.length);
+  console.log('✓ H6 同一目标遭遇两次场外攻击，死亡后两次结算都能结束');
+}
+{
+  const { g, s, t, q } = duel(['崩坏境界'], ['崩坏境界']);
+  for (let i = 0; i < 5; i++) {
+    Gm.offSync(g);
+    assert.ok(s.abilities[0].off?.length && t.abilities[0].off?.length);
+  }
+  q.loc = '别处'; Gm.offSync(g);
+  assert.ok(!s.abilities[0].off?.length && !t.abilities[0].off?.length);
+  console.log('✓ H8 崩坏境界互相压制稳定，分开立即恢复');
+}
+{
+  const { g, s } = duel(['隐匿于时间间隙的杀戮']);
+  s.abilities[0].tempAb = 1;
+  assert.ok(s.abilities.some(a => a.name === '气息遮断'));
+  const plain = give(g, s, 'b', { temp: true }), erase = give(g, s, 'r', { temp: true, erase: true });
+  const end = give(g, s, 'g', { tempR: g.round, erase: true });
+  s.noPrepDraw = 1;
+  g.phase = 'end'; Gm.act(g, GM, { type: 'advance' });
+  assert.ok(!s.abilities.some(a => ['隐匿于时间间隙的杀戮', '气息遮断'].includes(a.name)));
+  assert.ok(s.discard.includes(plain));
+  for (const id of [erase, end]) assert.ok(![...s.hand, ...s.deck, ...s.discard].includes(id));
+  console.log('✓ C14/H9 临时牌进弃牌或抹消，临时能力到期同时移除继承技能');
+}
+{
+  const { g, t, attack } = duel([], ['背水一战']);
+  t.hp = 4; attack(); take(g);
+  assert.strictEqual(t.hp, 0);
+  Gm.act(g, P(g, 1), { type: 'death', useKey: true });
+  attack('r', { bonus: 1 }); take(g);
+  assert.strictEqual(t.hp, 8);
+  console.log('✓ Lancer 背水一战恰好0HP不触发，负数才触发');
+}
+const convert = g => Gm.act(g, P(g, 1), { type: 'choose', id: g.asks.find(k => k.name === '降临之神性').id, pick: ['mp'] });
+{
+  const { g, t, s, attack } = duel(['数维的感知'], ['降临之神性', '殉道者']);
+  s.dmg = 5; t.ac = 8;
+  attack('r', { bonus: 2 }); take(g); convert(g);
+  assert.deepStrictEqual([t.hp, t.ac], [29, 4]);
+  const d = duel(['团结的黑色国度'], ['降临之神性', '灵格压制']);
+  d.t.ac = 8;
+  d.use({ target: d.t.ref, cards: [give(d.g, d.s, 'r')] });
+  convert(d.g);
+  assert.deepStrictEqual([d.t.hp, d.t.ac, d.t.lgHits.n, d.p.dealt, d.q.taken], [29, 5, 1, 1, 1]);
+  const z = duel(['团结的黑色国度'], ['迷途之叶', '灵格压制']);
+  z.use({ target: z.t.ref, cards: [give(z.g, z.s, 'r')] });
+  assert.ok(z.t.hp === 26 && !z.t.lgHits && !z.p.dealt && !z.q.taken);
+  console.log('✓ H4/H5/B12 降临之神性优先于殉道者和质数转化，直伤计入战绩和灵格压制，流失不计');
+}
+{
+  const { g, p, q, t } = duel([], ['决意之盾', '降临之神性']);
+  t.statuses = { 伤害免疫: { n: 1, exp: [] } };
+  Gm.act(g, P(g, 0), { type: 'attack', unit: 'u', card: give(g, p.units.u, 'r'), targets: [q.units.u.ref] });
+  take(g); convert(g);
+  assert.deepStrictEqual([q.units.u.hp, t.hp, t.statuses.伤害免疫?.n || 0], [28, 30, 0]);
+  console.log('✓ H4/H5 决意之盾代承时可发动降临之神性并消耗自身伤害免疫');
+}
+{
+  const { g, p, use } = duel([{ name: '备战', body: '备战环节，你摸一张牌。', type: 'skill' }]);
+  g.phase = 'preparation'; p.engaged = false;
+  assert.throws(() => use({}), /参战/);
+  p.engaged = true; p.skipPrep = g.round;
+  assert.throws(() => use({}), /跳过/);
+  delete p.skipPrep; use({});
+  assert.throws(() => use({}), /已经用过/);
+  console.log('✓ C16 未参战、跳过备战及重复发动同段均被拦截');
+}
+{
+  const { g, s } = duel(['花火一瞬', '浩淼剑势']);
+  const cards = Object.values(g.cards).filter(c => c.name === '花火一瞬');
+  assert.ok(cards.length && cards.every(c => c.erase));
+  assert.strictEqual(s.abilities[1].cdLeft, 3);
+  console.log('✓ 抹消牌头和自动被动冷却按原文生效');
+}
+{
+  const g = mk(['P', 'Q']), [p] = g.groups;
+  const card = give(g, p.units.s, 'g', { anyLoc: true });
+  const sites = Gm.mapOf(g).nodes.map(n => n.id).filter(l => l !== p.loc);
+  p.shMax = 2; p.strongholds = sites.slice(0, p.shMax);
+  assert.throws(() => submit(g, 0, { kind: 'build', card, remove: '不存在' }), /据点已满/);
+  for (const mode of ['anywhere', 'card']) assert.throws(() => submit(g, 0, { kind: 'move', mode, card, to: '不存在' }), /没有这个地点/);
+  g.phase = 'answer'; g.pursuits = [{ from: p.id, status: 'await' }];
+  p.units.u.hand = []; p.strongholds = [];
+  const way = Gm.viewFor(g, p.id, 'u').pursueWays.find(w => w.card === card);
+  Gm.act(g, P(g, 0), { type: 'pursue', to: way.to });
+  assert.ok(p.units.s.discard.includes(card) && !p.units.u.discard.includes(card));
+  console.log('✓ B07/B08/B09 据点替换和目的地校验，追击消耗实际持有者的牌');
+}
+{
+  const { g, b, p, q, t } = duel([], ['气息遮断']);
+  b.post[q.id] = { retreat: '目的地' };
+  const white = give(g, t, 'white');
+  const view = Gm.viewFor(g, p.id, 's');
+  assert.strictEqual(view.groups[1].here, null);
+  assert.ok(!view.battles[0].post[q.id].retreat && view.groups[1].revealed.some(c => c.id === white));
+  assert.strictEqual(Gm.viewFor(g, q.id, 's').battles[0].post[q.id].retreat, '目的地');
+  console.log('✓ B10 气息遮断隐藏位置和撤离目的地，白牌自动揭示');
+}
+{
+  const { g, p, s } = duel();
+  s.handLimit = 1; p.pendingDiscard = { s: 1 }; p.noCardsUntil = g.round;
+  const shield = give(g, s, 'g', { shield: true }), red = give(g, s, 'r');
+  give(g, s, 'b');
+  const discard = card => Gm.act(g, P(g, 0), { type: 'discardDown', unit: 's', cards: [card] });
+  assert.throws(() => discard(shield), /上限/);
+  discard(red);
+  Gm.act(g, P(g, 0), { type: 'useKey', use: 'redraw', unit: 's', cards: s.hand.slice(-1) });
+  assert.strictEqual(s.hand.length, 2);
+  console.log('✓ B13/B18 必须弃牌不受禁卡影响，弃至上限和令咒补牌按手牌占用计算');
+}
+{
+  const { g, s, t, use, b } = duel(['神圣梦魇']);
+  const cards = ['b', 'rainbow', 'b'].map(c => give(g, s, c));
+  use({ actions: 1, mp: 3, cards, attack: { targets: [t.ref] } });
+  for (const n of [1, 2, 3]) { assert.strictEqual(b.pending.difficulty, n); take(g); }
+  assert.ok(!b.pending);
+  console.log('✓ 神圣梦魇可用万色代蓝，三次攻击依次结算');
+}
+{
+  const g = mk(['P', 'Q'], { P: { arch: '现代人' } }), [p, q] = g.groups;
+  q.strongholds = [q.loc]; q.units.u.hand = [];
+  assert.ok(!Gm.canFlee(g, q).ok);
+  g.phase = 'answer'; g.pursuits = [{ from: p.id, status: 'await' }];
+  p.units.u.hand = [];
+  const sites = Gm.mapOf(g).nodes;
+  const ways = () => Gm.viewFor(g, p.id, 'u').pursueWays;
+  const site = sites.find(n => { p.loc = n.id; return ways().some(w => w.mode === 'free'); });
+  assert.ok(site);
+  Gm.act(g, P(g, 0), { type: 'pursue', to: ways().find(w => w.mode === 'free').to });
+  assert.strictEqual(p.freeMove, 0); assert.strictEqual(p.adjUsed, 1);
+  console.log('✓ B16/B17 原地不能逃离，现代人追击可消耗无视路径移动');
+}
+{
+  const { g, q, s, t, attack } = duel();
+  const id = s.deck[0]; g.cards[id].color = 'rg';
+  attack('yellow');
+  assert.ok(!s.hand.includes(id) && s.discard.includes(id));
+  take(g);
+  q.noCardsUntil = g.round; q.units.u.styleOne = true; q.units.u.style = Gm.BEATEN_BY.r;
+  attack('r', { difficulty: 2 });
+  const card = give(g, t, q.units.u.style);
+  assert.throws(() => Gm.act(g, P(g, 1), { type: 'respond', unit: 's', style: true, cards: [card] }), /逃离/);
+  console.log('✓ 黄色攻击弃置展示的多色牌，逃离禁卡覆盖武术家补牌');
+}
+{
+  const g = mk(['P', 'Q']), [p, q] = g.groups;
+  q.loc = p.loc;
+  p.units.s.abilities.push({ id: 'shot', name: '行动射击', fx: { segs: [{ parts: [{ fx: [{ k: 'attack', color: 'r' }], gm: [] }] }] } });
+  submit(g, 0, { kind: 'ability', abilityId: 'shot', attack: { targets: [q.units.s.ref] } }); submit(g, 1);
+  assert.strictEqual(g.wait, 'step'); assert.strictEqual(g.strikes.length, 1);
+  take(g);
+  assert.ok(!g.wait && !g.strikes.length); assert.strictEqual(g.phase, 'encounter');
+  console.log('✓ 行动点内的场外攻击响应完成后自动进入遭遇');
 }
 console.log('全部通过');
