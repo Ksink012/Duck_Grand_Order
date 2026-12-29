@@ -1,9 +1,19 @@
 import { zh } from '../common/labels'
 import { kindLabel } from '../common/uiHelpers'
 
-type Face = { name: string; color: string; kind?: string; dmg?: number | string; isResponse?: boolean }
+type Face = {
+  name: string
+  color: string
+  kind?: string
+  dmg?: number | string
+  isResponse?: boolean
+  badge?: string
+  body?: string
+  showBody?: boolean
+  footerNote?: string
+}
 
-function suit(color: string) {
+export function suit(color: string) {
   switch (color) {
     case 'r':
       return { label: '猛击', path: 'M4 6 18 2l2 7-14 4zM12 12l3-1 3 10-3 1z' }
@@ -22,20 +32,22 @@ function suit(color: string) {
   }
 }
 
-export function CardFace({ name, color, kind, dmg, isResponse }: Face) {
+export function CardFace({ name, color, kind, dmg, isResponse, badge, body, showBody, footerNote }: Face) {
   const { label, path } = suit(color || 'none')
   const type = kind && !['base', 'attack', 'card', 'response'].includes(kind) ? kindLabel(kind) : null
+  const note = footerNote ?? type
   return (
     <>
       <span className="card-band">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
           <path d={path} />
         </svg>
-        {isResponse && '响应'}{label}
+        {badge ?? (isResponse && '响应')}{label}
       </span>
       <strong className={name.length > 8 ? 'long-name' : ''}>{zh(name)}</strong>
+      {showBody && body?.trim() && <span className="card-body">{body}</span>}
       <span className="card-foot">
-        {type && <small>{type}</small>}
+        {note && <small>{note}</small>}
         {dmg != null && <span className="damage-seal">伤 {dmg}</span>}
       </span>
     </>

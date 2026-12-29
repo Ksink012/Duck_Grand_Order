@@ -72,7 +72,7 @@ export function TopBar({ v }: { v: GameView }) {
     }
   }, true)
   return (
-    <header className="top">
+    <header className={inBattle ? 'top' : 'top map-top'}>
       {logAboveDialog &&
         createPortal(<LogDrawer v={v} close={() => setLogAboveDialog(false)} />, document.body)}
       <div className="row player">

@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { CardFace } from '../battle/CardFace'
 import { zh } from '../common/labels'
-import type { AbilityView, GameView, GroupView, StageAPI } from '../../protocol/types'
+import type { AbilityView, GameView, GroupView, StageAPI, UnitRole } from '../../protocol/types'
 import { getEngines } from '../../runtime/engineBridge'
 import { useInteractionStore as interaction } from '../../stores/interaction'
 import {
   abilityFlags,
+  colorClass,
   findMyBattle,
   findMyGroup,
   groupName,
@@ -98,85 +100,111 @@ function buildCards(v: GameView, g: GroupView) {
     .filter((id) => rank(id) < 9)
     .sort((a, b) => rank(a) - rank(b))
 }
-function Encounter({ v, g }: { v: GameView; g: GroupView }) {
-  const [targets, set] = useState<string[]>(g.encounter?.forced ?? [])
+function decisionFor(v: GameView, g: GroupView) {
+  if (v.phase === 'encounter' && g.encounter && !g.encounter.decided) return 'encounter'
+  if (v.phase !== 'answer') return
+  if (v.pursuit?.status === 'await') return 'route'
+  if (v.pursuit?.status === 'declare') return 'pursuit'
+  if (v.decls.some((d) => d.to === g.id && (!d.status || d.status === 'await'))) return 'answer'
+}
+
+function Encounter({ v, g, mode }: {
+  v: GameView
+  g: GroupView
+  mode: NonNullable<ReturnType<typeof decisionFor>>
+}) {
+  const reduced = useReducedMotion()
+  const [picked, setPicked] = useState<string[]>([])
   const [to, destination] = useState('')
-  const encounter = g.encounter
-  if (v.phase === 'answer' && v.pursuit?.status === 'await')
-    return (
-      <>
-        <b>选择追击地点</b>
-        {v.pursueWays?.map(({ to, card }) => (
-          <button key={to} onClick={() => send({ type: 'pursue', to })}>
-            {card ? '地点牌 · ' : ''}
-            {to}
-          </button>
-        ))}
-        <button onClick={() => send({ type: 'pursue', skip: true })}>放弃追击</button>
-      </>
-    )
-  if (v.phase === 'answer' && v.pursuit?.status === 'declare')
-    return (
-      <>
-        <b>追击宣战</b>
-        {v.pursuit.others.map((id: string) => (
-          <button key={id} aria-pressed={targets.includes(id)} onClick={() => set(toggle(targets, id))}>
-            {groupName(v, id)}
-          </button>
-        ))}
-        <button onClick={() => send({ type: 'pursue', targets })}>
-          {targets.length ? '确认宣战' : '避战'}
-        </button>
-      </>
-    )
-  if (v.phase === 'encounter' && encounter && !encounter.decided)
-    return (
-      <>
-        <b>遭遇 · 选择宣战组</b>
-        {encounter.others.map((id) => (
-          <button
-            key={id}
-            aria-pressed={targets.includes(id)}
-            disabled={encounter.forced?.includes(id)}
-            onClick={() => set(toggle(targets, id))}
-          >
-            {groupName(v, id)}
-          </button>
-        ))}
-        <button className="primary" onClick={() => send({ type: 'declare', targets })}>
-          {targets.length ? '确认宣战' : '避战'}
-        </button>
-      </>
-    )
-  if (v.phase === 'answer' && v.decls.some((d) => d.to === g.id && (!d.status || d.status === 'await'))) {
-    const f = getEngines().Gm!.canFlee(v, g)
-    return (
-      <>
-        <b>遭到宣战</b>
-        <button className="primary" onClick={() => send({ type: 'answer', choice: 'fight' })}>
-          迎战
-        </button>
-        {f.ok ? (
-          <>
-            <div className="choice-group" role="group" aria-label="撤离地点">
-              {(f.dests as string[]).map((id) => (
-                <button type="button" key={id} className="choice-btn"
-                  aria-pressed={(to || f.dests[0]) === id} onClick={() => destination(id)}>
-                  {id}
+  const pursuit = mode === 'pursuit'
+  const others: string[] = pursuit ? v.pursuit?.others ?? [] : g.encounter?.others ?? []
+  const forced = mode === 'encounter' ? g.encounter?.forced ?? [] : []
+  const targets = [...forced, ...picked.filter((id) => others.includes(id) && !forced.includes(id))]
+  const declare = (ids: string[]) => send({ type: pursuit ? 'pursue' : 'declare', targets: ids })
+  const flee = mode === 'answer' ? getEngines().Gm!.canFlee(v, g) : null
+  const dests: string[] = flee?.ok ? flee.dests : []
+  const dest = dests.includes(to) ? to : dests[0]
+  const title = {
+    encounter: '同地遭遇 · ' + g.loc,
+    answer: '遭到宣战 · 立即应对',
+    route: '追击 · 选择路线',
+    pursuit: '追击 · 决定宣战',
+  }[mode]
+  return (
+    <motion.section
+      className="encounter-card brass-corners"
+      aria-label={title}
+      initial={reduced ? false : { opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.97, pointerEvents: 'none' }}
+      transition={{ duration: reduced ? 0 : 0.18 }}
+    >
+      <h3>{title}</h3>
+      {mode === 'route' ? (
+        <>
+          <div className="war-options">
+            {v.pursueWays?.map(({ to, card }) => (
+              <button key={to} onClick={() => send({ type: 'pursue', to })}>
+                <small>{card ? '地点牌' : '相邻'}</small> · {to}
+              </button>
+            ))}
+          </div>
+          <footer><button onClick={() => send({ type: 'pursue', skip: true })}>放弃追击</button></footer>
+        </>
+      ) : mode === 'answer' ? (
+        <div className="war-answer">
+          <div>
+            <h4>正面迎战</h4>
+            <span>{g.loc}</span>
+            <button className="primary" onClick={() => send({ type: 'answer', choice: 'fight' })}>确认迎战</button>
+          </div>
+          <div>
+            <h4>紧急逃离</h4>
+            {dest ? (
+              <>
+                <div className="choice-group" role="group" aria-label="逃离地点">
+                  {dests.map((id) => (
+                    <button key={id} className="choice-btn" aria-pressed={dest === id} onClick={() => destination(id)}>
+                      {id}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={() => send({ type: 'answer', choice: 'flee', to: dest })}>确认逃离</button>
+              </>
+            ) : <small>{flee?.why || '无可用逃离地点'}</small>}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="war-options">
+            {others.map((id) => {
+              const opponent = v.groups.find((group) => group.id === id)
+              return (
+                <button
+                  key={id}
+                  className="war-target"
+                  aria-pressed={targets.includes(id)}
+                  disabled={forced.includes(id)}
+                  onClick={() => setPicked(toggle(picked, id))}
+                >
+                  <span className="badge">{zh(opponent?.cls || opponent?.units?.s?.cls || '未知职阶')}</span>
+                  <b>{groupName(v, id)}</b>
+                  {forced.includes(id) && <small>强制</small>}
+                  {targets.includes(id) && <em aria-hidden="true">战</em>}
                 </button>
-              ))}
-            </div>
-            <button onClick={() => send({ type: 'answer', choice: 'flee', to: to || f.dests[0] })}>
-              逃离
+              )
+            })}
+          </div>
+          <footer>
+            <button disabled={!!forced.length} onClick={() => declare([])}>{pursuit ? '避战' : '暂避交战'}</button>
+            <button className="primary" disabled={!targets.length} onClick={() => declare(targets)}>
+              {pursuit ? '确认宣战' : '发起宣战（' + targets.length + ' 组）'}
             </button>
-          </>
-        ) : (
-          <small>{f.why}</small>
-        )}
-      </>
-    )
-  }
-  return <span>{phaseLabel(v.phase)} · 等待其他组</span>
+          </footer>
+        </>
+      )}
+    </motion.section>
+  )
 }
 function Briefing({ v, g }: { v: GameView; g: GroupView }) {
   const battle = findMyBattle(v)
@@ -262,7 +290,20 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
   )
   // 指着按钮或地点牌时，地图上同时亮出它通向哪里
   const [pointed, point] = useState<string>()
-  const [tip, setTip] = useState<{ ab: AbilityView; style: CSSProperties }>()
+  const reduced = useReducedMotion()
+  const [skills, setSkills] = useState<UnitRole>()
+  const [tipId, setTip] = useState<AbilityView['id']>()
+  const tip = skills && me?.units[skills].abilities?.find((ab) => ab.id === tipId)
+  const [ledger, setLedger] = useState(false)
+  const reports = me?.intel ?? []
+  const [readCount, setReadCount] = useState(reports.length)
+  useEffect(() => {
+    if (ledger || reports.length < readCount) setReadCount(reports.length)
+  }, [ledger, reports.length, readCount])
+  function toggleSkills(role?: UnitRole) {
+    setSkills(role === skills ? undefined : role)
+    setTip(undefined)
+  }
   const active = !!me && v.phase === 'action' && me.alive && !me.engaged && !!me.ap && !me.submitted
   async function submit(p?: Plan) {
     if (!p || submitting.current || (p.kind === 'move' && !p.to)) return
@@ -289,24 +330,19 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
       },
     }
   }
-  function showTip(ab: AbilityView, el: HTMLElement) {
-    const box = el.closest('.panel')!.getBoundingClientRect()
-    const bottom = Math.max(8, innerHeight - box.bottom)
-    setTip({
-      ab,
-      style:
-        box.left > 390
-          ? { right: innerWidth - box.left + 10, bottom }
-          : innerWidth - box.right > 390
-            ? { left: box.right + 10, right: 'auto', bottom }
-            : { left: 12, bottom: innerHeight - box.top + 8 },
-    })
-  }
   function ready() {
     if (preparing && me && !me.ready) void send({ type: 'ready' })
   }
   useShortcut((e) => {
-    if (e.key === 'Escape' && plan) {
+    if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('.map-skills, .intel, .unit-strip, .loc-cards')) return
+    if (e.key === 'Escape' && skills) {
+      e.preventDefault()
+      dock.current?.querySelector<HTMLButtonElement>('.map-skills [aria-expanded="true"]')?.focus()
+      toggleSkills()
+    } else if (e.key === 'Escape' && ledger) {
+      e.preventDefault()
+      setLedger(false)
+    } else if (e.key === 'Escape' && plan) {
       e.preventDefault()
       choose(undefined)
     } else if (e.key === 'Enter' && active && plan) {
@@ -327,16 +363,19 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
     choose((p) => (p?.kind === 'build' || p?.kind === 'destroy' ? undefined : p))
   }, [me?.ap])
   useEffect(() => {
-    function dismiss(e: PointerEvent) {
-      dock.current?.querySelectorAll<HTMLDetailsElement>('.map-skills[open]').forEach((menu) => {
-        if (menu.contains(e.target as Node)) return
-        menu.open = false
-        setTip(undefined)
-      })
+    if (!skills) return
+    function dismiss(e: Event) {
+      if (e.target instanceof Element && e.target.closest('.map-skills')) return
+      setSkills(undefined)
+      setTip(undefined)
     }
     document.addEventListener('pointerdown', dismiss, true)
-    return () => document.removeEventListener('pointerdown', dismiss, true)
-  }, [])
+    document.addEventListener('focusin', dismiss)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true)
+      document.removeEventListener('focusin', dismiss)
+    }
+  }, [skills])
   useEffect(() => {
     if (!stage) return
     const here = plan?.kind === 'build' || plan?.kind === 'destroy'
@@ -392,7 +431,11 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
     })
   }, [stage, active, ways, homes, cards, scout, plan, noBuild])
   if (!me) return null
+  const decision = decisionFor(v, me)
+  const ap = me.ap ?? 0
+  const maxAp = me.maxAp ?? me.apMax ?? ap
   const a = v.akasha
+  const akashaHere = !!a?.mine || (!!a?.loc && a.loc === me.loc)
   const servant = me.units.s
   const spiritsHere = me.loc ? (v.spirits?.[me.loc] ?? 0) : 0
   const spiritList = Object.entries(v.spirits ?? {}).filter(([, n]) => n > 0)
@@ -442,57 +485,73 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
           : '再次点击该地点或按下方确认'
   return (
     <>
-      <details className="intel panel">
-        <summary>侦查情报 · {me.intel?.length ?? 0}</summary>
-        {me.intel?.length ? (
-          [...me.intel].reverse().map((i, n) => (
-            <p key={n}>
-              <b>
-                第{i.r}回合 · {i.loc}
-              </b>
-              <br />
-              {i.text ||
-                i.units
-                  ?.map((u: { name: string; action: string }) => zh(u.name) + ' ' + zh(u.action))
-                  .join('、') ||
-                '未发现其他组'}
-              {!i.text && (
-                <>
-                  <br />
-                  {i.strongholds?.length
-                    ? '据点：' + i.strongholds.map((x: { name: string }) => zh(x.name)).join('、')
-                    : '没有别组的据点'}
-                </>
-              )}
-            </p>
-          ))
-        ) : (
-          <p>暂无情报</p>
-        )}
-      </details>
+      <div className="intel">
+        <button aria-expanded={ledger} onClick={() => setLedger(!ledger)}>
+          侦查情报 <b>{reports.length}</b>
+          {!ledger && reports.length > readCount && <i aria-label="有新情报" role="img" />}
+        </button>
+        <AnimatePresence>
+          {ledger && (
+            <motion.aside
+              className="intel-ledger panel" aria-label="侦查情报"
+              initial={reduced ? false : { y: -10, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -10, opacity: 0, pointerEvents: 'none' }}
+              transition={{ duration: reduced ? 0 : 0.18 }}
+            >
+              {!reports.length && <small>暂无情报</small>}
+              {reports.slice().reverse().map((report, n) => (
+                <article key={reports.length - n}>
+                  <header><small>第 {report.r} 回合</small><b>{report.loc}</b></header>
+                  {report.text && <span>{zh(report.text)}</span>}
+                  {report.units?.map((unit: { name: string; action: string }, index: number) => (
+                    <span className="intel-unit" key={index}>{zh(unit.name)} · {zh(unit.action)}</span>
+                  ))}
+                  {!report.text && !report.units?.length && <small>未发现其他组</small>}
+                  {!!report.strongholds?.length ? (
+                    <span className="intel-post">
+                      据点 · {report.strongholds.map((x: { name: string }) => zh(x.name)).join('、')}
+                    </span>
+                  ) : !report.text && <small>没有别组的据点</small>}
+                </article>
+              ))}
+            </motion.aside>
+          )}
+        </AnimatePresence>
+      </div>
       <section className="map-dock panel brass-corners" ref={dock}>
-        {!preparing && (
+        {!preparing && !decision && (
           <small className="map-hint">
             滚轮缩放 · 拖动平移 · 双击地点直达 · Space 聚焦己方 · Enter 确认
           </small>
         )}
-        {active && plan && ['move', 'scout', 'build', 'destroy', 'absorb'].includes(plan.kind) && (
-          <div className="plan-chip" role="status">
-            <strong>{label}</strong>
-            {hint}
-          </div>
-        )}
+        <AnimatePresence>
+          {active && plan && ['move', 'scout', 'build', 'destroy', 'absorb'].includes(plan.kind) && (
+            <motion.div
+              className="plan-chip" role="status"
+              initial={reduced ? false : { y: 6, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 6, opacity: 0 }}
+              transition={{ duration: reduced ? 0 : 0.15 }}
+            >
+              <strong>{label}</strong>
+              {hint}
+            </motion.div>
+          )}
+        </AnimatePresence>
         <div className="row map-resources">
           {preparing ? (
             <Briefing v={v} g={me} />
           ) : (
             <>
-              <h3>{me.loc}</h3>
-              <span>行动点 {me.ap ?? 0}</span>
-              <div className="pips" aria-hidden="true">
-                {Array.from({ length: me.maxAp ?? me.apMax ?? me.ap ?? 0 }, (_, i) => (
-                  <i key={i} className={i < (me.ap ?? 0) ? 'lit' : ''} />
-                ))}
+              <div className="ap-medallion">
+                <h3>{me.loc}</h3>
+                <span>行动点 <b>{ap}/{maxAp}</b></span>
+                <div className="ap-gems" aria-hidden="true">
+                  {Array.from({ length: maxAp }, (_, i) => (
+                    <i key={i} className={i < ap ? 'lit' : ''} />
+                  ))}
+                </div>
               </div>
               <span className="sh-count">
                 据点 {used}/{cap}
@@ -511,39 +570,56 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
               <span className="spacer" />
             </>
           )}
-          {roles.map((k) => (
-            <details className="map-skills" key={k}>
-              <summary>{k === 's' ? '幻身' : '御主'}能力</summary>
-              <div className="panel stack" onMouseLeave={() => setTip(undefined)}>
-                {!me.units[k].abilities?.length && <small>暂无能力</small>}
-                {me.units[k].abilities?.map((ab) => (
-                  // 不能点的能力也要能看说明，所以悬停挂在外层
-                  <span
-                    key={ab.id}
-                    className={'skill' + (tip?.ab.id === ab.id ? ' on' : '')}
-                    onMouseEnter={(e) => showTip(ab, e.currentTarget)}
-                    onFocus={(e) => showTip(ab, e.currentTarget)}
-                    onBlur={() => setTip(undefined)}
-                  >
-                    <button
-                      disabled={
-                        abilityFlags(ab).off ||
-                        !!ab.cdLeft ||
-                        (abilityFlags(ab).passive && !triggers(ab).length)
-                      }
-                      onClick={(e) => {
-                        e.currentTarget.closest('details')?.removeAttribute('open')
-                        setTip(undefined)
-                        openAbility(v, k, ab)
-                      }}
-                    >
-                      {zh(ab.name)}
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </details>
-          ))}
+          <div className="map-skills">
+            {roles.map((k) => (
+              <button key={k} aria-expanded={skills === k} onClick={() => toggleSkills(k)}>
+                {roleName(k)}能力
+              </button>
+            ))}
+            <AnimatePresence>
+              {skills && (
+                <motion.div
+                  key={skills} className="skill-menu panel stack"
+                  role="group" aria-label={roleName(skills) + '能力'}
+                  initial={reduced ? false : { y: 9, scale: 0.96, opacity: 0 }}
+                  animate={{ y: 0, scale: 1, opacity: 1 }}
+                  exit={{ y: 6, scale: 0.98, opacity: 0, pointerEvents: 'none' }}
+                  transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 34 }}
+                >
+                  {!me.units[skills].abilities?.length && <small>暂无能力</small>}
+                  {me.units[skills].abilities?.map((ab) => {
+                    const f = abilityFlags(ab)
+                    const disabled = f.off || !!f.cdLeft || (f.passive && !triggers(ab).length)
+                    return (
+                      <button
+                        key={ab.id}
+                        aria-disabled={disabled}
+                        onMouseEnter={() => setTip(ab.id)}
+                        onMouseLeave={(e) => {
+                          if (!e.currentTarget.matches(':focus-visible')) setTip(undefined)
+                        }}
+                        onFocus={() => setTip(ab.id)}
+                        onBlur={() => setTip(undefined)}
+                        onClick={() => {
+                          if (disabled) return
+                          toggleSkills()
+                          openAbility(v, skills, ab)
+                        }}
+                      >
+                        <b>{zh(ab.name)}</b>
+                        {ab.type === 'noble' && <small>宝具</small>}
+                        {f.free && <small>自由</small>}
+                        {f.swift && <small>迅捷</small>}
+                        {f.passive && <small>被动</small>}
+                        {f.cdLeft > 0 && <small className="skill-cd">冷却 {f.cdLeft}</small>}
+                      </button>
+                    )
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {skills && tip && <AbilityTip ab={tip} />}
+          </div>
           <button onClick={() => interaction.getState().setKeyModalOpen(true)}>
             秘钥 · {me.units.u.keys ?? 0}
           </button>
@@ -597,59 +673,54 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                     )}
                   </>
                 )}
-                <button {...dockAction({ kind: 'pass' })}>休整</button>
-                {!me.units.u.dead && (
-                  <button aria-pressed={plan?.kind === 'build'} disabled={!!noBuild} onClick={build}>
-                    建据点{noBuild && '（' + noBuild + '）'}
-                  </button>
-                )}
-                {plan?.kind === 'build' && plan.remove && (
-                  <div className="choice-group" role="group" aria-label="拆掉哪个据点">
-                    {removable.map((x) => (
-                      <button type="button" key={x} className="choice-btn"
-                        aria-pressed={plan.remove === x} onClick={() => choose({ ...plan, remove: x })}>
-                        {'拆掉' + x}
+                {akashaHere && a && (
+                  <>
+                    {!a.carried && !a.mine && (
+                      <button className="plan-opportunity akasha" {...dockAction({ kind: 'akasha', op: 'channel' })}>
+                        输魔（阿克夏）
                       </button>
-                    ))}
-                  </div>
+                    )}
+                    {(a.mine || !a.carried) && (
+                      <button className="plan-opportunity akasha" {...dockAction({ kind: 'akasha', op: a.mine ? 'place' : 'carry' })}>
+                        {a.mine ? '放置' : '携带'}
+                      </button>
+                    )}
+                  </>
                 )}
-                <button
-                  aria-pressed={plan?.kind === 'destroy'}
-                  onClick={() => (plan?.kind === 'destroy' ? void submit(plan) : choose({ kind: 'destroy' }))}
-                >
-                  拆据点{!!knownHere.length && ' · ' + knownHere.join('、')}
-                </button>
-                <button
-                  disabled={servant.dead || !!servant.electronic || spiritsHere <= 0}
-                  title={
-                    servant.dead
-                      ? '幻身已退场，不能吸收残灵'
-                      : servant.electronic
-                        ? '电子体无法吸收残灵'
-                        : spiritsHere <= 0
-                          ? '当前地点没有残灵（仅从者在此阵亡或地图开局配置时出现）'
-                          : '吸完后残灵消失'
-                  }
-                  {...dockAction({ kind: 'absorb' })}
-                >
-                  {spiritsHere > 0 ? `吸收残灵 ${me.absorb ?? 0}/${absorbNeed}（×${spiritsHere}）` : '吸收残灵（无残灵）'}
-                </button>
-                <button
-                  disabled={!a?.loc || a.loc !== me.loc || a.carried}
-                  {...dockAction({ kind: 'akasha', op: 'channel' })}
-                >
-                  输魔（阿克夏）
-                </button>
-                {(a?.mine || (a?.loc === me.loc && !a?.carried)) && (
-                  <button onClick={() => choose({ kind: 'akasha', op: a.mine ? 'place' : 'carry' })}>
-                    {a.mine ? '放置' : '携带'}
+                {spiritsHere > 0 && !servant.dead && !servant.electronic && (
+                  <button className="plan-opportunity spirit" {...dockAction({ kind: 'absorb' })}>
+                    吸收残灵 {me.absorb ?? 0}/{absorbNeed}（余{spiritsHere}）
                   </button>
                 )}
+                <div className="row plan-secondary">
+                  {!me.units.u.dead && (
+                    <button aria-pressed={plan?.kind === 'build'} disabled={!!noBuild} title={noBuild || undefined} onClick={build}>
+                      建据点
+                    </button>
+                  )}
+                  {plan?.kind === 'build' && plan.remove && (
+                    <div className="choice-group" role="group" aria-label="拆掉哪个据点">
+                      {removable.map((x) => (
+                        <button type="button" key={x} className="choice-btn"
+                          aria-pressed={plan.remove === x} onClick={() => choose({ ...plan, remove: x })}>
+                          {'拆掉' + x}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    aria-pressed={plan?.kind === 'destroy'}
+                    onClick={() => (plan?.kind === 'destroy' ? void submit(plan) : choose({ kind: 'destroy' }))}
+                  >
+                    拆据点{!!knownHere.length && ' · ' + knownHere.join('、')}
+                  </button>
+                  <button {...dockAction({ kind: 'pass' })}>休整</button>
+                </div>
                 <span className="spacer" />
                 <small>{label}</small>
                 <button
                   disabled={!plan || (plan.kind === 'move' && !plan.to)}
-                  className="primary"
+                  className="primary plan-confirm"
                   onClick={() => submit(plan)}
                 >
                   确认提交
@@ -661,40 +732,67 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                 <button onClick={() => send({ type: 'unsubmit' })}>撤回</button>
               </>
             ) : (
-              <Encounter v={v} g={me} />
+              <AnimatePresence mode="wait">
+                {decision ? (
+                  <Encounter key={[decision, me.id, v.round, me.loc].join(':')} mode={decision} v={v} g={me} />
+                ) : <span key="waiting">{phaseLabel(v.phase)} · 等待其他组</span>}
+              </AnimatePresence>
             )}
           </div>
         )}
-        {active && !me.units.u.dead && (
-          <div className="row loc-cards">
-            <small>御主地点牌</small>
-            {cards.map((c) => (
-              <button
-                key={c.name}
-                className="paper loc-card"
-                disabled={cardsBlocked || c.frozen}
-                aria-pressed={plan?.kind === 'move' && plan.card === c.card}
-                onMouseEnter={() => point(c.to || undefined)}
-                onMouseLeave={() => point(undefined)}
-                onClick={() => {
-                  if (plan?.kind !== 'move' || plan.card !== c.card) choose(c)
-                  else if (plan.to) void submit(plan)
-                  else choose(undefined)
-                }}
-              >
-                <b>
-                  {zh(c.name)}
-                  {c.count > 1 ? ' ×' + c.count : ''}
-                </b>
-                <small>{c.frozen ? '冻结' : c.any ? '去任意地点' : '直接前往'}</small>
-              </button>
-            ))}
-            {!cards.length && <span>手里没有</span>}
-            {!!cards.length && cardsBlocked && <span>逃离后还不能用牌</span>}
-          </div>
-        )}
+        <AnimatePresence>
+          {active && !me.units.u.dead && (
+            <motion.div className="row loc-cards" exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : 0.14 }}>
+              <small>御主地点牌</small>
+              <AnimatePresence>
+                {cards.map((c, index) => {
+                  const disabled = cardsBlocked || c.frozen
+                  const selected = plan?.kind === 'move' && plan.card === c.card
+                  const tilt = index % 2 ? 1 : -1
+                  return (
+                    <motion.button
+                      key={c.name}
+                      className={'paper engraved loc-card ' + colorClass(v.cards[c.card]?.color)}
+                      disabled={disabled}
+                      aria-pressed={selected}
+                      initial={reduced ? false : { y: 5, opacity: 0 }}
+                      animate={{
+                        y: !reduced && selected ? -5 : 0,
+                        rotate: reduced || selected ? 0 : tilt * 0.8,
+                        opacity: disabled ? 0.6 : 1,
+                      }}
+                      exit={{ y: 5, opacity: 0, pointerEvents: 'none' }}
+                      whileHover={reduced || disabled ? undefined : { y: -7, rotate: tilt * 1.7 }}
+                      whileTap={reduced || disabled ? undefined : { y: -1, scale: 0.96, rotate: 0 }}
+                      transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 31 }}
+                      onMouseEnter={() => point(c.to || undefined)}
+                      onFocus={() => point(c.to || undefined)}
+                      onBlur={() => point(undefined)}
+                      onMouseLeave={() => point(undefined)}
+                      onClick={() => {
+                        if (!selected) choose(c)
+                        else if (plan.to) void submit(plan)
+                        else choose(undefined)
+                      }}
+                    >
+                      <CardFace
+                        name={c.name}
+                        kind="loc"
+                        color={v.cards[c.card]?.color ?? 'none'}
+                        showBody={false}
+                        badge={c.count > 1 ? '×' + c.count : undefined}
+                        footerNote={c.frozen ? '冻结' : c.any ? '去任意地点' : '直接前往'}
+                      />
+                    </motion.button>
+                  )
+                })}
+              </AnimatePresence>
+              {!cards.length && <span>手里没有</span>}
+              {!!cards.length && cardsBlocked && <span>逃离后还不能用牌</span>}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
-      {tip && createPortal(<AbilityTip ab={tip.ab} style={tip.style} />, document.body)}
     </>
   )
 }

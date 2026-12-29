@@ -1,8 +1,9 @@
+import { AnimatePresence } from 'motion/react'
 import { useState } from 'react'
 import type { CardView, GameView } from '../../protocol/types'
 import { useInteractionStore } from '../../stores/interaction'
 import { colorClass, findMyGroup, roleName } from '../common/uiHelpers'
-import { Modal, CardText, RoleSwitch } from '../common/Controls'
+import { Modal, InspectCard, RoleSwitch } from '../common/Controls'
 import { zh } from '../common/labels'
 
 const filters = [
@@ -55,12 +56,10 @@ function PileCards({ cards }: { cards: CardView[] }) {
           <button onClick={() => { setFilter('all'); setQuery('') }}>清除筛选</button>
         </div>
       )}
-      <div className="cards">
-        {visible.map((c) => (
-          <article key={c.id} className={'paper ' + colorClass(c.color)}>
-            <CardText card={c} />
-          </article>
-        ))}
+      <div className="inspect-grid">
+        <AnimatePresence>
+          {visible.map((card, index) => <InspectCard key={card.id} card={card} index={index} />)}
+        </AnimatePresence>
       </div>
     </>
   )

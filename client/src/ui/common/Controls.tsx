@@ -1,9 +1,12 @@
+import '../../styles/cards-drawer.css'
+import { motion, useReducedMotion } from 'motion/react'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { CardFace } from '../battle/CardFace'
 import { zh } from '../common/labels'
 import type { CardView, GameView, UnitRole } from '../../protocol/types'
 import { act } from '../../runtime/sessionController'
 import { useAuthoritativeStore } from '../../stores/authoritative'
-import { colorClass, colorLabel, kindLabel, readableError, roleName, roles, toggle } from './uiHelpers'
+import { colorClass, colorLabel, readableError, roleName, roles, toggle } from './uiHelpers'
 
 export async function run(task: () => unknown) {
   const store = useAuthoritativeStore.getState()
@@ -91,28 +94,56 @@ export function RoleSwitch({ role, onChange }: { role: UnitRole; onChange: (r: U
     </div>
   )
 }
-export function CardText({ card: c }: { card: CardView }) {
-  return (
-    <>
-      <strong>{zh(c.name)}</strong>
-      <small>
-        {colorLabel(c.color)} · {kindLabel(c.kind)}
-        {c.dmg != null ? ' · 伤害 ' + c.dmg : ''}
-      </small>
-      <span>
-        {zh(
-          c.text ||
-            c.body ||
-            c.desc ||
-            (c.kind === 'loc'
-              ? '战斗中可以当' + colorLabel(c.color) + '攻击打出（1 魔力、1 动作）。行动阶段打出，可以直接移动到这里。'
-              : c.kind === 'base'
-                ? '用于攻击或响应。'
-                : ''),
-        )}
-      </span>
-    </>
+function cardRules(c: CardView) {
+  return zh(
+    c.text ||
+      c.body ||
+      c.desc ||
+      (c.kind === 'loc'
+        ? '战斗中可以当' + colorLabel(c.color) + '攻击打出（1 魔力、1 动作）。行动阶段打出，可以直接移动到这里。'
+        : c.kind === 'base'
+          ? '用于攻击或响应。'
+          : ''),
   )
+}
+
+export function InspectCard({
+  card, index = 0, selected = false, onClick, children, className = '',
+}: {
+  card: CardView
+  index?: number
+  selected?: boolean
+  onClick?: () => void
+  children?: ReactNode
+  className?: string
+}) {
+  const reduce = useReducedMotion()
+  const content = <CardText card={card} />
+  const face = 'inspect-face paper engraved readable-card ' + colorClass(card.color)
+  return (
+    <motion.article
+      className={'inspect-card ' + className}
+      data-selected={selected}
+      initial={reduce ? false : { opacity: 0, y: 14, scale: 0.96 }}
+      animate={{
+        opacity: 1, y: 0, scale: 1,
+        transition: { duration: reduce ? 0 : 0.22, delay: reduce ? 0 : Math.min(index, 8) * 0.03 },
+      }}
+      exit={reduce ? undefined : { opacity: 0, scale: 0.96, transition: { duration: 0.12 } }}
+      whileHover={reduce ? undefined : { y: -5, scale: 1.015 }}
+      whileTap={reduce ? undefined : { scale: 0.985 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+    >
+      {onClick ? (
+        <button type="button" className={face} aria-pressed={selected} onClick={onClick}>{content}</button>
+      ) : <div className={face}>{content}</div>}
+      {children}
+    </motion.article>
+  )
+}
+
+export function CardText({ card: c }: { card: CardView }) {
+  return <CardFace {...c} body={cardRules(c)} showBody isResponse={c.isResponse ?? c.kind === 'response'} />
 }
 export function Cards({
   v,
@@ -129,23 +160,26 @@ export function Cards({
   max?: number
   legal?: (c: CardView) => boolean
 }) {
+  const reduce = useReducedMotion()
   return (
     <div className="cards">
       {ids.map((id) => {
         const c = v.cards[id],
           on = selected.includes(id)
+        if (!c) return null
+        const disabled = !legal(c) || (!on && selected.length >= max && max !== 1)
         return (
-          c && (
-            <button
-              className={'paper ' + colorClass(c.color)}
-              key={id}
-              aria-pressed={on}
-              disabled={!legal(c) || (!on && selected.length >= max && max !== 1)}
-              onClick={() => onChange(max === 1 && !on ? [id] : toggle(selected, id))}
-            >
-              <CardText card={c} />
-            </button>
-          )
+          <motion.button
+            whileHover={reduce || disabled ? undefined : { y: -5, scale: 1.015 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+            className={'paper engraved readable-card ' + colorClass(c.color)}
+            key={id}
+            aria-pressed={on}
+            disabled={disabled}
+            onClick={() => onChange(max === 1 && !on ? [id] : toggle(selected, id))}
+          >
+            <CardText card={c} />
+          </motion.button>
         )
       })}
     </div>
