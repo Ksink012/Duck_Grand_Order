@@ -34,7 +34,11 @@ function Foe({ o, tn }: { o: GroupView; tn?: Guess }) {
       {seen ? (
         <>
           <strong>{seen.trueName}</strong>
-          <small>{seen.attrs.map((a) => a.n + ' ' + a.lv + '（' + a.d + ' ' + a.v + '）').join('　')}</small>
+          <div className="attr-grid">
+            {seen.attrs.map((a) => (
+              <div key={a.k}><small>{a.n}</small><b>{a.lv}</b><small>{a.d} {a.v}</small></div>
+            ))}
+          </div>
           <small className="tactic">
             战术牌
             {(['r', 'g', 'b'] as const).map((c) => (

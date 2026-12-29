@@ -236,31 +236,26 @@ function Build({ d, opts, onLanding }: { d: RoomView; opts: SoloGameOptions; onL
         })}
       </div>
       {build.cls === 'Berserker' && (
-        <label>
-          狂化{' '}
-          <select
-            value={build.berserkColor ?? ''}
-            onChange={(e) => set({ ...build, berserkColor: e.target.value })}
-          >
-            {['r', 'g', 'b'].map((c) => (
-              <option key={c} value={c}>
-                {colorLabel(c)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="choice-group" role="group" aria-label="狂化">
+          <span>狂化</span>
+          {['r', 'g', 'b'].map((c) => (
+            <button type="button" key={c} className={"choice-btn color-chip color-" + c}
+              aria-pressed={build.berserkColor === c} onClick={() => set({ ...build, berserkColor: c })}>
+              {colorLabel(c)}
+            </button>
+          ))}
+        </div>
       )}
       {build.cls === 'Caster' && (
-        <label>
-          阵地作成{' '}
-          <select
-            value={build.casterOpt ?? ''}
-            onChange={(e) => set({ ...build, casterOpt: e.target.value })}
-          >
-            <option value="1">方案一</option>
-            <option value="2">方案二</option>
-          </select>
-        </label>
+        <div className="choice-group" role="group" aria-label="阵地作成">
+          <span>阵地作成</span>
+          {['1', '2'].map((k) => (
+            <button type="button" key={k} className="choice-btn"
+              aria-pressed={build.casterOpt === k} onClick={() => set({ ...build, casterOpt: k })}>
+              {k === '1' ? '方案一' : '方案二'}
+            </button>
+          ))}
+        </div>
       )}
       <h2>御主</h2>
       <small>

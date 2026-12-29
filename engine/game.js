@@ -1106,6 +1106,7 @@
       copyPrize: pid => { const z = (g.prizes || []).find(y => y.pid === pid); if (!z) return null; const n = 'p' + (g.nextId++); g.pool.push({ pid: n, name: z.name, body: z.body, fx: z.fx || '', type: z.type, hr: z.hr, character: z.character, offered: true }); return n; },
       unmute: (t, y, from) => offDrop(g, t, y, e => !from || e.ab === from.id),
       unstate: (ids, ks, all) => ids.forEach(id => { const y = g.cards[id]; if (!y) return; ks.forEach(k => { if (k === 'reveal') { delete y.rv; return; } delete y[k + 'R']; if (all && y[k] === true) y[k] = false; }); }),
+      canSpendCard: id => usableAbilityCard(g, u, a, id),
       spend: ids => { ids = ids.filter(id => u.hand.includes(id) && !cardUseBlocked(g, u, g.cards[id], false, true)); ids.forEach(id => discardCard(u, id)); trkTurn(g, u, b0).cards += ids.length; if (ids.length) { notes.push(`消耗了${ids.length}张手牌`); fireScript(g, u, 'spentCards', b0, { ids }); } return ids; }, // 当作消耗付出手牌（不算弃置）
       on: (id, k) => { const y = g.cards[id]; return k === 'shield' ? shieldOn(g, y) : k === 'frozen' ? frozenOn(g, y) : k === 'reveal' ? revealOn(y) : k === 'temp' ? !!y && (!!y.temp || y.tempR === g.round) : false; },
       reshuffle: () => { u.deck = shuffle(g, u.deck.concat(u.discard.splice(0))); notes.push('重洗了牌堆'); fireScript(g, u, 'shuffled', b0); },
@@ -3717,12 +3718,24 @@
   const gainOnly = (seg, p) => p.trig === 'gain' || (!p.when && !p.trig && !p.evt && !p.gm?.length
     && (seg.passive || !(seg.cd || seg.cost || seg.free || seg.charge || seg.counter || seg.card))
     && p.fx.some(e => e.k === 'stat' && !e.until));
+  function usableAbilityCard(g, u, ab, id) {
+    const c = g.cards[id];
+    return c?.abilityId === ab.id && !c.payOnly && !cardUseBlocked(g, u, c, false, true);
+  }
   function useAbilityCore(g, grp, u, abilityId, o, defer = false) {
     const ab = u.abilities.find(x => x.id === abilityId);
     if (!ab) throw new Error('没有这项能力'); if (isOff(ab)) throw new Error(`【${ab.name}】现在失效，不能使用`);
     if (ab.cdLeft > 0) throw new Error(`【${ab.name}】还在CD（剩${ab.cdLeft}回合）`);
     checkCosts(o);
     const seg = abilitySegment(ab, o);
+    const def = scriptOf(ab);
+    const cardUse = seg?.card || (ab.fx?.copies > 0 && def?.segFix?.i === (+o.seg || 0));
+    // 无尽炮火的追加炮击只重新支付费用，不再打出宝具牌。
+    if (cardUse && !def?.repeatEffect?.({ g, sv: ab.sv || {} })) {
+      const matches = id => usableAbilityCard(g, u, ab, id);
+      if (!u.hand.some(matches)) throw new Error('手里没有对应的能力牌');
+      if (o.cards?.length && !u.hand.some(id => matches(id) && !o.cards.includes(id))) throw new Error('这张牌自己不能当作消耗');
+    }
     if (!scriptOf(ab)?.use && seg?.parts.length && seg.parts.every(p => gainOnly(seg, p))) throw new Error('常驻效果不能重复触发');
     const pp = ab.prepaid && ab.prepaid.r === g.round && ab.prepaid.seg === (+o.seg || 0) ? ab.prepaid : null; if (pp) Object.assign(o, { x: pp.X, stage: pp.stage, mp: 0, hp: 0, extraMp: 0, cards: [], keys: 0, hpMax: 0, stylePay: null }); // 消耗已经由别人付清
     const load = ammoLoad(ab, seg);
@@ -4633,12 +4646,16 @@
         if (!guess) throw new Error('先输入真名');
         if (gflag(o, 'noTrue')) { log(g, `${o.name} 不受真名系统影响，真名看破无效`, [grp.id]); return; }
         const real = o.units.s.name;
-        const ok = !!real && real !== '幻身' && tnKey(guess) === tnKey(real);
+        const base = tnKey(stripParens(real));
+        const ok = !!real && real !== '幻身' && (tnKey(guess) === tnKey(real) ||
+          (!!base && tnKey(stripParens(guess)) === base));
         const prev = grp.tn[o.id];
         grp.tn[o.id] = ok ? { name: guess, ok: true, r: g.round } : { ok: false, wrong: ((prev && prev.wrong) || []).concat(guess).slice(-10) };
         log(g, ok ? `真名看破成功：${o.name} 的幻身是「${real}」` : `真名看破失败：${o.name} 不是「${guess}」`, [grp.id]);
         log(g, `${grp.name} 对 ${o.name} 进行真名看破：「${guess}」${ok ? '（正确）' : '（错误）'}`, 'gm');
         fx(g, { type: 'trueName', group: grp.id, target: o.id, ok }, [grp.id]);
+        emitEvent(g, 'TRUE_NAME', { group: grp.id, target: o.id, targetUnit: o.id + ':s',
+          targetName: o.name, loc: o.loc, ok, real: ok ? real : undefined, guess }, [grp.id]);
         if (ok) fireGrpIn(g, o, 'named', liveBattle(g, o), { by: grp }); // 真名被猜中
         return;
       }
@@ -4802,6 +4819,15 @@
 
   // ---------- 视图（按组裁剪信息） ----------
   // 真名比对：忽略空格、间隔号、引号、大小写
+  function stripParens(s) {
+    let prev;
+    s = String(s || '');
+    do {
+      prev = s;
+      s = s.replace(/（[^（）]*）|\([^()]*\)/g, '');
+    } while (s !== prev);
+    return s;
+  }
   function tnKey(s) { return String(s || '').toLowerCase().replace(/[\s·・•．.\-_—"'“”‘’「」『』《》（）()\[\]【】]/g, ''); }
   // 真名看破后能看到的：幻身真名、各项属性等级、色卡分布
   function revealOf(g, o) {

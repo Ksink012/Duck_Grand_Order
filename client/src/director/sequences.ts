@@ -14,7 +14,7 @@ const chainCues = new Map<string, [ChainAnimState['phase'], string, string]>([
 const animated = new Set([
   ...chainCues.keys(), 'ROUND_START', 'MOVE', 'SCOUT', 'BATTLE_START', 'BATTLE_END', 'TURN_START',
   'ATTACK_DECLARE', 'RESPOND_CARDS', 'DAMAGE_DEALT', 'ATTACK_MISS', 'KEY_USED',
-  'UNIT_DYING', 'UNIT_DEFEATED', 'ULTIMATE',
+  'UNIT_DYING', 'UNIT_DEFEATED', 'ULTIMATE', 'TRUE_NAME',
 ])
 
 export function isAnimated(e: BattleEvent) { return animated.has(e.type) }
@@ -64,6 +64,22 @@ export function playSequence(event: BattleEvent, stage: StageAPI | null, view: G
   }
 
   switch (type) {
+    case 'TRUE_NAME': {
+      const ok = p.ok === true
+      const durationMs = (ok ? 1100 : 680) * scale
+      const battle = stage?.isMap == null ? view.phase === 'battle' : !stage.isMap
+      audioManager.play(ok ? 'trueNameOk' : 'trueNameFail')
+      stage?.playVfx({
+        kind: ok ? 'trueNameReveal' : 'trueNameReject', durationMs,
+        toUnit: battle ? p.targetUnit : undefined, nodeId: battle ? undefined : p.loc,
+      })
+      if (ok) ui.setScreenFlash({ id, tone: 'truth', intensity: 0.78 })
+      stage?.cameraShake(ok ? 0.42 : 0.2)
+      ui.setActiveBanner(ok
+        ? { id, title: '真名看破', subtitle: (p.targetName ?? '') + ' · ' + (p.real ?? ''), tone: 'gold' }
+        : { id, title: '看破失败', subtitle: '「' + (p.guess ?? '') + '」并非真名', tone: 'vermilion' })
+      return durationMs
+    }
     case 'ATTACK_DECLARE':
     case 'RESPOND_CARDS': {
       const response = type === 'RESPOND_CARDS'
@@ -93,7 +109,8 @@ export function playSequence(event: BattleEvent, stage: StageAPI | null, view: G
     case 'ATTACK_MISS': {
       const miss = type === 'ATTACK_MISS'
       const amount = Math.max(0, Number(p.dmg ?? p.before - p.after) || 0)
-      const durationMs = 680 * scale
+      const heavy = !miss && amount >= 5
+      const durationMs = (heavy ? 520 : 680) * scale
       audioManager.play(miss ? 'guard' : 'hit', p)
       if (miss) stage?.playActorClip(target, 'guard', { durationMs })
       else {
@@ -104,7 +121,10 @@ export function playSequence(event: BattleEvent, stage: StageAPI | null, view: G
             ui.setScreenFlash({ id, tone: 'hit', intensity })
           }
         }
-        stage?.cameraShake(intensity)
+        stage?.cameraShake(heavy ? Math.min(1, intensity + 0.12) : intensity)
+        if (heavy && target) {
+          stage?.playVfx({ kind: 'slash', toUnit: target, color, durationMs: 180 * scale })
+        }
       }
       stage?.playVfx({ kind: miss ? 'guardSpark' : 'shockwave', toUnit: target, color, durationMs })
       const { x, y } = anchor(stage, target, p.loc)
@@ -162,8 +182,12 @@ export function playSequence(event: BattleEvent, stage: StageAPI | null, view: G
 function ultimate(stage: StageAPI | null, ref: string, scale: number) {
   const durationMs = 960 * scale
   audioManager.play('ultimate')
-  stage?.playActorClip(ref, 'ultimate', { durationMs })
   stage?.playVfx({ kind: 'magicCircle', fromUnit: ref, durationMs })
   if (stage) void stage.cameraUltimate(ref, durationMs).catch(() => stage.cameraRestore())
+  // ActorView signals at 5/8. Keep the release inside the remaining cue time.
+  stage?.playActorClip(ref, 'ultimate', { durationMs, onImpact: () => {
+    stage.cameraShake(0.74)
+    stage.playVfx({ kind: 'shockwave', fromUnit: ref, color: 'gold', durationMs: 340 * scale })
+  } })
   return durationMs
 }

@@ -85,9 +85,14 @@ function Browser({ gmKey }: { gmKey: string }) {
             <option value="">全部卡包</option>
             {packs.map(name => <option key={name} value={name}>{name}</option>)}
           </select>
-          <select aria-label="类型" value={type} onChange={e => { setType(e.target.value); setPage(1) }}>
-            <option value="">全部</option><option>技能</option><option>宝具</option><option>地点大奖</option>
-          </select>
+          <div className="choice-group segments" role="group" aria-label="类型">
+            {['', '技能', '宝具', '地点大奖'].map((k) => (
+              <button type="button" key={k} className="choice-btn"
+                aria-pressed={type === k} onClick={() => { setType(k); setPage(1) }}>
+                {k || '全部'}
+              </button>
+            ))}
+          </div>
           <button onClick={() => resetFilters()}>重置</button>
         </div>
         <div className="row">
@@ -98,10 +103,7 @@ function Browser({ gmKey }: { gmKey: string }) {
           <button disabled={page >= pages} onClick={() => setPage(page + 1)}>下一页</button>
         </div>
         {!results.length && <p>没有符合条件的卡牌，请换个关键词或重置筛选。</p>}
-        <div key={JSON.stringify([page, query, pack, type])} style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 265px), 1fr))',
-          alignItems: 'start', gap: 10, maxHeight: '55dvh', overflowY: 'auto',
-        }}>
+        <div key={JSON.stringify([page, query, pack, type])} className="collection-grid">
           {results.slice((page - 1) * pageSize, page * pageSize).map(c => (
             <article key={c.id} className="panel stack" style={{
               padding: 14, gap: 7, borderTop: '2px solid ' + (c.hr ? 'var(--brass)' : 'var(--line)'),
@@ -185,9 +187,14 @@ function PackEditor({ gmKey, packs, disabled, onBusy, onSaved }: EditorProps) {
         <div className="row">
           <input required maxLength={40} placeholder="新卡包名称" aria-label="新卡包名称" value={name}
             onChange={e => setName(e.target.value)} />
-          <select aria-label="卡池" value={pool} onChange={e => setPool(e.target.value)}>
-            <option value="dark">暗池</option><option value="open">明池</option>
-          </select>
+          <div className="choice-group segments" role="group" aria-label="卡池">
+            {['dark', 'open'].map((k) => (
+              <button type="button" key={k} className="choice-btn"
+                aria-pressed={pool === k} onClick={() => setPool(k)}>
+                {k === 'dark' ? '暗池' : '明池'}
+              </button>
+            ))}
+          </div>
           <button className="primary" disabled={!name.trim() || !text.trim()}>导入卡包</button>
         </div>
         <textarea required rows={5} aria-label="卡牌文本" placeholder={'【卡名】——角色（出处）\n在下一行填写能力正文。'}

@@ -16,7 +16,7 @@ import { run, ToastHost } from './ui/common/Controls'
 import { zh } from './ui/common/labels'
 import { LobbyScreen } from './ui/lobby/LobbyScreen'
 import { DraftScreen } from './ui/draft/DraftScreen'
-import { TopBar } from './ui/hud/TopBar'
+import { TopBar, isDebugMode } from './ui/hud/TopBar'
 import { MapOverlay } from './ui/map/MapOverlay'
 import { LandingPicker } from './ui/map/LandingPicker'
 import { BattleOverlay } from './ui/battle/BattleOverlay'
@@ -93,7 +93,7 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
   ) : recap ? (
     <PostBattleModal key={b.id} v={v} b={b} />
   ) : null
-  const lab = stageLabOpen && stage && !required
+  const lab = stageLabOpen && (v.gm || isDebugMode()) && stage && !required
   const battle = !!b && (v.phase === 'battle' || (b.over && (v.phase === 'end' || v.phase === 'over')))
   const map = ['prep', 'action', 'encounter', 'answer', 'preparation'].includes(v.phase)
   useEffect(() => {

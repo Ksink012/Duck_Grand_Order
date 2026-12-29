@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { usePresentationStore } from '../../stores/presentation'
 import { CardFace } from '../battle/CardFace'
 import { zh } from '../common/labels'
@@ -34,12 +34,13 @@ function cueFlash(state: ReturnType<typeof usePresentationStore.getState>): Scre
 
 export function OverlayFx() {
   const state = usePresentationStore()
+  const reduced = useReducedMotion()
   const { floatingNumbers, flyingCard: c, activeBanner: b, speed } = state
   const flash = cueFlash(state)
   return (
     <div className="fx" aria-hidden>
       <AnimatePresence>
-        {flash && (
+        {!reduced && flash && (
           <motion.div
             key={flash.id}
             className={'screen-flash ' + flash.tone}
@@ -47,7 +48,7 @@ export function OverlayFx() {
             animate={{ opacity: [0, Math.min(1, flash.intensity), 0] }}
             exit={{ opacity: 0, transition: { duration: 0.08 } }}
             transition={{
-              duration: (flash.tone === 'ultimate' ? 0.64 : 0.36) / speed,
+              duration: (['ultimate', 'truth'].includes(flash.tone) ? 0.64 : 0.36) / speed,
               times: [0, 0.18, 1],
             }}
           />
@@ -59,10 +60,15 @@ export function OverlayFx() {
             className={'float ' + n.kind}
             key={n.id}
             style={{ left: n.x, top: n.y, color: n.kind === 'miss' ? 'var(--gold)' : n.color }}
-            initial={{ x: '-50%', y: '-50%', scale: 0.52 }}
-            animate={{ y: ['-50%', '-108%', '-98%', '-118%'], scale: [0.52, 1.5, 1, 1] }}
-            exit={{ y: '-190%', opacity: [1, 1, 0], transition: { duration: 0.7 / speed } }}
-            transition={{ duration: 0.58 / speed, times: [0, 0.22, 0.43, 1] }}
+            initial={reduced ? false : { y: '0%', scale: 0.74 }}
+            animate={reduced ? { y: '-50%', scale: 1 } : {
+              y: ['0%', '-38%', '-50%', '-68%'],
+              scale: [0.74, 1.26, 1, 1],
+            }}
+            exit={reduced ? { opacity: 0, transition: { duration: 0 } } : {
+              y: '-140%', opacity: [1, 1, 0], transition: { duration: 0.7 / speed },
+            }}
+            transition={{ duration: 0.48 / speed, times: [0, 0.18, 0.4, 1], ease: 'easeOut' }}
           >
             {n.kind === 'dmg' && /^\d+$/.test(n.text) ? '-' : ''}
             {zh(n.text)}
@@ -70,7 +76,7 @@ export function OverlayFx() {
         ))}
       </AnimatePresence>
       <AnimatePresence>
-        {c && (
+        {!reduced && c && (
           <motion.div
             key={c.id}
             className={'flight engraved paper ' + colorClass(c.color) + (c.isResponse ? ' counter' : '')}
@@ -93,14 +99,14 @@ export function OverlayFx() {
         {b && (
           <motion.div
             key={b.id}
-            className={'event ' + b.tone}
-            initial={{ clipPath: 'inset(-8px 50%)' }}
-            animate={{ clipPath: 'inset(-8px -8px)' }}
-            exit={{ clipPath: 'inset(-8px 50%)' }}
-            transition={{ duration: 0.21 / speed, ease: 'easeInOut' }}
+            className={'event brass-corners ' + b.tone}
+            initial={reduced ? false : { opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduced ? 0 : 0.16 / speed, ease: 'easeOut' }}
           >
             <h2>{zh(b.title)}</h2>
-            {zh(b.subtitle)}
+            {b.subtitle && <span>{zh(b.subtitle)}</span>}
           </motion.div>
         )}
       </AnimatePresence>

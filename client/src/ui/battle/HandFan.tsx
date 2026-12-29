@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, motion, useMotionValue, useSpring } from 'motion/react'
+import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react'
 import type { CardView } from '../../protocol/types'
 import { useInteractionStore as ui } from '../../stores/interaction'
 import { audioManager } from '../../runtime/AudioManager'
@@ -22,6 +22,16 @@ type Props = {
   legal?: (card: CardView) => boolean
 }
 const spring = { type: 'spring', stiffness: 410, damping: 32 } as const
+const railReach = 190
+const lift = 60
+const isPlayZone = (clientY: number, startY: number) =>
+  clientY < Math.max(window.innerHeight - railReach, startY - lift)
+
+function cardClass(card: CardView, playable?: boolean) {
+  const state = playable === undefined ? '' : playable ? ' legal' : ' unavailable'
+  return 'hand-card engraved paper ' + colorClass(card.color) + state
+}
+
 export function HandFan({
   cards,
   selected,
@@ -45,12 +55,15 @@ export function HandFan({
     lastT: number
     moved: boolean
   } | null>(null)
-  const [drag, setDrag] = useState<string | null>(null)
+  const [drag, setDrag] = useState<{ id: string; startY: number } | null>(null)
   const [armed, setArmed] = useState(false)
   const suppressClick = useRef(false)
   const suppressMenu = useRef(false)
   const pointer = useMotionValue<Point>({ x: 0, y: 0 })
   const dragX = useMotionValue(0)
+  const reduced = useReducedMotion()
+  // Keep the instruction on the opposite side of the card without re-rendering on every move.
+  const cueX = useTransform(dragX, (x) => x < window.innerWidth / 2 ? '110%' : '-110%')
   const dragY = useMotionValue(0)
   const rawTilt = useMotionValue(0)
   const dragTilt = useSpring(rawTilt, { stiffness: 320, damping: 24 })
@@ -105,13 +118,12 @@ export function HandFan({
     }
   }, [hover, dragging])
   useEffect(() => {
-    if (drag && !cards.some((c) => c.id === drag)) cancel()
+    if (drag && !cards.some((c) => c.id === drag.id)) cancel()
   }, [drag, cards])
   const h = cards.findIndex((c) => c.id === hovered)
-  const draggedCard = drag ? cards.find((c) => c.id === drag) ?? null : null
+  const draggedCard = drag ? cards.find((c) => c.id === drag.id) : undefined
+  const playable = draggedCard && legal?.(draggedCard)
   const spread = Math.min(90, Math.max(0, width - 112) / Math.max(1, cards.length - 1))
-  const isPlayZone = (clientY: number, startY: number) =>
-    clientY < window.innerHeight - 190 || clientY < startY - 60
   return (
     <div
       className="fan"
@@ -124,7 +136,8 @@ export function HandFan({
       <AnimatePresence mode="popLayout">
         {cards.map((card, i) => {
           const pos = i - (cards.length - 1) / 2
-          const isDragging = drag === card.id
+          const isDragging = drag?.id === card.id
+          const available = isDragging ? playable : legal?.(card)
           const focus = drag ? isDragging : i === h
           const on = selected.includes(card.id)
           const tilt = pos * Math.min(5, 28 / cards.length)
@@ -135,7 +148,7 @@ export function HandFan({
               layout="position"
               className="hand-slot"
               aria-pressed={on}
-              style={{ zIndex: focus ? 100 : on ? 40 + i : i }}
+              style={{ zIndex: focus ? 'var(--z-overlay)' : on ? 'var(--z-hud)' : 'auto' }}
               initial={{ x: -200, y: 64, scale: 0.55, opacity: 0 }}
               animate={{ x: pos * spread, y: 0, scale: 1, opacity: isDragging ? 0.18 : 1 }}
               exit={{ y: -120, scale: 0.85, opacity: 0, pointerEvents: 'none' }}
@@ -167,7 +180,7 @@ export function HandFan({
                   p.moved = true
                   suppressClick.current = true
                   dragging(card.id)
-                  setDrag(card.id)
+                  setDrag({ id: card.id, startY: p.start.y })
                 }
                 const now = performance.now()
                 const dt = Math.max(8, now - p.lastT)
@@ -214,9 +227,7 @@ export function HandFan({
             >
               {/* Keep the hit area still as the paper lifts under the pointer. */}
               <motion.span
-                className={
-                  'hand-card engraved paper ' + colorClass(card.color) + (legal?.(card) ? ' legal' : '')
-                }
+                className={cardClass(card, available)}
                 initial={false}
                 animate={{
                   y: focus && !isDragging ? -41 : on ? -22 : tilt * tilt * 0.09,
@@ -225,11 +236,25 @@ export function HandFan({
                 transition={spring}
               >
                 <CardFace {...card} />
+                {available === false && <span className="card-blocked">不可打出</span>}
               </motion.span>
             </motion.button>
           )
         })}
       </AnimatePresence>
+      {drag && draggedCard &&
+        createPortal(
+          <div
+            className="play-zone"
+            data-armed={armed && playable !== false}
+            style={{ top: `max(calc(100dvh - ${railReach}px), ${drag.startY - lift}px)` }}
+          >
+            <motion.span role="status" style={{ x: cueX }}>
+              {playable === false ? '不可打出' : armed ? '松手打出' : '向上拖出打出'}
+            </motion.span>
+          </div>,
+          document.body,
+        )}
       {draggedCard && armed && aimTarget && <TargetingArrow pointer={pointer} target={aimTarget} />}
       {draggedCard && armed && dropHint &&
         createPortal(
@@ -242,10 +267,7 @@ export function HandFan({
         createPortal(
           <motion.div
             className={
-              'hand-card engraved paper dragging-card ' +
-              colorClass(draggedCard.color) +
-              (armed ? ' armed' : '') +
-              (legal?.(draggedCard) ? ' legal' : '')
+              cardClass(draggedCard, playable) + ' dragging-card' + (armed && playable !== false ? ' armed' : '')
             }
             style={{
               left: 0,
@@ -254,8 +276,8 @@ export function HandFan({
               y: dragY,
               translateX: '-50%',
               translateY: '-50%',
-              rotate: dragTilt,
-              scale: armed ? 1.08 : 1.04,
+              rotate: reduced ? 0 : dragTilt,
+              scale: reduced ? 1 : armed && playable !== false ? 1.08 : 1.04,
             }}
             aria-hidden="true"
           >

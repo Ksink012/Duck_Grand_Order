@@ -3,7 +3,7 @@
 const path = require('node:path');
 const assert = require('node:assert');
 const { loadEngines } = require('../engines.js');
-const { Gm, R, seed } = loadEngines(path.join(__dirname, '..', '..', 'index.html'));
+const { Gm, R, AN, seed } = loadEngines(path.join(__dirname, '..', '..', 'index.html'));
 
 const GM = { gm: true };
 const sv = abilities => ({ trueName: 'x', cls: 'Saber', attrs: { str: 2, end: 2, agi: 2, mag: 2, luk: 2 }, tactic: { r: 8, g: 8, b: 8 }, abilities: abilities || [] });
@@ -54,6 +54,54 @@ function duel(left = [], right = []) {
   const attack = (color = 'r', opts) => Gm.act(g, P(g, 0), { type: 'attack', unit: 's', card: give(g, s, color), targets: [t.ref], ...opts });
   const use = (opts, i = 0) => Gm.act(g, P(g, 0), { type: 'useAbility', unit: 's', abilityId: s.abilities[i].id, ...opts });
   return { g, b, p, q, r, s, t, attack, use };
+}
+
+for (const [real, guess, ok] of [
+  ['迅龙（怪物猎人）', '迅龙', true],
+  ['哈特·沃尔特克斯（大逆转裁判）', '哈特·沃尔特克斯', true],
+  ['迅龙(猎人(旧版))', '迅龙（别名（甲））', true],
+  ['迅龙（怪物猎人）', '火龙', false],
+  ['（甲）', '(乙)', false],
+]) {
+  const { g, p, q, t } = duel();
+  t.name = real;
+  Gm.act(g, P(g, 0), { type: 'trueName', target: q.id, name: guess });
+  assert.strictEqual(p.tn[q.id].ok, ok);
+  const events = g.events.filter(e => e.type === 'TRUE_NAME');
+  assert.strictEqual(events.length, 1);
+  const { payload, vis } = events[0];
+  assert.deepStrictEqual([...vis], [p.id]);
+  assert.strictEqual(payload.ok, ok);
+  assert.strictEqual(payload.guess, guess);
+  assert.strictEqual(payload.real, ok ? real : undefined);
+  assert.strictEqual(payload.targetUnit, t.ref);
+  assert.strictEqual(payload.targetName, q.name);
+  assert.strictEqual(payload.loc, q.loc);
+}
+
+{
+  const analyzed = Object.values(seed.cards)
+    .filter(c => ['超深空视场', '圆环之理'].includes(c.name))
+    .map(c => AN.analyze(c.name, c.body));
+  const field = analyzed.find(a => a.name === '超深空视场');
+  const ring = analyzed.find(a => a.script === '圆环之理#1pnkahs');
+  assert.deepStrictEqual(Array.from(field.segs, s => s.passive), [false, true]);
+  assert.deepStrictEqual(Array.from(ring.segs.slice(1), s => s.passive), [true, false, true, false]);
+}
+
+for (const name of ['战鬼形态', '酒']) {
+  const { g, s, use } = duel([name]);
+  const opts = name === '酒' ? { mp: 1, actions: 1 } : {};
+  const activate = () => use({ ...opts });
+  give(g, s, 'r', { kind: 'ability', abilityId: 'other' });
+  assert.throws(activate, /手里没有对应的能力牌/);
+  const card = { kind: 'ability', abilityId: s.abilities[0].id, name };
+  const blocked = give(g, s, 'none', { ...card, lockedRound: g.round });
+  assert.throws(activate, /手里没有对应的能力牌/);
+  const id = give(g, s, 'none', card);
+  activate();
+  assert.ok(s.hand.includes(blocked));
+  assert.ok(!s.hand.includes(id) && s.discard.includes(id));
 }
 // ---------- 击杀奖励 ----------
 {

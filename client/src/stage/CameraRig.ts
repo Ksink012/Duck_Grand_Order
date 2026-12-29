@@ -11,6 +11,8 @@ export class CameraRig {
   private aim = new T.Vector3()
   private goalZoom = 1
   private trauma = 0
+  private phase = 0
+  private recoil = 0
   private width = 1
   private height = 1
   private fitWidth = 12
@@ -96,7 +98,9 @@ export class CameraRig {
   }
 
   shake(intensity: number) {
+    if (!this.trauma) this.phase = 0
     this.trauma = T.MathUtils.clamp(this.trauma + intensity, 0, 1)
+    this.recoil = Math.max(this.recoil, this.trauma ** 2)
   }
 
   dollyUltimate(worldPos: T.Vector3, durationMs = 1400): Promise<void> {
@@ -112,6 +116,7 @@ export class CameraRig {
     const sweep = this.sweep
     this.sweep = undefined
     this.trauma = 0
+    this.recoil = 0
     sweep?.done()
   }
 
@@ -167,11 +172,17 @@ export class CameraRig {
         p.updateProjectionMatrix()
       }
     }
-    this.trauma = Math.max(0, this.trauma - dt * 1.9)
+    this.trauma = Math.max(0, this.trauma - dt * 2.8)
     if (this.trauma) {
-      const magnitude = this.trauma ** 2 * 0.34
-      this.active.position.x += (Math.random() - 0.5) * magnitude
-      this.active.position.y += (Math.random() - 0.5) * magnitude
+      this.phase += dt
+      const t = this.phase
+      const magnitude = this.trauma ** 2
+      this.recoil *= Math.exp(-22 * dt)
+      this.active.position.x += magnitude * (0.095 * Math.sin(66 * t) + 0.042 * Math.sin(109 * t))
+      this.active.position.y += 0.1 * this.recoil +
+        magnitude * (0.067 * Math.cos(54 * t) - 0.035 * Math.sin(91 * t))
+    } else {
+      this.recoil = 0
     }
     this.active.updateMatrixWorld()
   }

@@ -17,7 +17,9 @@
   --grain:
     repeating-linear-gradient(8deg, #53341008 0 1px, transparent 1px 4px),
     repeating-linear-gradient(98deg, #63462206 0 1px, transparent 1px 7px);
-  /* HandFan uses local card indices up to 100 inside the HUD. */
+  --hud-gap: clamp(6px, 0.6vw, 10px);
+  --hud-inset: clamp(9px, 0.85vw, 16px);
+  --keyline: #100a0c;
   --z-stage: 0;
   --z-hud: 10;
   --z-overlay: 110;

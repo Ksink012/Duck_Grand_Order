@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { sealGeometry } from './effects/VfxManager'
-import { brass, painted, plane, ring } from './utils/graphics'
+import { brass, disposeTree, painted, plane, ring } from './utils/graphics'
 
 export class Scenery {
   readonly lobby = new T.Group()
@@ -10,7 +10,12 @@ export class Scenery {
     color: brass, side: T.DoubleSide, transparent: true, opacity: 0.42, depthWrite: false,
   }))
   private readonly motes: T.Points
+  private readonly inner = new T.Mesh(sealGeometry(), new T.MeshBasicMaterial({
+    color: brass,
+    transparent: true, opacity: 0.28, depthWrite: false,
+  }))
   private readonly embers: T.Points
+  private readonly clock = { value: 0 }
 
   constructor() {
     for (let i = 0; i < 6; i++) {
@@ -36,18 +41,30 @@ export class Scenery {
       const angle = Math.random() * 2 * Math.PI, r = Math.sqrt(Math.random()) * 6.8
       sparks.set([Math.cos(angle) * r, Math.random() * 2, Math.sin(angle) * r], i)
     }
+    const seeds = Float32Array.from({ length: sparks.length / 3 }, (_, i) => i)
     this.embers = new T.Points(new T.BufferGeometry().setAttribute('position',
-      new T.BufferAttribute(sparks, 3).setUsage(T.DynamicDrawUsage)), new T.PointsMaterial({
-      color: 0xffc568, size: 4, sizeAttenuation: false, transparent: true, opacity: 0.72,
-      depthWrite: false, blending: T.AdditiveBlending,
-      map: painted(32, 32, c => {
-        const g = c.createRadialGradient(16,16,0,16,16,16)
-        g.addColorStop(0, '#fff')
-        g.addColorStop(0.3, '#fffc')
-        g.addColorStop(1, '#fff0')
-        c.fillStyle = g
-        c.fillRect(0,0,32,32)
-      }),
+      new T.BufferAttribute(sparks, 3)).setAttribute('aSeed', new T.Float32BufferAttribute(seeds, 1)), new T.ShaderMaterial({
+      uniforms: { uTime: this.clock },
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      vertexShader: `
+        uniform float uTime;
+        attribute float aSeed;
+        varying float vFade;
+        void main() {
+          vec3 p = position;
+          float speed = 0.08 + mod(aSeed, 7.0) * 0.025;
+          p.y = mod(p.y + uTime * speed, 2.0);
+          vFade = smoothstep(0.0, 0.36, p.y) * (1.0 - smoothstep(1.35, 2.0, p.y));
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = 3.0 + 9.0 * speed;
+        }`,
+      fragmentShader: `
+        varying float vFade;
+        void main() {
+          float r = length(gl_PointCoord * 2.0 - 1.0);
+          float glow = 1.0 - smoothstep(0.0, 1.0, r);
+          gl_FragColor = vec4(vec3(1.4, 0.64, 0.16), glow * vFade * 0.72);
+        }`,
     }))
     this.arena.add(this.embers)
 
@@ -75,7 +92,10 @@ export class Scenery {
     this.dial.rotation.x = -Math.PI / 2
     this.dial.position.y = 0.008
     this.dial.scale.setScalar(6.94)
-    this.arena.add(floor, this.dial)
+    this.inner.rotation.x = -Math.PI / 2
+    this.inner.position.y = 0.006
+    this.inner.scale.setScalar(3.85)
+    this.arena.add(floor, this.dial, this.inner)
     for (const radius of [4.2, 7.14, 8.35, 8.46]) {
       const line = ring(radius, 0.025, brass, 0.52)
       line.rotation.x = -Math.PI / 2
@@ -95,9 +115,13 @@ export class Scenery {
 
   updateArena(dt: number) {
     this.dial.rotation.z -= dt * 0.022
+    this.inner.rotation.z += dt * 0.038
     this.embers.rotation.y += dt * 0.035
-    const p = this.embers.geometry.getAttribute('position')
-    for (let i = 0; i < p.count; i++) p.setY(i, (p.getY(i) + dt * (0.08 + i % 7 * 0.025)) % 2)
-    p.needsUpdate = true
+    this.clock.value += dt
+  }
+
+  dispose() {
+    disposeTree(this.lobby)
+    disposeTree(this.arena)
   }
 }

@@ -158,11 +158,14 @@ function Encounter({ v, g }: { v: GameView; g: GroupView }) {
         </button>
         {f.ok ? (
           <>
-            <select aria-label="撤离地点" onChange={(e) => destination(e.target.value)}>
-              {f.dests.map((id: string) => (
-                <option key={id}>{id}</option>
+            <div className="choice-group" role="group" aria-label="撤离地点">
+              {(f.dests as string[]).map((id) => (
+                <button type="button" key={id} className="choice-btn"
+                  aria-pressed={(to || f.dests[0]) === id} onClick={() => destination(id)}>
+                  {id}
+                </button>
               ))}
-            </select>
+            </div>
             <button onClick={() => send({ type: 'answer', choice: 'flee', to: to || f.dests[0] })}>
               逃离
             </button>
@@ -467,7 +470,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
           <p>暂无情报</p>
         )}
       </details>
-      <section className="map-dock panel" ref={dock}>
+      <section className="map-dock panel brass-corners" ref={dock}>
         {!preparing && (
           <small className="map-hint">
             滚轮缩放 · 拖动平移 · 双击地点直达 · Space 聚焦己方 · Enter 确认
@@ -479,14 +482,14 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
             {hint}
           </div>
         )}
-        <div className="row">
+        <div className="row map-resources">
           {preparing ? (
             <Briefing v={v} g={me} />
           ) : (
             <>
               <h3>{me.loc}</h3>
               <span>行动点 {me.ap ?? 0}</span>
-              <div className="pips">
+              <div className="pips" aria-hidden="true">
                 {Array.from({ length: me.maxAp ?? me.apMax ?? me.ap ?? 0 }, (_, i) => (
                   <i key={i} className={i < (me.ap ?? 0) ? 'lit' : ''} />
                 ))}
@@ -501,7 +504,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                 </small>
               )}
               {spiritList.length > 0 && (
-                <small>
+                <small className="map-spirits">
                   残灵 · {spiritList.map(([loc, n]) => loc + (n > 1 ? '×' + n : '')).join('、')}
                 </small>
               )}
@@ -574,26 +577,23 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                 </button>
                 {plan?.kind === 'scout' && (
                   <>
-                    <select
-                      aria-label="侦查目标"
-                      value={plan.target}
-                      onChange={(e) => choose({ ...plan, target: e.target.value })}
-                    >
+                    <div className="choice-group" role="group" aria-label="侦查目标">
                       {scout.main.map((x) => (
-                        <option key={x}>{x}</option>
+                        <button type="button" key={x} className="choice-btn"
+                          aria-pressed={plan.target === x} onClick={() => choose({ ...plan, target: x })}>
+                          {x}
+                        </button>
                       ))}
-                    </select>
+                    </div>
                     {!!scout.extra.length && (
-                      <select
-                        aria-label="额外侦查"
-                        value={plan.extra ?? ''}
-                        onChange={(e) => choose({ ...plan, extra: e.target.value })}
-                      >
-                        <option value="">不额外侦查</option>
-                        {scout.extra.map((x) => (
-                          <option key={x}>{x}</option>
+                      <div className="choice-group" role="group" aria-label="额外侦查">
+                        {['', ...scout.extra].map((x) => (
+                          <button type="button" key={x} className="choice-btn"
+                            aria-pressed={(plan.extra ?? '') === x} onClick={() => choose({ ...plan, extra: x })}>
+                            {x || '不额外侦查'}
+                          </button>
                         ))}
-                      </select>
+                      </div>
                     )}
                   </>
                 )}
@@ -604,17 +604,14 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                   </button>
                 )}
                 {plan?.kind === 'build' && plan.remove && (
-                  <select
-                    aria-label="拆掉哪个据点"
-                    value={plan.remove}
-                    onChange={(e) => choose({ ...plan, remove: e.target.value })}
-                  >
+                  <div className="choice-group" role="group" aria-label="拆掉哪个据点">
                     {removable.map((x) => (
-                      <option key={x} value={x}>
-                        拆掉{x}
-                      </option>
+                      <button type="button" key={x} className="choice-btn"
+                        aria-pressed={plan.remove === x} onClick={() => choose({ ...plan, remove: x })}>
+                        {'拆掉' + x}
+                      </button>
                     ))}
-                  </select>
+                  </div>
                 )}
                 <button
                   aria-pressed={plan?.kind === 'destroy'}

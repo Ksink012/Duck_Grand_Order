@@ -247,16 +247,14 @@ function PrizePick({ v, g, close }: { v: GameView; g: GroupView; close: () => vo
         ))}
         {!offers.length && '这里的大奖已经被拿走了'}
       </div>
-      <label>
-        换下{' '}
-        <select value={replace} onChange={(e) => setReplace(e.target.value)}>
-          {old.map((a) => (
-            <option key={a.id} value={a.id}>
-              {zh(a.name)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="replace-grid" role="group" aria-label="选择要被替换的旧能力">
+        {old.map((a) => (
+          <button type="button" className="choice-btn" key={a.id}
+            aria-pressed={replace === a.id} onClick={() => setReplace(a.id)}>
+            <small>{a.type === 'noble' ? '宝具' : '技能'}</small> {zh(a.name)}
+          </button>
+        ))}
+      </div>
       {out && <p>{zh(out.body)}</p>}
       <div className="row">
         <button onClick={() => (sure ? void go({}) : setSure(true))}>

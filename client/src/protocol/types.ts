@@ -524,7 +524,7 @@ export interface SessionAPI {
 }
 
 export interface VfxSpec {
-  kind: 'slash' | 'projectile' | 'magicCircle' | 'guardSpark' | 'shockwave' | 'holyPillar' | 'spiritWisp';
+  kind: 'slash' | 'projectile' | 'magicCircle' | 'guardSpark' | 'shockwave' | 'holyPillar' | 'spiritWisp' | 'trueNameReveal' | 'trueNameReject';
   fromUnit?: string;
   toUnit?: string;
   nodeId?: string;
@@ -549,6 +549,7 @@ export interface StageActorSpec {
 }
 
 export interface StageAPI {
+  readonly isMap?: boolean;
   setMode(mode: StageMode): void;
   setMapInset(bottom: number): void;
   syncMap(map: MapDef | null, view: GameView | null, highlights?: { move?: string[]; scout?: string[]; current?: string | null; akasha?: string | null; selected?: string | null; chain?: string[]; landing?: boolean; jump?: string[]; strongholds?: { own: string[]; foe: string[] } }): void;
@@ -597,7 +598,7 @@ export interface FlyingCardAnim {
 
 export interface ScreenFlash {
   id: string;
-  tone: 'hit' | 'guard' | 'chain' | 'ultimate';
+  tone: 'hit' | 'guard' | 'chain' | 'ultimate' | 'truth';
   intensity: number;
 }
 

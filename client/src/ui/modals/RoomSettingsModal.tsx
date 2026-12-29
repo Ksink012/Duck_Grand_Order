@@ -30,7 +30,7 @@ function RoomForm({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [mode, setMode] = useState('both')
   const [witch, setWitch] = useState(false)
-  const [count, setCount] = useState(7)
+  const [count, setCount] = useState(6)
   const [packSize, setPackSize] = useState('16')
   const [keep, setKeep] = useState('7')
   const [leftover, setLeftover] = useState('discard')
@@ -70,16 +70,27 @@ function RoomForm({ onClose }: { onClose: () => void }) {
           <div className="row">
             <label>房间名 <input maxLength={40} value={name} placeholder="时缝之战"
               onChange={e => setName(e.target.value)} /></label>
-            <label>模式 <select value={mode} onChange={e => setMode(e.target.value)}>
-              <option value="both">轮抓＋对局</option>
-              <option value="draft">仅轮抓</option>
-            </select></label>
+            <div className="choice-group segments" role="group" aria-label="模式">
+              <span>模式</span>
+              {['both', 'draft'].map((k) => (
+                <button type="button" key={k} className="choice-btn"
+                  aria-pressed={mode === k} onClick={() => setMode(k)}>
+                  {k === 'both' ? '轮抓＋对局' : '仅轮抓'}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="row">
             <label><input type="checkbox" checked={witch} onChange={e => setWitch(e.target.checked)} /> 魔女模式</label>
-            <label>座位数 <select disabled={witch} value={seats} onChange={e => setCount(+e.target.value)}>
-              {bots.slice(1).map((_, i) => <option key={i}>{i + 2}</option>)}
-            </select></label>
+            <div className="choice-group segments" role="group" aria-label="座位数">
+              <span>座位数</span>
+              {(witch ? [7] : [2, 3, 4, 5, 6]).map((n) => (
+                <button type="button" key={n} className="choice-btn"
+                  aria-pressed={seats === n} disabled={witch} onClick={() => setCount(n)}>
+                  {n}
+                </button>
+              ))}
+            </div>
           </div>
           {witch && <aside className="paper">
             <strong>魔女杯 · 固定七席</strong>
@@ -90,10 +101,15 @@ function RoomForm({ onClose }: { onClose: () => void }) {
               value={witch && +packSize > 13 ? 13 : packSize} onChange={e => setPackSize(e.target.value)} /></label>
             <label>保留张数 <input type="number" min={1} max={picks} required
               value={keep} onChange={e => setKeep(e.target.value)} /></label>
-            <label>余数处理 <select value={leftover} onChange={e => setLeftover(e.target.value)}>
-              <option value="discard">丢入场内</option>
-              <option value="gm">交主持人分配</option>
-            </select></label>
+            <div className="choice-group segments" role="group" aria-label="余数处理">
+              <span>余数处理</span>
+              {['discard', 'gm'].map((k) => (
+                <button type="button" key={k} className="choice-btn"
+                  aria-pressed={leftover === k} onClick={() => setLeftover(k)}>
+                  {k === 'discard' ? '丢入场内' : '交主持人分配'}
+                </button>
+              ))}
+            </div>
           </div>
           <small>每席抓取 {picks} 轮，保留张数不能超过抓取轮数。</small>
           <div className="row">

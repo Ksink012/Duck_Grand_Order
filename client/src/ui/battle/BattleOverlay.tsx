@@ -34,7 +34,7 @@ import { AttackPreview } from './AttackPreview'
 import { HandFan } from './HandFan'
 import { response } from './responses'
 import { Clash, ResponseButtons } from '../modals/StrikeModal'
-import { openAbility, choices, triggers } from '../modals/AbilityUseModal'
+import { openAbility, choices, triggers, needsOwnCard, hasOwnCardInHand } from '../modals/AbilityUseModal'
 import { getEngines } from '../../runtime/engineBridge'
 import { AbilityTip } from '../common/AbilityTip'
 
@@ -112,6 +112,8 @@ function Abilities({ v, b, unit }: { v: GameView; b: BattleView; unit: UnitRole 
         )}
         {u.abilities?.map((ab) => {
           const f = abilityFlags(ab)
+          const requires = needsOwnCard(u, ab)
+          const missing = requires && !hasOwnCardInHand(u, ab, v.cards)
           const manual = !!triggers(ab).length && !u.dead && !b.over && !f.cdLeft && !f.off
           const disabled =
             !choices(v, ab).length ||
@@ -129,13 +131,14 @@ function Abilities({ v, b, unit }: { v: GameView; b: BattleView; unit: UnitRole 
           return (
             <span key={ab.id} onMouseEnter={() => set(ab.id)} onMouseLeave={() => set(undefined)}>
               <button
-                disabled={disabled && !manual}
+                disabled={missing || (disabled && !manual)}
                 className={window && f.free && !disabled ? 'legal' : ''}
                 onFocus={() => set(ab.id)}
                 onBlur={() => set(undefined)}
                 onClick={() => openAbility(v, unit, ab)}
               >
                 <span className="ability-tags">
+                  {requires && <small className="card-required">{missing ? '需手牌' : '手牌可用'}</small>}
                   {ab.type === 'noble' && <small className="noble">宝具</small>}
                   {f.free && <small>自由</small>}
                   {f.swift && <small>迅捷</small>}
@@ -196,8 +199,22 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
         }
       }) ?? []
   const chosen = hand.find((c) => selected.includes(c.id))
+  function effectOf(card?: CardView) {
+    if (!card || !u || (card.kind !== 'ability' && card.kind !== 'token')) return
+    const ab = u.abilities?.find((a) => a.id === card.abilityId)
+    if (!ab) return
+    const options = choices(v, ab)
+    if (!options.length) return
+    // A synthetic fallback choice alone does not turn an attack modifier into a spell.
+    if (card.cfx && !needsOwnCard(u, ab) && !options.some(({ s }) =>
+      (s.card && s.use) || s.parts?.some(p => p.fx?.some(effect => effect.k !== 'attack')),
+    ) && !(typeof ab.fx === 'object' && ab.fx?.script && getEngines().SC.get(ab.fx.script)?.use)) return
+    return ab
+  }
+  const chosenEffect = effectOf(chosen)
   const dragging = ui((s) => s.draggingCardId)
   const activeCard = hand.find((c) => c.id === dragging) ?? chosen
+  const activeEffect = effectOf(activeCard)
   const living = foes
     .filter((g) => g.alive)
     .flatMap((g) => roles.map((k) => g.units[k]))
@@ -309,6 +326,18 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
   function endTurn() {
     if (myTurn) void send({ type: 'endTurn' })
   }
+  function basicAllowed(c: CardView) {
+    return canAttack && !!validTarget && !!c.color && !['none', 'unknown'].includes(c.color) &&
+      !c.frozen && !c.shield && !c.lock && !c.payOnly && !/冻结|护盾/.test(c.st ?? '')
+  }
+  function canUse(c: CardView) {
+    const ab = effectOf(c)
+    if (!ab || !u || u.dead || b.over || r) return false
+    const f = abilityFlags(ab)
+    const win = b.chain?.window
+    return !f.cdLeft && !f.off && (myTurn || (f.free && (!win ||
+      (win.priorityGroup === me?.id && !win.usedFree?.[u.ref]?.includes(ab.id)))))
+  }
   function play(c: CardView, point?: Point) {
     if (r) {
       if (!r.legal(c)) return
@@ -318,8 +347,19 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
       return
     }
     select([c.id])
-    if (!canAttack) return
     const drop = point && atPointer(point)
+    const ab = effectOf(c)
+    if (ab) {
+      if (!canUse(c)) return
+      const enemy = living.find((x) => x.ref === drop)
+      if (enemy) aim(enemy.ref)
+      void openAbility(v, role, ab)
+      return
+    }
+    attack(c, drop)
+  }
+  function attack(c: CardView, drop?: string) {
+    if (!canAttack) return
     const candidates = legalEnemies(c)
     const enemy = (drop && candidates.find((x) => x.ref === drop)) || preferred(candidates)
     if (!enemy) return
@@ -358,9 +398,9 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
         e.preventDefault()
         if (r.noOptions) void r.take()
         else if (r.cards.length >= r.need(r.cards)) void r.play()
-      } else if (myTurn && chosen) {
+      } else if (chosen && (myTurn || canUse(chosen))) {
         e.preventDefault()
-        if (canAttack && validTarget) play(chosen)
+        play(chosen)
       }
     } else if (e.key.toLowerCase() === 'e' && myTurn) {
       e.preventDefault()
@@ -370,7 +410,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
   return (
     <>
       <div className="battle-band">
-        <div className="ribbon">
+        <div className="ribbon brass-corners">
           第 {b.round} 战斗轮 · <b className="acting-group">{actingGroup}</b> 行动 · {b.damaged ? '已造成' : '尚无'}
           有效伤害
           <span>
@@ -417,7 +457,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
         <footer className="rail">
           <section className="allies">
             {roles.map((k) => (
-              <div className="ally" key={k}>
+              <div className="ally" key={k} data-active={role === k}>
                 <span className="role-tag">{roleName(k)}</span>
                 <Plate u={me.units[k]} show ally />
                 <div className="pile-links">
@@ -447,12 +487,14 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
             <HandFan
               cards={hand}
               selected={selected}
-              legal={r?.legal}
+              legal={r?.legal ?? ((card) => effectOf(card) ? canUse(card) : canAttack && legalEnemies(card).length > 0)}
               onAim={canAttack ? dragAim : undefined}
               aimTarget={canAttack && targetRef ? aimTarget : undefined}
               dropHint={
                 r && activeCard && r.legal(activeCard)
                   ? '释放打出响应'
+                  : activeCard && activeEffect && canUse(activeCard)
+                    ? '释放发动【' + zh(activeCard.name) + '】'
                   : canAttack && targetRef
                     ? '释放攻击 · ' + unitName(v, targetRef)
                     : undefined
@@ -461,7 +503,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
               onClearSelect={() => select([])}
               onCardPlay={play}
             />
-            {myTurn && (activeCard || styleReady) && (
+            {myTurn && !activeEffect && (activeCard || styleReady) && (
               <AttackPreview
                 v={v}
                 b={b}
@@ -480,20 +522,42 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
                   换{roleName(other)}手牌 · {otherUnit.hand.length}
                 </button>
               )}
-              {myTurn ? (
+              {chosen && chosenEffect && !r && (myTurn || canUse(chosen)) ? (
+                <>
+                  <button className="primary card-activate" disabled={!canUse(chosen)} onClick={() => play(chosen)}>
+                    发动【{zh(chosen.name)}】
+                  </button>
+                  {basicAllowed(chosen) && (
+                    <>
+                      {chosen.color === 'rainbow' && (
+                        <div className="choice-group" role="group" aria-label="普通攻击颜色">
+                          {['r', 'g', 'b'].map((c) => (
+                            <button type="button" key={c} className={"choice-btn color-chip color-" + c}
+                              aria-pressed={color === c} onClick={() => declare(c)}>
+                              {colorLabel(c)}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <button className="card-basic" onClick={() => attack(chosen)}>仅作普通攻击</button>
+                    </>
+                  )}
+                </>
+              ) : myTurn ? (
                 <>
                   {short && <small className="short">{short}</small>}
                   {!activeCard && !styleReady && (
                     <small>{validTarget ? unitName(v, validTarget.ref) : '暂无可攻击目标'}</small>
                   )}
                   {(chosen?.color === 'rainbow' || u.style === 'rainbow') && (
-                    <select aria-label="宣言颜色" value={color} onChange={(e) => declare(e.target.value)}>
+                    <div className="choice-group" role="group" aria-label="宣言颜色">
                       {['r', 'g', 'b'].map((c) => (
-                        <option key={c} value={c}>
+                        <button type="button" key={c} className={"choice-btn color-chip color-" + c}
+                          aria-pressed={color === c} onClick={() => declare(c)}>
                           {colorLabel(c)}
-                        </option>
+                        </button>
                       ))}
-                    </select>
+                    </div>
                   )}
                   {bullets(chosen).map(({ name, left }) => (
                     <button

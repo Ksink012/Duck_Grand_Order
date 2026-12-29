@@ -91,48 +91,44 @@ export function UsurperBuilder({ u, onChange }: { u: UsurperDraft; onChange: (u:
       )}
       <div className="row">
         {need.lose && (
-          <label>
-            失去哪个槽位{' '}
-            <select
-              value={u.choice.lose ?? 'martial'}
-              onChange={(e) => set({ choice: { ...u.choice, lose: e.target.value as Slot } })}
-            >
-              <option value="martial">武术</option>
-              <option value="spell">魔术</option>
-            </select>
-          </label>
+          <div className="choice-group" role="group" aria-label="失去哪个槽位">
+            <span>失去哪个槽位</span>
+            {(['martial', 'spell'] as const).map((key) => (
+              <button type="button" key={key} className="choice-btn"
+                aria-pressed={(u.choice.lose ?? 'martial') === key} onClick={() => set({ choice: { ...u.choice, lose: key } })}>
+                {slotNames[key]}
+              </button>
+            ))}
+          </div>
         )}
         {need.any && (
-          <label>
-            +3 给哪个槽位{' '}
-            <select
-              value={u.choice.any ?? 'martial'}
-              onChange={(e) => set({ choice: { ...u.choice, any: e.target.value as Slot } })}
-            >
-              {(['martial', 'spell', 'item'] as const).map((k) => (
-                <option key={k} value={k}>
-                  {slotNames[k]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="choice-group" role="group" aria-label="+3 给哪个槽位">
+            <span>+3 给哪个槽位</span>
+            {(['martial', 'spell', 'item'] as const).map((key) => (
+              <button type="button" key={key} className="choice-btn"
+                aria-pressed={(u.choice.any ?? 'martial') === key} onClick={() => set({ choice: { ...u.choice, any: key } })}>
+                {slotNames[key]}
+              </button>
+            ))}
+          </div>
         )}
-        <label>
+        <div className="row">
           战术风格{' '}
           {style === 'none' ? (
             <b>这个范型没有</b>
           ) : style === 'rainbow' ? (
             <b>万色</b>
           ) : (
-            <select value={u.style} onChange={(e) => set({ style: e.target.value })}>
+            <div className="choice-group" role="group" aria-label="战术风格">
               {['r', 'g', 'b'].map((c) => (
-                <option key={c} value={c}>
+                <button type="button" key={c} className={"choice-btn color-chip color-" + c}
+                  aria-pressed={u.style === c} onClick={() => set({ style: c })}>
                   {colorLabel(c)}
-                </option>
+                </button>
               ))}
-            </select>
+            </div>
           )}
-        </label>
+        </div>
       </div>
       <h3>属性{high && ' · 已解锁高等级'}</h3>
       <div className="row">
@@ -140,19 +136,15 @@ export function UsurperBuilder({ u, onChange }: { u: UsurperDraft; onChange: (u:
           ({ k, n, d, v, max }: { k: string; n: string; d: string; v: number[]; max: number }) => {
             const top = high ? 6 : max
             return (
-              <label key={k}>
-                {n}{' '}
-                <select
-                  value={Math.min(top, u.attrs[k] ?? 0)}
-                  onChange={(e) => set({ attrs: { ...u.attrs, [k]: +e.target.value } })}
-                >
-                  {v.slice(0, top + 1).map((x, i) => (
-                    <option key={i} value={i}>
-                      {R.usurperAttrs.levels[i]} · {zh(d)} {x}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="choice-group" role="group" aria-label={n} key={k}>
+                <span>{n}</span>
+                {v.slice(0, top + 1).map((x, i) => (
+                  <button type="button" key={i} className="choice-btn"
+                    aria-pressed={Math.min(top, u.attrs[k] ?? 0) === i} onClick={() => set({ attrs: { ...u.attrs, [k]: i } })}>
+                    {R.usurperAttrs.levels[i]} · {zh(d)} {x}
+                  </button>
+                ))}
+              </div>
             )
           },
         )}

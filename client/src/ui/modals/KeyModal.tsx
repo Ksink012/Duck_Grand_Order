@@ -38,18 +38,21 @@ export function KeyModal({ v }: { v: GameView }) {
             弃置 {cards.length} 张并补牌
           </button>
           <div className="row">
-            <label className="row">
+            <div className="row">
               移动 / 撤退目的地
               {v.keyDests?.length ? (
-                <select value={to} onChange={(e) => setTo(e.target.value)}>
+                <div className="choice-group" role="group" aria-label="移动 / 撤退目的地">
                   {v.keyDests.map((x) => (
-                    <option key={x}>{x}</option>
+                    <button type="button" key={x} className="choice-btn"
+                      aria-pressed={to === x} onClick={() => setTo(x)}>
+                      {x}
+                    </button>
                   ))}
-                </select>
+                </div>
               ) : (
                 <small>暂无可移动地点</small>
               )}
-            </label>
+            </div>
             <button
               disabled={
                 !to ||

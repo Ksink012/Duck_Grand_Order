@@ -70,6 +70,17 @@ function drawName(c: CanvasRenderingContext2D, name: string) {
 }
 
 export class PortraitActor extends ActorView {
+  private readonly shadow = plane(2.06, 1.24, painted(96, 96, ctx => {
+    const shade = ctx.createRadialGradient(48, 48, 0, 48, 48, 48)
+    shade.addColorStop(0, '#090409ed')
+    shade.addColorStop(0.48, '#09040999')
+    shade.addColorStop(1, '#09040900')
+    ctx.fillStyle = shade
+    ctx.fillRect(0, 0, 96, 96)
+  }))
+  private readonly halo = ring(0.73, 0.025, brass)
+  private turnLit = false
+  private breath = 0
   private readonly slab = new T.MeshStandardMaterial({ color: 0x28202a, emissive: 0xd6453a, emissiveIntensity: 0 })
   private readonly shield = ring(0.94, 0.055, 0xffdc87)
   private readonly flare = plane(2.4, 3.2, painted(128, 128, ctx => {
@@ -84,7 +95,14 @@ export class PortraitActor extends ActorView {
 
   constructor(spec: StageActorSpec) {
     super(spec)
-    const frame = new T.Mesh(new T.BoxGeometry(1.4, 2.12, 0.115), new T.MeshBasicMaterial({ color: brass }))
+    this.shadow.rotation.x = this.halo.rotation.x = -Math.PI / 2
+    this.shadow.position.y = 0.012
+    this.halo.position.y = 0.026
+    this.halo.material.blending = T.AdditiveBlending
+    this.shadow.raycast = this.halo.raycast = () => {}
+    this.group.add(this.shadow, this.halo)
+    const frame = new T.Mesh(new T.BoxGeometry(1.4, 2.12, 0.115),
+      new T.MeshStandardMaterial({ color: brass, metalness: 0.78, roughness: 0.28 }))
     const slab = new T.Mesh(new T.BoxGeometry(1.355, 2.075, 0.12), this.slab)
     frame.position.y = slab.position.y = 1.14
     const master = spec.role === 'usurper'
@@ -126,7 +144,13 @@ export class PortraitActor extends ActorView {
     this.setDead(spec.dead)
   }
 
-  protected pose(t: number) {
+  override setActiveTurn(on: boolean) {
+    super.setActiveTurn(on)
+    this.turnLit = on
+    this.halo.visible = on && this.clip !== 'defeat'
+  }
+
+  protected pose(t: number, dt = 0) {
     const pulse = Math.sin(Math.PI * t)
     // Contact is sampled at 3/8 by ActorView and the Director.
     const strike = t - 0.375
@@ -139,6 +163,11 @@ export class PortraitActor extends ActorView {
     this.body.position.set(this.facing * (1.04 * lunge - 0.48 * hit),
       0.035 * Math.sin(2 * Math.PI * t) + 0.38 * rise + 0.09 * hit, 0)
     this.body.rotation.z = this.facing * (hit * 0.24 - lunge * 0.2 - fall * 0.95)
+    this.shadow.position.x = this.body.position.x
+    this.shadow.material.opacity = (1 - 0.58 * rise) * (1 - 0.87 * fall)
+    this.halo.visible = this.turnLit && this.clip !== 'defeat'
+    this.breath += dt * 3.2
+    this.halo.material.opacity = 0.56 + 0.22 * Math.sin(this.breath)
     this.slab.emissiveIntensity = flash * 3.6
     this.shield.visible = this.clip === 'guard'
     this.shield.material.opacity = Math.min(1, t * 12, (1 - t) ** 2 * 2.4)

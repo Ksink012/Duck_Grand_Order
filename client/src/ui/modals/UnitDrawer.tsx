@@ -41,10 +41,11 @@ function attrText(u: UnitView): Array<[string, string]> {
 /** 自己一方的完整状态：地图和战斗里都能打开，也在这里手动改数值 */
 export function UnitDrawer({ v, role }: { v: GameView; role: UnitRole }) {
   const { setUnitPanel, setPileView } = ui.getState()
-  const [edit, setEdit] = useState(false)
+  const [editing, setEdit] = useState(false)
+  const edit = !!v.gm && editing
   const [note, setNote] = useState<string>()
   const u = findMyGroup(v)!.units[role]
-  const self = (field: string, more: object) => send({ type: 'self', unit: role, field, ...more })
+  const self = (field: string, more: object) => !!v.gm && send({ type: 'self', unit: role, field, ...more })
   const step = (field: string) => (edit && !u.dead ? (delta: number) => void self(field, { delta }) : undefined)
   const statuses = Object.entries(u.statuses ?? {}).filter(([, s]) => s?.n)
   const defs: Record<string, { max?: number; text?: string }> = v.statusDefs ?? {}
@@ -58,9 +59,9 @@ export function UnitDrawer({ v, role }: { v: GameView; role: UnitRole }) {
       <div className="row">
         <RoleSwitch role={role} onChange={setUnitPanel} />
         <span className="spacer" />
-        <button aria-pressed={edit} onClick={() => setEdit(!edit)}>
+        {!!v.gm && <button aria-pressed={edit} onClick={() => setEdit(!edit)}>
           手动调整
-        </button>
+        </button>}
       </div>
       {u.dead && <b>已退场</b>}
       {edit && <small>用来补引擎没结算的效果。每次改动都会记进战报，GM 也看得到。</small>}
@@ -78,7 +79,11 @@ export function UnitDrawer({ v, role }: { v: GameView; role: UnitRole }) {
           <Stat label="秘钥" value={u.keys ?? 0} />
         )}
       </div>
-      <small>{attrText(u).map(([n, lv]) => n + ' ' + lv).join('　')}</small>
+      <div className="attr-grid">
+        {attrText(u).map(([name, rank]) => (
+          <div key={name}><small>{name}</small><b>{rank}</b></div>
+        ))}
+      </div>
       {(!!statuses.length || edit) && (
         <>
           <h3>状态</h3>

@@ -84,7 +84,7 @@ function Collection() {
       )}
       {!!cards.length && (
         <fieldset disabled={!!busy} className="stack">
-          <div className="stack" style={{ maxHeight: '44dvh', overflowY: 'auto', gap: 8 }}>
+          <div className="collection-grid">
             {cards.map(c => {
               const selected = own.id === c.id
               const foe = foes.includes(c.id)
@@ -147,12 +147,24 @@ function Collection() {
               <label>地图 <select value={mapId} onChange={e => setMap(e.target.value)}>
                 {maps.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select></label>
-              <label>操控 <select value={mode} onChange={e => setMode(e.target.value as QuickGamePayload['mode'])}>
-                <option value="su">双控</option><option value="s">仅幻身</option><option value="u">仅御主</option>
-              </select></label>
-              <label>连锁 <select value={chainMode} onChange={e => setChain(e.target.value as ChainMode)}>
-                <option value="auto">自动</option><option value="strict">严格</option><option value="off">关闭</option>
-              </select></label>
+              <div className="choice-group segments" role="group" aria-label="操控">
+                <span>操控</span>
+                {(['su', 's', 'u'] as const).map((k) => (
+                  <button type="button" key={k} className="choice-btn"
+                    aria-pressed={mode === k} onClick={() => setMode(k)}>
+                    {({ su: '双控', s: '仅幻身', u: '仅御主' })[k]}
+                  </button>
+                ))}
+              </div>
+              <div className="choice-group segments" role="group" aria-label="连锁">
+                <span>连锁</span>
+                {(['auto', 'strict', 'off'] as const).map((k) => (
+                  <button type="button" key={k} className="choice-btn"
+                    aria-pressed={chainMode === k} onClick={() => setChain(k)}>
+                    {({ auto: '自动', strict: '严格', off: '关闭' })[k]}
+                  </button>
+                ))}
+              </div>
             </div>
             <button className="primary" disabled={!foes.length || !maps.length} onClick={() => perform('game', launch)}>
               {busy === 'game' ? '正在进入对局…' : '用所选成卡开小对战'}

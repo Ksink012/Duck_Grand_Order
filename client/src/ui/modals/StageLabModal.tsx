@@ -21,6 +21,8 @@ const effects: Record<VfxSpec['kind'], string> = {
   shockwave: '冲击波',
   holyPillar: '圣光柱',
   spiritWisp: '灵火',
+  trueNameReveal: '真名看破',
+  trueNameReject: '看破失败',
 }
 export function StageLabModal({ stage, v }: { stage: StageAPI; v: GameView }) {
   const { actorMode, setActorMode } = usePresentationStore()

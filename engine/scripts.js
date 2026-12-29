@@ -1347,7 +1347,7 @@
     then: { y: c => { const t = c.unit(c.data); if (c.pick.length && t && !t.dead && c.pay({ mp: 2 })) c.strike('g', t); } }, dealt: c => { if (c.s.abId !== c.a.id || c.s.card || !(c.t.ac > 0 || c.t.dr > 0)) return; const l = c.u.hand.filter(y => c.g.cards[y].abilityId === c.a.id); if (l.length) c.dump(l); c.bonus(6); c.noAc(); c.noDr(); }, own: { missed: c => c.mp(1) } });
   S('褪色者', 'pj7ccs', { gain: c => c.token('法环碎片', 3, { to: 'deck' }), tokens: { 法环碎片: { color: 'none', text: '[自由]消耗1MP，本阶段/本战斗轮结束时，你抽取一张牌，以此法抽取到特殊牌时，你展示之并回复4HP，反之，你回复1MP。（在能力列表里使用【褪色者】）' } }, seg: 1,
     can: c => (!fcard(c) ? '手里没有【法环碎片】' : c.can(1) ? '' : '需要1MP'), use: c => { if (!c.pay({ mp: 1 })) return; c.spend([fcard(c)]); c.sv.n = (c.sv.n || 0) + 1; }, turnEnd: c => fring(c), phaseEnd: c => fring(c), actionEnd: c => fring(c), ai: c => c.u.mp > 2 });
-  function fcard(c) { return c.u.hand.find(id => c.g.cards[id].name === '法环碎片' && c.g.cards[id].abilityId === c.a.id && !c.on(id, 'frozen')); }
+  function fcard(c) { return c.u.hand.find(id => c.g.cards[id].name === '法环碎片' && c.canSpendCard(id)); }
   function fring(c) { const n = c.sv.n || 0; c.sv.n = 0; for (let i = 0; i < n; i++) { const id = c.drawIds(1)[0]; if (!id) return; if (c.special(c.g.cards[id])) { c.show([id]); c.heal(4); } else c.mp(1); } }
   S('暗月戒指', '1ogzo4x', (f => ({ gain: c => c.token('群星为证', 3, { to: 'deck' }), tokens: { 群星为证: { color: 'b', text: '每阶段一次/战斗阶段内每轮一次，被消耗/弃置时返回手牌。' } }, spentCards: f, discards: f }))(c => { const l = c.ids.filter(id => { const k = c.g.cards[id]; return k && k.name === '群星为证' && k.abilityId === c.a.id && c.u.discard.includes(id) && c.once(c.b ? 'turn' : 'phase', id); }); if (l.length) { c.u.discard = c.u.discard.filter(id => !l.includes(id)); c.put(l); } }));
   S('上前来，见证君王之死，见证造物之始源如何灭亡', '2fbe5d', { noSwap: true, gain: c => { if (!c.start) return; const l = c.u.deck.concat(c.u.hand).filter(id => c.g.cards[id].kind === 'base'); c.rand(l, 24).forEach(id => { const y = c.g.cards[id]; y.name = `“巫王”弥撒·${COLN[y.color] || y.name}`; y.kind = 'token'; y.abilityId = c.a.id; y.mass = 1; y.text = '回合结束时，若本牌在弃牌堆中，则将本宝具牌移除，而后你获得1点额外MP。'; }); },
@@ -1534,7 +1534,7 @@
   function keyFree(c) { const l = [['m|s', '自己回复所有MP'], ['m|u', '御主回复所有MP'], ['d|s', '自己弃抽'], ['d|u', '御主弃抽']].filter(z => z[0][2] === 's' || !c.mate.dead); return c.b && c.b.round > 2 && !c.grp.noLeave ? l.concat(c.exits().map(y => ['l|' + y, `撤离到${y}`])) : l; }
   S('绝境之上的血鬼术', '1t0rxj8', { seg: 0, can: c => battleOnly(c) || (bloodCard(c) ? hasRival(c) : '手里没有这张牌'), use: c => { c.spend([bloodCard(c)]); stN(c.u).filter(k => (c.u.statuses[k].src || c.grp.id) !== c.grp.id).forEach(k => c.status(k, -lay(c, k))); sweep(c, 'r', { diff: 1, amount: lostHp(c) }); }, own: { missed: c => { const t = c.t, z = c.sv.low || (c.sv.low = []); if (t.dead || z.some(y => y[0] === t.ref)) return; const o = Object.assign({}, t.attrs || {}); if (!isU(t)) { c.attrs().forEach(y => c.raise(y.k, -3, false, t)); z.push([t.ref, c.attrs().map(y => [y.k, (o[y.k] || 0) - ((t.attrs || {})[y.k] || 0)])]); } } },
     phaseEnd: c => bloodBack(c), roundEnd: c => bloodBack(c), lost: c => bloodBack(c), drop: c => { if (c.u.hp > 0 && c.u.hp < c.u.hpMax * 0.3 && !c.sv.got) { c.sv.got = 1; if (bloodCard(c)) return; for (const k of ['deck', 'discard']) { const id = c.u[k].find(y => c.g.cards[y].abilityId === c.a.id); if (id) { c.u[k] = c.u[k].filter(y => y !== id); c.put([id]); return; } } } }, ai: c => lostHp(c) >= 10 });
-  function bloodCard(c) { return c.u.hand.find(id => c.g.cards[id].abilityId === c.a.id && !c.on(id, 'frozen')); }
+  function bloodCard(c) { return c.u.hand.find(c.canSpendCard); }
   function bloodBack(c) { const z = c.sv.low || []; c.sv.low = []; z.forEach(([r, l]) => { const t = c.unit(r); if (t && !t.dead) l.forEach(([k, n]) => c.raise(k, n, false, t)); }); }
   S('操弦曲——魔王', 'xvv3ba', (() => { const N = '操弦曲——', isS = (c, id) => { const y = c.g.cards[id]; return !!y && y.name.includes('操弦曲') && c.special(y); }, cnt = (c, ids) => ids.filter(id => isS(c, id)).forEach(() => c.add('round', 'x')); return { gain: c => c.start && ['针化妆', '跳虫', '天从蜘蛛'].forEach(k => c.token(N + k, 1, { to: 'deck' })), active: 1,
     tokens: { [N + '针化妆']: { color: 'b', text: '消耗1点额外MP，抽2张牌（在能力列表里使用【操弦曲——魔王】）。' }, [N + '跳虫']: { color: 'b', text: '攻击使用时需消耗1动作与1点额外MP，使你本轮使用特殊牌时具有2点增伤。', cost: c => { c.s.mp = c.u.extraMp > 0 ? 0 : 99; }, after: c => { if (c.pay({ extraMp: 1 })) c.sv.up = NOW(c); } }, [N + '天从蜘蛛']: { color: 'b', text: '弃置/消耗时，获得1点[临时]额外MP。' },
@@ -1633,7 +1633,7 @@
     if (x) { c.u.err = 0; c.notes.push(must.length ? `【${must[0]}】使它必定触发[谬误异化]` : '触发[谬误异化]'); } else c.u.err = (c.u.err || 0) + 10 + errSum(c, 'errUp'); return x; };
   const glitched = (c, x) => { c.poke(x ? 'erred' : 'errMiss'); if (x) c.fire('anyErr', { w: c.u }); }; // 效果执行完，告诉“每当触发 / 未触发后”的能力
   const errLose = (c, n) => c.lose(Math.max(0, n - 4 * errSum(c, 'errCalm'))), errMp = (c, n) => c.loseMp(Math.max(0, n - errSum(c, 'errCalm'))); // 因[谬误异化]流失
-  const errCard = c => c.u.hand.find(id => c.g.cards[id].abilityId === c.a.id && !c.on(id, 'frozen'));
+  const errCard = c => c.u.hand.find(c.canSpendCard);
   const errGo = (c, o) => { const x = glitch(c, c.sv.lh), gs = c.sv.gs || []; c.sv.gs = null; gs.forEach(([r, id, v]) => { const t = c.unit(r), y = t && t.abilities.find(z => z.id === id); if (!y) return; y.cdLeft = 1; if ((v === '1') === x) { c.notes.push(`${c.label(t)}预测成功`); c.draw(1, t); } }); o.use(c, x); glitched(c, x); };
   const seerNext = (c, o) => { while ((c.sv.q || []).length) { const d = c.sv.q.shift(), t = c.unit(d[0]); if (t && !t.dead && c.ask('seer', { to: t, name: '未来残视', opts: [['1', '会触发'], ['0', '不会触发']], skip: true, data: d, text: `${c.label(c.u)}使用了一张谬误卡牌：预测它是否触发[谬误异化]，猜中摸一张牌`, ai: ['0'] })) return; } errGo(c, o); };
   const ERR = (h, name, o) => { const card = o.as || name.replace(/^强化型机械人偶/, '').replace(/[“”]/g, ''), f = c => { const z = c.a.fx.segs[0]; if (z) { z.free = false; z.cost = { text: `${o.mp}MP+这张牌`, mp: o.mp }; } c.sv.tip = `谬误异化 ${chance(c)}%`; };
@@ -1880,7 +1880,8 @@
 
   // ---- 第21批（二）：反制 ----
   const atkr = c => c.unit(c.p.from), pick1 = (c, key, text, o) => c.yes(key, text, o && o.ai != null ? o.ai : 1, o);
-  const holds = c => c.u.hand.filter(id => (c.g.cards[id] || {}).abilityId === c.a.id && !c.on(id, 'frozen')); // 手里的本能力的牌
+  const holds = c => c.u.hand.filter(id => (c.hook === 'can' || c.hook === 'use' || c.hook === 'then')
+    ? c.canSpendCard(id) : (c.g.cards[id] || {}).abilityId === c.a.id && !c.on(id, 'frozen')); // 手里的本能力的牌
   const blueIn = (c, k = 'b') => c.u.hand.filter(id => c.g.cards[id].kind !== 'loc' && colAny(cardCol(c, id)).includes(k) && !c.on(id, 'frozen') && !c.on(id, 'shield'));
   // 被攻击时付消耗、无效这次攻击：cond 能不能用，pay 付什么，cd，f 之后做什么
   const COUNTER = (o, rest) => Object.assign({ auto: true, defend: c => { if (c.a.cdLeft || !o.cond(c) || (o.mp && !c.can(o.mp)) || (o.cards && c.u.hand.length < o.cards)) return; pick1(c, 'cy', o.text, { ai: 1 }); } }, rest, { then: Object.assign({ cy: c => { if (!c.pick.length || !c.p || c.a.cdLeft || c.p.type !== 'respond' || c.p.dodge === c.p.idx) return; if (o.mp && !c.pay({ mp: o.mp })) return; if (o.cards) { c.sv.fr = c.p.from; c.ask('cc', { hand: c.u, min: o.cards, max: o.cards, text: `消耗${o.cards}张手牌`, ai: o.cards }); return; } c.cool(o.cd); c.dodge('反制了这次攻击'); o.f(c, atkr(c)); }, cc: c => { c.spend(c.pick); if (!c.p) return; c.cool(o.cd); c.dodge('反制了这次攻击'); o.f(c, atkr(c)); } }, rest && rest.then) });
@@ -3153,7 +3154,7 @@
     then: { x: c => { if (c.p) c.p.onlyCols = [...new Set((c.cs || []).flatMap(k => colAny(k.color)))]; } } });
   S('断时之刻印', 'b084pq', { card: { cost: c => { c.s.mp += 2; }, after: c => { stTemp(c, '永生钟', 1); c.sv.on = phNow(c); c.sv.n = lay(c, '永生钟'); } }, tick: c => { const n = lay(c, '永生钟'), m = c.sv.n || 0; c.sv.n = n; if (n < m && c.sv.on === phNow(c)) grab28(c); } });
   { const again = c => c.g.phase === 'battle' && c.sv.on === phNow(c), foesL = (c, id) => { const l = c.locOf(id); return c.units(c.groups().filter(y => y !== c.grp && y.loc === (l === '*' || !l ? c.grp.loc : l))); };
-    S('无尽炮火', '1p6zbl5', { seg: 0, can: c => inFight(c) || (!again(c) && !holds(c).length ? '手里没有这张牌' : !locHand(c).length ? '御主没有地点牌' : c.can(again(c) ? 2 : 4) ? '' : 'MP不够'),
+    S('无尽炮火', '1p6zbl5', { seg: 0, repeatEffect: again, can: c => inFight(c) || (!again(c) && !holds(c).length ? '手里没有这张牌' : !locHand(c).length ? '御主没有地点牌' : c.can(again(c) ? 2 : 4) ? '' : 'MP不够'),
       use: c => { const l = locHand(c), hot = l.find(id => foesL(c, id).length); c.ask('l', { opts: l.map(id => [id, `${c.g.cards[id].name}`]), text: '消耗御主的哪张地点牌（轰击那个地点）', ai: [hot || l[0]] }); },
       then: { l: c => { const id = c.pick[0], a = again(c), h = holds(c)[0], ts = foesL(c, id); if (!locHand(c).includes(id) || (!a && !h) || !c.pay({ mp: a ? 2 : 4 })) return; c.tax(c.mate, { cards: [id] }); if (!a) { c.spend([h]); showUp(c); } c.sv.on = phNow(c); if (!ts.length) { c.notes.push('那里没有其他组'); return; } farHit(c, 'r', ts, { aoe: true, diff: 2, amount: c.g.round + c.u.dmg, nosrc: 1 }); } },
       own: { atk: c => { c.p.nosrc = 1; } }, dealt: c => { if (mine(c) && c.p.nosrc) c.bonusMul(0); }, ai: c => locHand(c).some(id => foesL(c, id).length) }); }
@@ -3770,8 +3771,8 @@
   // ---- 正练 / 逆练 ----
   { const zs = c => c.u.abilities.filter(y => defOf(y).zn), tip = (y, f) => { (y.sv ||= {}).f = f; y.sv.tip = f === 'A' ? '正练' : '逆练'; }, low = (c, t) => { const me = Object.fromEntries(c.attrs().map(y => [y.k, y.lv])); return c.attrs(t).filter(y => me[y.k] != null).map(y => y.lv - me[y.k]); }, isA = c => c.sv.f === 'A',
       zn = (A, B, o) => ({ zn: true, segUse: 0, actAuto: true, gain: c => { const z = zs(c).find(y => y !== c.a && y.sv && y.sv.f); if (z) tip(c.a, z.sv.f); else c.ask('f', { opts: [['A', 'A形态·正练：' + A], ['B', 'B形态·逆练：' + B]], text: '选择初始形态', ai: c.rand(['A', 'B'], 1) }); },
-        can: c => (!holds(c).length ? '手里没有本技能的牌' : c.o && +c.o.seg === 0 ? (!isA(c) ? '现在是[逆练]形态，直接用这张牌攻击' : inFight(c) || (o.no ? o.no(c) : '')) : c.g.phase === 'action' ? (c.o && c.o.alt != null && +c.o.alt !== 0 ? '行动阶段要付1行动点' : '') : c.g.phase === 'battle' ? (c.o && c.o.alt != null && +c.o.alt !== 1 ? '战斗阶段要付1MP' : '') : '只能在行动阶段或战斗阶段切换'), act: c => (c.o && +c.o.seg === 0 && c.g.phase === 'battle' ? 1 : 0),
-        use: c => { if (c.o && +c.o.seg === 0) { c.spend([holds(c)[0]]); o.run(c); return; } const f = isA(c) ? 'B' : 'A'; zs(c).forEach(y => tip(y, f)); c.notes.push(`切换至${f === 'A' ? 'A形态·正练' : 'B形态·逆练'}`); }, ai: c => (c.o && +c.o.seg === 0 ? c.g.phase === 'battle' : false) });
+        can: c => (!holds(c).length ? '手里没有本技能的牌' : c.o && +(c.o.seg ?? 0) === 0 ? (!isA(c) ? '现在是[逆练]形态，直接用这张牌攻击' : inFight(c) || (o.no ? o.no(c) : '')) : c.g.phase === 'action' ? (c.o && c.o.alt != null && +c.o.alt !== 0 ? '行动阶段要付1行动点' : '') : c.g.phase === 'battle' ? (c.o && c.o.alt != null && +c.o.alt !== 1 ? '战斗阶段要付1MP' : '') : '只能在行动阶段或战斗阶段切换'), act: c => (c.o && +(c.o.seg ?? 0) === 0 && c.g.phase === 'battle' ? 1 : 0),
+        use: c => { if (c.o && +(c.o.seg ?? 0) === 0) { c.spend([holds(c)[0]]); o.run(c); return; } const f = isA(c) ? 'B' : 'A'; zs(c).forEach(y => tip(y, f)); c.notes.push(`切换至${f === 'A' ? 'A形态·正练' : 'B形态·逆练'}`); }, ai: c => (c.o && +(c.o.seg ?? 0) === 0 ? c.g.phase === 'battle' : false) });
     const apAsk = (c, t) => { if (!c.b || c.b.actionsLeft < 2 || t.dead) return; const l = ['封穴', '破绽'].filter(k => layT(t, k) > 0); if (l.length) c.ask('u', { to: t, opts: l.map(k => [k, `消耗2动作，解除1层[${k}]（现有${layT(t, k)}层）`]), skip: true, text: '【漫天花雨式】', ai: [] }); },
       apOut = c => { const t = c.by, k = c.pick[0]; if (!k || !c.b || c.b.actionsLeft < 2 || !(layT(t, k) > 0)) return; c.b.actionsLeft -= 2; c.status(k, -1, t); const z = t.sealMp; if (k === '封穴' && z && z.r === c.g.round && layT(t, k) < z.n) { z.n--; c.stat('mpMax', 1, 'roundEnd', t); } apAsk(c, t); },
       seal = (c, t, n) => { const k = Math.min(n, Math.max(0, t.mpMax)), z = t.sealMp && t.sealMp.r === c.g.round ? t.sealMp.n : 0; c.status('封穴', n, t); if (k) c.stat('mpMax', -k, 'roundEnd', t); t.sealMp = { r: c.g.round, n: z + k }; };
@@ -4394,7 +4395,7 @@
           tr.h.forEach(h => add(D, h, mk(h), sc));
         }
         if (active && (used.length || D.own.atk)) {
-          const need = used.flatMap(z => z[3]).some(x => x.act && (x.act.battle || x.act.until === 'turnEnd' || (x.act.buff && x.act.buff.until === 'turnEnd'))), id = E0.use ? c => c.u.hand.find(k => c.g.cards[k].abilityId === c.a.id && !c.on(k, 'frozen')) : null;
+          const need = used.flatMap(z => z[3]).some(x => x.act && (x.act.battle || x.act.until === 'turnEnd' || (x.act.buff && x.act.buff.until === 'turnEnd'))), id = E0.use ? c => c.u.hand.find(c.canSpendCard) : null;
           def.seg = s.i; if (phase === '备战环节') def.at = 'preparation'; else if (phase === '行动阶段') def.at = 'action';
           const bat = phase === '战斗阶段' || need || (def.pick && !def.at); if (bat && def.at) bad('（非战斗时机用战斗效果）');
           if (!def.at && !(E0.freeAtk || s.free || s.swift || (def.segFix ? def.segFix.cost.act : s.cost && s.cost.act))) def.act = 1;

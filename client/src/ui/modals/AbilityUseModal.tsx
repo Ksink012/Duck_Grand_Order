@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { zh } from '../common/labels'
-import type { AbilityFxSeg, AbilityView, CardView, GameView, UnitRole } from '../../protocol/types'
+import type { AbilityFxSeg, AbilityView, CardView, GameView, UnitRole, UnitView } from '../../protocol/types'
+import { useAuthoritativeStore } from '../../stores/authoritative'
 import { getEngines } from '../../runtime/engineBridge'
 import { useInteractionStore as ui } from '../../stores/interaction'
 import {
@@ -14,6 +15,34 @@ import {
   colorLabel,
 } from '../common/uiHelpers'
 import { Cards, Modal, send } from '../common/Controls'
+
+function scriptOf(ab: AbilityView) {
+  return typeof ab.fx === 'object' && ab.fx?.script ? getEngines().SC.get(ab.fx.script) : undefined
+}
+
+function cardSegment(ab: AbilityView, s: AbilityFxSeg, i: number) {
+  if (s.card && s.use) return true
+  const fx = typeof ab.fx === 'object' ? ab.fx : undefined
+  const form = /\[卡牌[1-9]\d*\]/
+  if (!(fx?.copies > 0 || form.test(ab.body))) return false
+  const script = scriptOf(ab)
+  if (script?.segFix?.i === i) return true
+  // Inline card costs can compile as the first script segment without a card flag.
+  return !!script?.use && i === 0 && form.test(ab.body.split('》》')[0]) &&
+    !fx?.segs?.some(seg => seg?.card)
+}
+
+export function needsOwnCard(_u: UnitView, ab: AbilityView) {
+  const fx = typeof ab.fx === 'object' ? ab.fx : undefined
+  if (!(fx?.copies > 0 || /\[卡牌[1-9]\d*\]/.test(ab.body))) return false
+  const active = (fx?.segs ?? []).map((s, i) => ({ s, i }))
+    .filter(({ s }) => s && !s.passive && !s.counter && (!s.card || s.use))
+  return active.length ? active.every(({ s, i }) => cardSegment(ab, s, i)) : !!scriptOf(ab)?.use
+}
+
+export function hasOwnCardInHand(u: UnitView, ab: AbilityView, cards = useAuthoritativeStore.getState().gameView?.cards) {
+  return !!u.hand?.some((id) => cards?.[id]?.abilityId === ab.id)
+}
 
 export function choices(v: GameView, ab: AbilityView) {
   const b = findMyBattle(v)
@@ -55,19 +84,17 @@ function Triggers({ v, unit, ab, close }: { v: GameView; unit: UnitRole; ab: Abi
   return (
     <>
       <h3>手动触发</h3>
-      <small>引擎看不出条件什么时候满足。满足时点一下，就按下面的效果结算。</small>
+      <small>{ab.cdLeft ? '冷却剩余 ' + ab.cdLeft : '条件满足后，点击对应效果立即结算。'}</small>
       {aimed && (
-        <label>
-          效果目标{' '}
-          <select value={target} onChange={(e) => aim(e.target.value)}>
-            <option value="">请选择</option>
-            {foes.map((r) => (
-              <option key={r} value={r}>
-                {unitName(v, r)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="choice-group" role="group" aria-label="效果目标">
+          <span>效果目标</span>
+          {foes.map((r) => (
+            <button type="button" key={r} className="choice-btn"
+              aria-pressed={target === r} onClick={() => aim(target === r ? '' : r)}>
+              {unitName(v, r)}
+            </button>
+          ))}
+        </div>
       )}
       {list.map(({ seg, part, p }) => (
         <button
@@ -102,7 +129,7 @@ function inspect(s: AbilityFxSeg, ab: AbilityView) {
       fx.some((e) => e.sameLoc || (e.k === 'status' && e.who !== 'self')),
   }
 }
-export function costText(c: Record<string, unknown> | null | undefined = {}) {
+function costLabels(c: Record<string, unknown> | null | undefined = {}) {
   const cost = c ?? {}
   const names: Record<string, string> = {
     mp: '魔力',
@@ -114,13 +141,41 @@ export function costText(c: Record<string, unknown> | null | undefined = {}) {
     ap: '行动点',
     act: '动作',
   }
+  const labels = Object.entries(names)
+    .filter(([k]) => cost[k])
+    .map(([k, label]) => label + ' ' + cost[k])
+  return labels.length ? labels : ['无消耗']
+}
+
+export function costText(c: Record<string, unknown> | null | undefined = {}) {
+  return costLabels(c).join(' · ')
+}
+
+function AbilityDialog({
+  ab,
+  close,
+  children,
+  actions,
+}: {
+  ab: AbilityView
+  close: () => void
+  children: ReactNode
+  actions?: ReactNode
+}) {
   return (
-    Object.entries(names)
-      .filter(([k]) => cost[k])
-      .map(([k, label]) => label + ' ' + cost[k])
-      .join(' · ') || '无消耗'
+    <Modal title={ab.name} close={close}>
+      <div className="decision-body stack">
+        <p>{zh(ab.body)}</p>
+        {children}
+      </div>
+      <footer className="decision-actions row">
+        <button onClick={close}>{actions ? '取消' : '返回'}</button>
+        {actions}
+      </footer>
+    </Modal>
   )
 }
+
 function use(
   v: GameView,
   unit: UnitRole,
@@ -139,10 +194,14 @@ function use(
   })
 }
 export function openAbility(v: GameView, unit: UnitRole, ab: AbilityView) {
+  const actor = findMyGroup(v)?.units[unit]
+  if (actor && needsOwnCard(actor, ab) && !hasOwnCardInHand(actor, ab, v.cards)) return
   const options = choices(v, ab)
-  if (triggers(ab).length) return ui.getState().setSelectedAbility({ unit, abilityId: ab.id })
+  const held = actor && hasOwnCardInHand(actor, ab, v.cards)
+  const preferred = options.find(({ s, i }) => cardSegment(ab, s, i) === !!held)
+  if (triggers(ab).length) return ui.getState().setSelectedAbility({ unit, abilityId: ab.id, seg: preferred?.i })
   if (!options.length) return
-  const { s, i } = options[0],
+  const { s, i } = preferred ?? options[0],
     { attack, target } = inspect(s, ab)
   if (
     options.length === 1 &&
@@ -160,7 +219,7 @@ export function openAbility(v: GameView, unit: UnitRole, ab: AbilityView) {
 }
 export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; ab: AbilityView }) {
   const options = choices(v, ab)
-  const [index, select] = useState(0)
+  const [index, select] = useState(() => Math.max(0, options.findIndex(({ i }) => i === ui.getState().selectedAbility?.seg)))
   const [level, setLevel] = useState(0)
   const [x, setX] = useState(ab.xNow ?? 1)
   const [pickedCards, setCards] = useState<string[]>()
@@ -177,14 +236,13 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
   const close = () => ui.getState().setSelectedAbility(null)
   if (!options.length)
     return (
-      <Modal title={ab.name} close={close}>
-        <p>{zh(ab.body)}</p>
+      <AbilityDialog ab={ab} close={close}>
         {triggers(ab).length ? <Triggers v={v} unit={unit} ab={ab} close={close} /> : '当前时机不可使用'}
-      </Modal>
+      </AbilityDialog>
     )
   const { s, i } = options[index] ?? options[0]
-  const { Gm: gm, SC } = getEngines()
-  const script = typeof ab.fx === 'object' && ab.fx?.script ? SC.get(ab.fx.script) : undefined
+  const { Gm: gm } = getEngines()
+  const script = scriptOf(ab)
   const g = findMyGroup(v)!,
     b = findMyBattle(v)
   const c = s.cost ?? {}
@@ -207,7 +265,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
         return unit !== 's' || script?.canHitU || script?.pick === 'foeU' || !foe?.units?.s || foe.units.s.dead
       })
     : []
-  const locked = ui.getState().selectedTargetRef
+  const locked = target
   const defaultTarget =
     locked && candidates.includes(locked) ? locked : candidates.length === 1 ? candidates[0] : null
   const targets = pickedTargets ?? (defaultTarget ? [defaultTarget] : [])
@@ -218,12 +276,16 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
     keys: n.keys ?? 0,
     extraMp: n.extraMp ?? 0,
     hpMax: n.hpMax ?? 0,
-    ...costs,
+    ...(v.gm ? costs : {}),
   }
+  const choosePayer = ab.type === 'noble' && !script?.ownMp && (payment.mp > 0 || payment.extraMp > 0)
   const changing = gm.hasX(base) || /[XＸ]/.test(ab.body)
   const us = g.units.u
   const hand = roles.flatMap((k) => g.units[k].hand ?? [])
+  const requiresCard = needsOwnCard(actor, ab) || cardSegment(ab, s, i)
+  const copies = requiresCard ? actor.hand?.filter(id => v.cards[id]?.abilityId === ab.id) ?? [] : []
   const legal = (card: CardView) =>
+    !(copies.length === 1 && copies[0] === card.id) &&
     !card.frozen &&
     !card.st?.includes('冻结') &&
     !card.lock &&
@@ -231,17 +293,22 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
     (script?.payShield || (!card.shield && !card.st?.includes('护盾')))
   const legalCards = hand.filter((id) => v.cards[id] && legal(v.cards[id]))
   const cardCost = (n.cards ?? 0) - style
-  const cards = pickedCards ?? (cardCost > 0 && cardCost === legalCards.length ? legalCards : [])
+  const cards = pickedCards ?? (cardCost > 0 && cardCost === legalCards.length && !copies.some(id => legalCards.includes(id)) ? legalCards : [])
   const stylePay = style
     ? { n: style, colors: us.style === 'rainbow' ? Array(style).fill(effectColor) : undefined }
     : undefined
   const places: string[] = gm.mapFor(v).nodes.map((z: { id: string }) => z.id)
+  function changeX(next: number) {
+    setX(next)
+    setCards(undefined)
+    pay({})
+  }
   async function confirm() {
     if (
       await use(v, unit, ab, i, s, {
         ...lv,
         ...payment,
-        payer,
+        payer: choosePayer ? payer : unit,
         cards,
         target,
         stylePay,
@@ -260,15 +327,32 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
     )
       close()
   }
+  const missing =
+    (requiresCard && !copies.length && '需手牌') ||
+    (requiresCard && copies.every(id => cards.includes(id)) && '请保留一张对应手牌') ||
+    (need.attack && need.series !== 'curtain' && !targets.length && !loc && '请选择攻击目标') ||
+    (s.pick && !target && '请选择效果目标') ||
+    (n.cards > cards.length + style && '还需支付 ' + (n.cards - cards.length - style) + ' 张手牌') ||
+    (ab.name === '因果编织' && !effectCard && '请选择转为无色的手牌')
   return (
-    <Modal title={ab.name} close={close}>
-      <p>{zh(ab.body)}</p>
+    <AbilityDialog
+      ab={ab}
+      close={close}
+      actions={
+        <>
+          <small role="status">{missing}</small>
+          <button className="primary" disabled={!!missing} onClick={confirm}>
+            确认发动
+          </button>
+        </>
+      }
+    >
       {options.length > 1 && (
-        <div className="row">
+        <div className="row" role="group" aria-label="发动方式">
           {options.map(({ s, i }, j) => (
             <button
               key={i}
-              aria-pressed={index === j}
+              aria-pressed={(options[index] ? index : 0) === j}
               onClick={() => {
                 select(j)
                 setLevel(0)
@@ -285,44 +369,44 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
         </div>
       )}
       {(c.stages || c.alts) && (
-        <label>
-          消耗方案{' '}
-          <select
-            value={level}
-            onChange={(e) => {
-              setLevel(+e.target.value)
-              pay({})
-              setStyle(0)
-              setCards(undefined)
-            }}
-          >
-            {Array.from({ length: c.alts?.length ?? c.stages.length + 1 }, (_, j) => (
-              <option key={j} value={j}>
-                {j + 1}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="choice-group" role="group" aria-label="消耗方案">
+          <span>消耗方案</span>
+          {Array.from({ length: c.alts?.length ?? c.stages.length + 1 }, (_, j) => {
+            const alt = c.alts?.[j]
+            const cost = costLabels(gm.costAt(alt ?? gm.costLv(c, { stage: j + 1 }), x)).join(' + ')
+            const stage = ['一', '二', '三', '四'][j] ?? String(j + 1)
+            return (
+              <button type="button" className="choice-btn" key={j} aria-pressed={level === j}
+                onClick={() => {
+                  setLevel(j)
+                  pay({})
+                  setStyle(0)
+                  setCards(undefined)
+                }}>
+                {alt ? (cost === '无消耗' ? alt.text || '方案 ' + (j + 1) : cost) : stage + '段解放 · ' + cost}
+              </button>
+            )
+          })}
+        </div>
       )}
-      <small>{costText(n)}</small>
-      <div className="row">
+      <div className="decision-stats row" role="status" aria-label="方案消耗">
+        <b>方案消耗</b>
+        {costLabels(n).map((label) => <span key={label}>{label}</span>)}
+      </div>
+      <div className="decision-costs row" role="group" aria-label="实际支付">
         {changing && (
-          <label>
-            变量值{' '}
-            <input
-              type="number"
-              min="0"
-              readOnly={ab.xNow != null}
-              value={x}
-              onChange={(e) => {
-                setX(+e.target.value)
-                setCards(undefined)
-                pay({})
-              }}
-            />
-          </label>
+          <div className="stepper-field" role="group" aria-label="变量值 X">
+            变量值 X
+            {ab.xNow == null && (
+              <button type="button" aria-label="减少 X" disabled={x <= 0} onClick={() => changeX(x - 1)}>−</button>
+            )}
+            <output>{x}</output>
+            {ab.xNow == null && (
+              <button type="button" aria-label="增加 X" onClick={() => changeX(x + 1)}>+</button>
+            )}
+          </div>
         )}
-        {Object.entries({ mp: '魔力', hp: '生命', extraMp: '额外魔力', keys: '秘钥', act: '动作' }).map(
+        {!!v.gm && Object.entries({ mp: '魔力', hp: '生命', extraMp: '额外魔力', keys: '秘钥', act: '动作' }).map(
           ([k, name]) =>
             k === 'act' && v.phase !== 'battle' ? null : (
               <label key={k}>
@@ -336,83 +420,79 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
               </label>
             ),
         )}
-        <label>
-          支付方{' '}
-          <select value={payer} onChange={(e) => setPayer(e.target.value as UnitRole)}>
-            <option value="s">幻身</option>
-            <option value="u">御主</option>
-          </select>
-        </label>
+        {choosePayer && (
+          <div className="choice-group" role="group" aria-label="支付方">
+            {roles.map((k) => (
+              <button type="button" key={k} className="choice-btn"
+                aria-pressed={payer === k} onClick={() => setPayer(k)}>
+                {k === 's' ? '幻身支付' : '御主支付'}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {ab.name === '因果编织' && (
-        <label>
-          暂时转为无色{' '}
-          <select value={effectCard} onChange={(e) => setEffectCard(e.target.value)}>
-            <option value="">选择手牌</option>
-            {g.units[unit].hand?.map((id) => (
-              <option key={id} value={id}>
-                {v.cards[id]?.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="choice-group" role="group" aria-label="暂时转为无色">
+          <span>暂时转为无色</span>
+          {(g.units[unit].hand ?? []).map((id) => (
+            <button type="button" key={id} className={'choice-btn color-chip color-' + (v.cards[id]?.color || 'none')}
+              aria-pressed={effectCard === id} onClick={() => setEffectCard(effectCard === id ? '' : id)}>
+              {zh(v.cards[id]?.name || id)}
+            </button>
+          ))}
+        </div>
       )}
       {need.series === 'curtain' && (
-        <label>
-          帷幕弹数量{' '}
-          <input type="number" min={1} max={3} value={shots} onChange={(e) => setShots(+e.target.value)} />
-        </label>
+        <div className="choice-group" role="group" aria-label="帷幕弹数量">
+          <span>帷幕弹数量</span>
+          {[1, 2, 3].map((n) => (
+            <button type="button" key={n} className="choice-btn"
+              aria-pressed={shots === n} onClick={() => setShots(n)}>
+              {n + ' 枚'}
+            </button>
+          ))}
+        </div>
       )}
       {ab.name === '可疑的药' || (!!style && us.style === 'rainbow') ? (
-        <label>
-          宣言颜色{' '}
-          <select value={effectColor} onChange={(e) => setEffectColor(e.target.value)}>
-            {(ab.name === '可疑的药' ? ['r', 'g', 'b', 'black', 'white', 'none'] : ['r', 'g', 'b']).map(
-              (c) => (
-                <option key={c} value={c}>
-                  {colorLabel(c)}
-                </option>
-              ),
-            )}
-          </select>
-        </label>
+        <div className="choice-group" role="group" aria-label="宣言颜色">
+          <span>宣言颜色</span>
+          {(ab.name === '可疑的药' ? ['r', 'g', 'b', 'black', 'white', 'none'] : ['r', 'g', 'b']).map((k) => (
+            <button type="button" key={k} className={"choice-btn color-chip color-" + k}
+              aria-pressed={effectColor === k} onClick={() => setEffectColor(k)}>
+              {colorLabel(k)}
+            </button>
+          ))}
+        </div>
       ) : null}
       {!!n.cards && unit === 's' && !us.dead && !us.styleUsed && us.style && (
-        <label>
-          战术风格代付 · {colorLabel(us.style)}{' '}
-          <select
-            value={style}
-            onChange={(e) => {
-              setStyle(+e.target.value)
-              setCards(undefined)
-            }}
-          >
-            <option value="0">不代付</option>
-            <option value="1">一张</option>
-            {!us.styleOne && n.cards > 1 && <option value="2">两张</option>}
-          </select>
-        </label>
+        <div className="choice-group" role="group" aria-label="战术风格代付">
+          <span>战术风格代付 · {colorLabel(us.style)}</span>
+          {(!us.styleOne && n.cards > 1 ? [0, 1, 2] : [0, 1]).map((k) => (
+            <button type="button" key={k} className="choice-btn"
+              aria-pressed={style === k} onClick={() => { setStyle(k); setCards(undefined) }}>
+              {k ? '代付 ' + k + ' 张' : '不代付'}
+            </button>
+          ))}
+        </div>
       )}
       {!!(n.cards || c.cards || /弃置|消耗.*牌/.test(ab.body)) && (
         <>
-          <b>
+          <b role="status">
             支付手牌 · 已选 {cards.length + style} / {n.cards || '按需'}
           </b>
           <Cards v={v} ids={hand} selected={cards} onChange={setCards} legal={legal} />
         </>
       )}
       {need.target && (
-        <label>
-          效果目标{' '}
-          <select value={target} onChange={(e) => aim(e.target.value)}>
-            <option value="">请选择</option>
-            {[...enemies, ...roles.map((k) => g.units[k].ref)].map((r) => (
-              <option key={r} value={r}>
-                {unitName(v, r)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="choice-group" role="group" aria-label="效果目标">
+          <span>效果目标</span>
+          {[...enemies, ...roles.map((k) => g.units[k].ref)].map((r) => (
+            <button type="button" key={r} className="choice-btn"
+              aria-pressed={target === r} onClick={() => aim(target === r ? '' : r)}>
+              {unitName(v, r)}
+            </button>
+          ))}
+        </div>
       )}
       {need.attack && (
         <>
@@ -431,45 +511,29 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
               </button>
             ))}
             {!b && (
-              <select
-                aria-label="攻击地点"
-                value={loc}
-                onChange={(e) => {
-                  setLoc(e.target.value)
-                  attackTargets([])
-                }}
-              >
-                <option value="">指定地点</option>
-                {places.map((l) => (
-                  <option key={l}>{l}</option>
+              <div className="choice-group" role="group" aria-label="攻击地点">
+                <span>攻击地点</span>
+                {['', ...places].map((l) => (
+                  <button type="button" key={l} className="choice-btn"
+                    aria-pressed={loc === l} onClick={() => { setLoc(l); attackTargets([]) }}>
+                    {l || '不限地点'}
+                  </button>
                 ))}
-              </select>
+              </div>
             )}
-            <select aria-label="宣言颜色" value={declared} onChange={(e) => setColor(e.target.value)}>
-              {['r', 'g', 'b'].map((c) => (
-                <option value={c} key={c}>
-                  {colorLabel(c)}
-                </option>
+            <div className="choice-group" role="group" aria-label="宣言颜色">
+              <span>宣言颜色</span>
+              {['r', 'g', 'b'].map((k) => (
+                <button type="button" key={k} className={"choice-btn color-chip color-" + k}
+                  aria-pressed={declared === k} onClick={() => setColor(k)}>
+                  {colorLabel(k)}
+                </button>
               ))}
-            </select>
+            </div>
           </div>
         </>
       )}
-      <button
-        className="primary"
-        disabled={
-          !!(
-            (need.attack && need.series !== 'curtain' && !targets.length && !loc) ||
-            (s.pick && !target) ||
-            n.cards > cards.length + style ||
-            (ab.name === '因果编织' && !effectCard)
-          )
-        }
-        onClick={confirm}
-      >
-        确认发动
-      </button>
       <Triggers v={v} unit={unit} ab={ab} close={close} />
-    </Modal>
+    </AbilityDialog>
   )
 }

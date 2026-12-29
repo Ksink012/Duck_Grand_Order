@@ -476,6 +476,22 @@ define('destroy', .195, s => {
   });
 });
 
+define('trueNameOk', .21, s => {
+  s.chord(0, [293.66, 440, 587.33, 739.99], .86, .17, 'brass');
+  s.bell(.066, 880, .95, .105, -.18);
+  s.bell(.154, 1174.66, .82, .083, .18);
+  s.noise(.2, 9500, 4200, .29, .11, { type: 'highpass', pan: -.38, toPan: .42 });
+  [2349, 3520, 2960, 4699].forEach((hz, i) =>
+    s.tone(.21 + i * .046, hz, .36, .034, { pan: i % 2 ? .42 : -.42 }));
+});
+
+define('trueNameFail', .14, s => {
+  s.drum(0, 62, .26, .26);
+  s.tone(0, 131, .24, .12, { wave: 'brass', to: 65, glide: .09 });
+  s.noise(.012, 8400, 2300, .046, .26, { attack: .001 });
+  s.tone(.012, 1810, .032, .075, { to: 640, glide: .02 });
+});
+
 define('encounter', .235, s => {
   s.noise(0, 2400, 9500, .46, .23, { attack: .227, q: .5, pan: -.3, toPan: .26 });
   s.tone(0, 55, .67, .161, { to: 73.42, glide: .24, attack: .16 });

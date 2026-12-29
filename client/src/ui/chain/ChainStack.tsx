@@ -1,8 +1,8 @@
 import { useShortcut } from '../common/useShortcut'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { zh } from '../common/labels'
 import type { BattleView, GameView } from '../../protocol/types'
-import { colorClass, findMyGroup, kindLabel, mine, unitName } from '../common/uiHelpers'
+import { colorClass, findMyGroup, groupName, kindLabel, mine, unitName } from '../common/uiHelpers'
 import { send } from '../common/Controls'
 import { usePresentationStore } from '../../stores/presentation'
 export function ChainStack({ b, v, blocked }: { b: BattleView; v: GameView; blocked: boolean }) {
@@ -10,6 +10,7 @@ export function ChainStack({ b, v, blocked }: { b: BattleView; v: GameView; bloc
   const frames = b.chain?.frames ?? [],
     w = b.chain?.window
   const priority = !!v.me && w?.priorityGroup === v.me
+  const reduced = useReducedMotion()
   const me = findMyGroup(v),
     us = me?.units.u
   const counter =
@@ -24,28 +25,30 @@ export function ChainStack({ b, v, blocked }: { b: BattleView; v: GameView; bloc
           )
       : undefined
   useShortcut((e) => {
-    if (!priority || blocked || e.code !== 'Space') return
+    if (!priority || blocked || e.code !== 'Space' || document.activeElement?.closest('button')) return
     e.preventDefault()
     void send({ type: 'chainPass' })
   })
   if (!frames.length) return null
   return (
-    <aside className={'chain panel stack ' + (priority ? 'legal' : '')}>
-      <b>连锁 · 后进先出</b>
-      <div className="frames">
-        <AnimatePresence mode="popLayout">
+    <aside className="chain panel stack" aria-label="连锁" data-priority={priority}>
+      <header>
+        <b>连锁</b>
+        <small>后进先出</small>
+      </header>
+      <ol className="frames" aria-label="连锁顺序">
+        <AnimatePresence initial={false}>
           {frames.map((f, i) => {
             const negated = f.status === 'negated' || (f.id === active && phase === 'negate')
             const resolving = f.status === 'resolving' || (f.id === active && phase === 'resolve')
             const top = i === frames.length - 1
             return (
-              <motion.div
+              <motion.li
                 key={f.id}
-                layout="position"
-                initial={{ x: 44, opacity: 0 }}
+                initial={reduced ? false : { x: 12, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
-                exit={{ x: -24, opacity: 0 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                exit={reduced ? undefined : { x: -10, opacity: 0 }}
+                transition={{ duration: reduced ? 0 : 0.16, ease: 'easeOut' }}
                 className={
                   colorClass(f.color) +
                   (top ? ' chain-top' : '') +
@@ -53,24 +56,33 @@ export function ChainStack({ b, v, blocked }: { b: BattleView; v: GameView; bloc
                   (negated ? ' negated' : '')
                 }
               >
-                {top && <b className="chain-marker">{resolving ? '结算中' : '栈顶'}</b>}
-                <small>
-                  第 {i + 1} 链 · {kindLabel(f.kind)} · {unitName(v, f.srcUnit)}
-                </small>
-                <div>
-                  {zh(f.name)} {negated && <b className="negate-seal">无效化</b>}
+                <div className="link-heading">
+                  <b className="link-number">#{f.seq ?? i + 1}</b>
+                  <small>{kindLabel(f.kind)}</small>
+                  {(top || resolving) && <b className="chain-marker">{resolving ? '结算中' : '栈顶'}</b>}
                 </div>
-              </motion.div>
+                <strong>{zh(f.name)}</strong>
+                {negated && <b className="negate-seal">无效化</b>}
+                <div className="link-flow">
+                  {unitName(v, f.srcUnit)}
+                  {!!f.targets.length && <> <b>→</b> {f.targets.map((t) => unitName(v, t)).join('、')}</>}
+                </div>
+              </motion.li>
             )
           })}
         </AnimatePresence>
-      </div>
-      {priority && (
-        <>
-          <button className="primary" disabled={blocked} onClick={() => send({ type: 'chainPass' })}>
-            让过优先权（空格）
-          </button>
-          {counter && (
+      </ol>
+      {w && (
+        <footer>
+          <b role="status" key={w.priorityGroup}>
+            {priority ? (blocked ? '请先完成选择' : '轮到你响应') : '等待' + groupName(v, w.priorityGroup) + '响应'}
+          </b>
+          {priority && (
+            <button className="primary" disabled={blocked} onClick={() => send({ type: 'chainPass' })}>
+              让过优先权<kbd>空格</kbd>
+            </button>
+          )}
+          {priority && counter && (
             <button
               disabled={blocked}
               onClick={() => send({ type: 'useKey', use: 'counter', frameId: counter.id })}
@@ -78,7 +90,7 @@ export function ChainStack({ b, v, blocked }: { b: BattleView; v: GameView; bloc
               使用秘钥反制 · {zh(counter.name)}
             </button>
           )}
-        </>
+        </footer>
       )}
     </aside>
   )

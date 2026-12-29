@@ -10,18 +10,15 @@ import { UsurperBuilder } from '../draft/UsurperBuilder'
 import { blankUsurper, loadUsurper, saveUsurper, toEngine } from '../draft/usurper'
 import { chainLabels } from '../hud/TopBar'
 import { RoomSettingsModal } from '../modals/RoomSettingsModal'
-import { ReplayModal } from '../modals/ReplayModal'
-import { MapEditorModal } from './MapEditorModal'
-import { MyCardsPanel } from './MyCardsPanel'
-import { LibraryPanel } from './LibraryPanel'
-import { AccountSecurityModal } from './AccountSecurityModal'
+import { AuthModal } from './AuthModal'
+import { DashboardScreen, Identity, ResumeList } from './DashboardScreen'
 
 function GameJoin({ game }: { game: LobbyGameItem }) {
   const [role, set] = useState<UnitRole>('s')
   const groups: { id: string; name: string }[] = game.groupList ?? []
   const [id, choose] = useState(groups[0]?.id)
   return (
-    <div className="row">
+    <div className="row lobby-listing">
       <strong>{game.name}</strong>
       <small>{phaseLabel(game.phase)}</small>
       <select aria-label="加入组别" value={id} onChange={(e) => choose(e.target.value)}>
@@ -42,31 +39,12 @@ function GameJoin({ game }: { game: LobbyGameItem }) {
     </div>
   )
 }
-function Online({ count }: { count: number }) {
+function Online({ cloud }: { cloud: () => void }) {
   const { account, gmKey, roomsList, gamesList, busy } = auth()
-  const [tab, setTab] = useState<'rooms' | 'cards' | 'library'>('rooms')
   const [roomModal, setRoomModal] = useState(false)
-  const [pwModal, setPwModal] = useState(false)
-  const [name, setName] = useState(''),
-    [pw, password] = useState(''),
-    [key, setKey] = useState(''),
-    [id, setId] = useState('')
+  const [id, setId] = useState('')
   const refresh = () => run(() => remote.refreshLists())
-  useEffect(() => {
-    void run(async () => {
-      await remote.fetchMe()
-      await remote.refreshLists()
-    })
-  }, [])
-  async function createCloudDraft() {
-    const library = await loadSeedLibrary()
-    const cards = Object.values(library.cards)
-    await remote.createSoloDraft({
-      cards,
-      config: { seats: count, packSize: 16, leftover: 'discard', rateWindow: false, manualRounds: false },
-      seats: Array.from({ length: count }, (_, i) => ({ name: i === 0 ? account?.name || '玩家' : 'AI ' + i, bot: i !== 0 })),
-    })
-  }
+  useEffect(() => { void refresh() }, [])
   return (
     <>
       {busy && (
@@ -79,90 +57,10 @@ function Online({ count }: { count: number }) {
           取消连接
         </button>
       )}
-      <div className="segments">
-        <button aria-pressed={tab === 'rooms'} onClick={() => setTab('rooms')}>房间与对局</button>
-        <button aria-pressed={tab === 'cards'} onClick={() => setTab('cards')}>我的卡</button>
-        <button aria-pressed={tab === 'library'} onClick={() => setTab('library')}>素材库</button>
-      </div>
-      {tab === 'cards' ? (
-        <MyCardsPanel />
-      ) : tab === 'library' ? (
-        <LibraryPanel />
-      ) : (
-      <fieldset disabled={busy} className="stack">
-        {account ? (
-          <div className="stack">
-            <div className="row">
-              <b>已登录 · {account.name}</b>
-              <span className="spacer" />
-              <button onClick={() => setPwModal(true)}>修改密码</button>
-              <button onClick={() => run(createCloudDraft)}>云端单人轮抓</button>
-              <button onClick={() => run(() => remote.logout())}>退出登录</button>
-            </div>
-            {(account.games.length > 0 || account.rooms.length > 0) && (
-              <div className="stack">
-                <h3>我的进行中场景</h3>
-                {account.games.map((g) => (
-                  <div className="row" key={g.id}>
-                    <b>{g.name}</b>
-                    <small>
-                      {phaseLabel(g.phase)} · 第 {g.round} 回合
-                    </small>
-                    <span className="spacer" />
-                    <button className="primary" onClick={() => run(() => remote.resumeAccountGame(g))}>
-                      回到对局
-                    </button>
-                  </div>
-                ))}
-                {account.rooms.map((r) => (
-                  <div className="row" key={r.id}>
-                    <b>{r.name}</b>
-                    <small>{phaseLabel(r.phase)}</small>
-                    <span className="spacer" />
-                    <button className="primary" onClick={() => run(() => remote.resumeAccountRoom(r))}>
-                      回到房间
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : (
-          <form
-            className="row"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void run(() => remote.login(name, pw))
-            }}
-          >
-            <input
-              required
-              autoComplete="username"
-              aria-label="账号" placeholder="账号"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <input
-              required
-              autoComplete="current-password"
-              aria-label="密码" placeholder="密码"
-              type="password"
-              value={pw}
-              onChange={(e) => password(e.target.value)}
-            />
-            <button className="primary">登录</button>
-            <button
-              type="button"
-              disabled={!pw || !name}
-              onClick={() => run(() => remote.register(name, pw))}
-            >
-              注册
-            </button>
-          </form>
-        )}
-        <div className="row">
+      <fieldset disabled={busy} className="stack lobby-rooms" aria-label="联机房间">
+        <div className="row lobby-join">
           <input value={id} aria-label="房间号" placeholder="房间号" onChange={(e) => setId(e.target.value.trim())} />
-          <button disabled={!id} onClick={() => run(() => remote.joinRoom(id))}>
+          <button className="primary" disabled={!id} onClick={() => run(() => remote.joinRoom(id))}>
             加入房间
           </button>
           <button onClick={refresh}>刷新列表</button>
@@ -170,7 +68,7 @@ function Online({ count }: { count: number }) {
         <h3>轮抓房间</h3>
         {roomsList.length ? (
           roomsList.map((r) => (
-            <div className="row" key={r.id}>
+            <div className="row lobby-listing" key={r.id}>
               <b>{r.name}</b>
               <small>
                 {phaseLabel(r.phase)} · {r.players}/{r.seats}
@@ -189,31 +87,10 @@ function Online({ count }: { count: number }) {
         ) : (
           <small>暂无公开对局。稍后点击「刷新列表」查看。</small>
         )}
-        <details open={!!gmKey}>
-          <summary>主持人 · 创建房间</summary>
-          {!gmKey ? (
-            <div className="row">
-              <input
-                type="password"
-                aria-label="主持人密钥" placeholder="主持人密钥"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-              />
-              <button disabled={!key} onClick={() => run(() => remote.gmLogin(key))}>
-                主持人登录
-              </button>
-            </div>
-          ) : (
-            <div className="row">
-              <button className="primary" onClick={() => setRoomModal(true)}>创建房间（含魔女模式 / 设置）</button>
-              <button onClick={() => remote.clearGm()}>退出主持</button>
-            </div>
-          )}
-        </details>
+        {account && <button className="lobby-draft" onClick={cloud}>云端单人轮抓</button>}
+        {gmKey && <button className="primary" onClick={() => setRoomModal(true)}>创建房间（含魔女模式 / 设置）</button>}
       </fieldset>
-      )}
       <RoomSettingsModal open={roomModal} onClose={() => setRoomModal(false)} />
-      <AccountSecurityModal open={pwModal} onClose={() => setPwModal(false)} />
     </>
   )
 }
@@ -225,7 +102,6 @@ export function LobbyScreen({
   onQuick: (opts: SoloGameOptions) => void
 }) {
   const { lastChainMode, busy, account } = auth()
-  const [mapsVersion, setMapsVersion] = useState(0)
   const maps = Object.values(getMaps())
   const [mapId, map] = useState(maps.find((m) => m.id === 'chains')?.id ?? maps[0]?.id)
   const [playerCount, count] = useState(4)
@@ -234,9 +110,9 @@ export function LobbyScreen({
   const [online, setOnline] = useState(() => loadLobbyTab() === 'online')
   const [usurper, setUsurper] = useState(loadUsurper)
   const [building, build] = useState(false)
-  const [replayOpen, setReplayOpen] = useState(false)
-  const [editorOpen, setEditorOpen] = useState(false)
-  void mapsVersion
+  const [dashboard, setDashboard] = useState(false)
+  const [login, setLogin] = useState<'account' | 'host' | null>(null)
+  useEffect(() => { void run(() => remote.fetchMe()) }, [])
   const show = (next: boolean) => {
     setOnline(next)
     saveLobbyTab(next ? 'online' : 'solo')
@@ -246,31 +122,54 @@ export function LobbyScreen({
     ? [usurper.name || usurper.title, usurper.arch].filter(Boolean).join(' · ')
     : '默认御主 · 点这里建卡'
   const ready = hasEngines() && !!mapId
+  async function createCloudDraft() {
+    const library = await loadSeedLibrary()
+    const cards = Object.values(library.cards)
+    await remote.createSoloDraft({
+      cards,
+      config: { seats: playerCount, packSize: 16, leftover: 'discard', rateWindow: false, manualRounds: false },
+      seats: Array.from({ length: playerCount }, (_, i) => ({ name: i === 0 ? account?.name || '玩家' : 'AI ' + i, bot: i !== 0 })),
+    })
+  }
+  const cloud = () => void run(createCloudDraft)
+  const authModal = login && <AuthModal host={login === 'host'} close={() => setLogin(null)} />
+  if (dashboard) return (
+    <>
+      <DashboardScreen back={() => setDashboard(false)} login={(host) => setLogin(host ? 'host' : 'account')}
+        cloud={cloud} local={() => { show(false); setDashboard(false) }}
+        mapsChanged={() => {
+          const latest = Object.values(getMaps())
+          if (!latest.some(m => m.id === mapId)) map(latest[0]?.id ?? 'chains')
+        }} />
+      {authModal}
+    </>
+  )
   return (
-    <main className="lobby">
+    <main className="lobby prep">
       <div className="row lobby-tools">
-        {account ? (
-          <>
-            <span className="badge" title={account.name}>账号 · {account.name}</span>
-            <button onClick={() => show(true)}>我的对局</button>
-            <button onClick={() => run(() => remote.logout())}>退出</button>
-          </>
-        ) : (
-          <button onClick={() => show(true)}>登录 / 注册账号</button>
+        <small>{busy ? '正在连接…' : ready ? '本地引擎就绪' : '正在准备战场…'}</small>
+        <span className="spacer" />
+        {account ? <Identity account={account} /> : <button onClick={() => setLogin('account')}>登录 / 注册</button>}
+        <button onClick={() => setDashboard(true)}>{account ? '个人控制台' : '藏馆工作台'}</button>
+        {account && <button onClick={() => run(() => remote.logout())}>退出</button>}
+      </div>
+      <section className="lobby-crest">
+        <header className="brand">
+          <h1>时缝之战</h1>
+          <span>圣杯杀</span>
+        </header>
+        {account && account.games.length + account.rooms.length > 0 && (
+          <div className="resume-strip"><ResumeList account={account} /></div>
         )}
-      </div>
-      <div className="brand">
-        <h1>时缝之战</h1>
-        <span>圣杯杀</span>
-      </div>
-      <section className="lobby-panel panel stack">
-        <div className="row">
-          <h2>{online ? '联机大厅' : '快速单人对局'}</h2>
-          <span className="spacer" />
-          {online ? <button onClick={() => show(false)}>返回单人</button> : <small>本地引擎</small>}
+      </section>
+      <section className="lobby-panel lobby-dock panel stack" aria-labelledby="lobby-mode">
+        <header className="row lobby-heading"><h2 id="lobby-mode">准备开战</h2></header>
+        <div className="segments lobby-tabs" role="group" aria-label="开战方式">
+          <button aria-pressed={!online} onClick={() => show(false)}>单人开战</button>
+          <button aria-pressed={online} onClick={() => show(true)}>联机房间</button>
         </div>
         {online ? (
-          <Online count={playerCount} />
+          <Online cloud={cloud} />
         ) : (
           <>
             <label className="setting">
@@ -283,7 +182,7 @@ export function LobbyScreen({
                 ))}
               </select>
             </label>
-            <div className="setting">
+            <div className="setting" role="group" aria-label="人数">
               人数
               <div className="segments">
                 {[2, 3, 4, 5, 6].map((n) => (
@@ -293,7 +192,7 @@ export function LobbyScreen({
                 ))}
               </div>
             </div>
-            <div className="setting">
+            <div className="setting" role="group" aria-label="操控">
               操控
               <div className="segments">
                 {(['su', 's', 'u'] as const).map((m, i) => (
@@ -303,7 +202,7 @@ export function LobbyScreen({
                 ))}
               </div>
             </div>
-            <div className="setting">
+            <div className="setting" role="group" aria-label="连锁">
               连锁
               <div className="segments">
                 {(Object.keys(chainLabels) as ChainMode[]).map((k) => (
@@ -319,21 +218,16 @@ export function LobbyScreen({
                 {usurperName}
               </button>
             </div>
-            <button
-              className="primary start"
-              disabled={busy || !ready}
-              onClick={() => onQuick({ ...opts, usurper: usurper ? toEngine(usurper) : undefined })}
-            >
-              {!ready ? '引擎未就绪' : busy ? '筹备中…' : '选择落点'}
-            </button>
-            <div className="secondary">
-              <button disabled={!ready || busy} onClick={() => onDraft(opts)}>
-                本地单人轮抓
+            <footer className="lobby-actions stack">
+              <button
+                className="primary start"
+                disabled={busy || !ready}
+                onClick={() => onQuick({ ...opts, usurper: usurper ? toEngine(usurper) : undefined })}
+              >
+                {!ready ? '引擎未就绪' : busy ? '筹备中…' : '选择落点'}
               </button>
-              <button disabled={busy} onClick={() => show(true)}>
-                联机大厅
-              </button>
-            </div>
+              <button disabled={!ready || busy} onClick={() => onDraft(opts)}>本地单人轮抓</button>
+            </footer>
           </>
         )}
       </section>
@@ -355,24 +249,7 @@ export function LobbyScreen({
           </div>
         </Modal>
       )}
-      <nav className="row" aria-label="辅助入口">
-        <button onClick={() => setReplayOpen(true)}>战绩与回放</button>
-        <button onClick={() => setEditorOpen(true)}>地图编辑器</button>
-        <a href="review.html">轮抓回顾</a>
-        <a href="deduce.html">轮抓推演</a>
-        <a href="/legacy">旧版界面</a>
-      </nav>
-      {replayOpen && <ReplayModal initialTab="stats" close={() => setReplayOpen(false)} />}
-      {editorOpen && (
-        <MapEditorModal
-          close={() => setEditorOpen(false)}
-          onMapsChanged={() => {
-            setMapsVersion((n) => n + 1)
-            const latest = Object.values(getMaps())
-            if (!latest.some((m) => m.id === mapId)) map(latest[0]?.id ?? 'chains')
-          }}
-        />
-      )}
+      {authModal}
     </main>
   )
 }

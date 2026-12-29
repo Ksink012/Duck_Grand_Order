@@ -438,6 +438,9 @@
         if (sdef.asCard && !s.passive) s.card = true; // 只能当牌打出，没有主动使用
         if (sdef.active === R.segs.indexOf(s)) { s.passive = false; s.free = true; }
         if (sdef.segFix && s.i === sdef.segFix.i) { s.card = false; delete s.cardFx; s.passive = false; s.free = !!sdef.segFix.free; s.cost = Object.assign({}, sdef.segFix.cost); }
+        // 衍生牌的手牌上限、形态的颜色与触发说明都没有独立的发动时机。
+        if (R.copies && !s.card && (/^本卡牌每\d+张占用\d+手牌上限/.test(s.text) ||
+            (s.form && /^该卡牌获得.色/.test(s.text) && !s.cost && !s.cd))) s.passive = true;
         if (sdef.gen) s.parts.forEach(p => { p.fx = []; });
         if (sdef.pick && !s.passive && !s.card) { s.pick = sdef.pick; s.parts.forEach(p => { p.fx = []; }); }
         if (s.card && sdef.use && R.segs.indexOf(s) === sdef.seg) { s.use = true; if (sdef.pick) s.pick = sdef.pick; } // 手里有这张牌时可以发动效果，界面给「使用」按钮

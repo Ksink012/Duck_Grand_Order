@@ -1,4 +1,9 @@
 import * as T from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import type {
   ActorClip, ActorRendererMode, GameView, MapDef, ScreenPos, StageActorSpec, StageAPI, StageMode, VfxSpec,
 } from '../protocol/types'
@@ -53,6 +58,15 @@ function roster(view: GameView | null) {
 export class Stage implements StageAPI {
   private readonly scene = new T.Scene()
   private readonly renderer?: T.WebGLRenderer
+  private readonly motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+  private reduced = this.motion?.matches ?? false
+  private room?: RoomEnvironment
+  private pmrem?: T.PMREMGenerator
+  private envRT?: T.WebGLRenderTarget
+  private composer?: EffectComposer
+  private renderPass?: RenderPass
+  private bloom?: UnrealBloomPass
+  private output?: OutputPass
   private readonly rig = new CameraRig()
   private readonly bridge: CoordinateBridge
   private readonly battleGroup = new T.Group()
@@ -89,6 +103,9 @@ export class Stage implements StageAPI {
     if (this.renderer) {
       const canvas = this.renderer.domElement
       this.renderer.outputColorSpace = T.SRGBColorSpace
+      this.renderer.toneMapping = T.ACESFilmicToneMapping
+      this.renderer.toneMappingExposure = 1.08
+      this.setupLighting(this.renderer)
       canvas.style.cssText = 'display:block;width:100%;height:100%'
       container.appendChild(canvas)
       this.scenery = new Scenery()
@@ -107,7 +124,55 @@ export class Stage implements StageAPI {
       this.observer.observe(container)
     }
     window.addEventListener('resize', this.resize)
+    this.motion?.addEventListener('change', this.motionChanged)
+    document.addEventListener('visibilitychange', this.visibilityChanged)
     if (this.renderer) this.raf = requestAnimationFrame(this.tick)
+  }
+
+  private motionChanged = () => { this.reduced = this.motion?.matches ?? false }
+  private visibilityChanged = () => { this.previous = 0 }
+
+  private setupLighting(renderer: T.WebGLRenderer) {
+    if (!renderer.extensions.has('EXT_color_buffer_float') &&
+        !renderer.extensions.has('EXT_color_buffer_half_float')) return
+    let target: T.WebGLRenderTarget | undefined
+    try {
+      this.room = new RoomEnvironment()
+      this.pmrem = new T.PMREMGenerator(renderer)
+      this.envRT = this.pmrem.fromScene(this.room)
+      this.scene.environment = this.envRT.texture
+      this.scene.environmentIntensity = 0.65
+
+      target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType })
+      this.composer = new EffectComposer(renderer, target)
+      this.renderPass = new RenderPass(this.scene, this.rig.active)
+      this.bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.34, 0.32, 0.94)
+      this.output = new OutputPass()
+      this.composer.addPass(this.renderPass)
+      this.composer.addPass(this.bloom)
+      this.composer.addPass(this.output)
+    } catch (error) {
+      if (!this.composer) target?.dispose()
+      this.disablePost(renderer, error)
+    }
+  }
+
+  private disposePost() {
+    this.renderPass?.dispose()
+    // r175 omits this material from UnrealBloomPass.dispose().
+    this.bloom?.materialHighPassFilter.dispose()
+    this.bloom?.dispose()
+    this.output?.dispose()
+    this.composer?.dispose() // owns both the supplied target and its clone
+    this.composer = this.renderPass = this.bloom = this.output = undefined
+  }
+
+  private disablePost(renderer: T.WebGLRenderer, error: unknown) {
+    renderer.setRenderTarget(null)
+    renderer.autoClear = true
+    renderer.toneMapping = T.ACESFilmicToneMapping
+    this.disposePost()
+    console.warn('HDR pipeline unavailable. Rendering directly.', error)
   }
 
   private mapInsets: [number, number] = [44, 0]
@@ -117,15 +182,27 @@ export class Stage implements StageAPI {
     const css = this.container.ownerDocument?.defaultView?.getComputedStyle(this.container)
     this.rig.setBattleInsets((parseFloat(css?.getPropertyValue('--bar') ?? '') || 44) + 116,
       parseFloat(css?.getPropertyValue('--rail') ?? '') || 216)
-    this.renderer?.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    this.renderer?.setPixelRatio(dpr)
     this.renderer?.setSize(this.width, this.height, false)
+    if (this.composer && this.renderer) {
+      try {
+        this.composer.setPixelRatio(dpr)
+        this.composer.setSize(Math.max(1, this.width), Math.max(1, this.height))
+        this.bloom?.resolution.set(Math.max(1, this.width), Math.max(1, this.height))
+      } catch (error) { this.disablePost(this.renderer, error) }
+    }
     this.rig.update(0, this.width, this.height)
   }
 
   private tick = (now: number) => {
     if (this.disposed || !this.renderer) return
     this.raf = requestAnimationFrame(this.tick)
-    const dt = this.previous ? Math.max(0, (now - this.previous) / 1000) : 0
+    if (document.hidden) {
+      this.previous = 0
+      return
+    }
+    const dt = this.previous ? Math.min(0.05, Math.max(0, (now - this.previous) / 1000)) : 0
     this.previous = now
     this.rig.update(dt, this.width, this.height)
     if (this.mode === 'lobby') this.scenery?.updateLobby(dt)
@@ -139,6 +216,13 @@ export class Stage implements StageAPI {
     if (this.fade < 1) {
       this.fade = Math.min(1, this.fade + dt * 3)
       this.renderer.domElement.style.opacity = String(1 - 0.55 * (1 - this.fade) ** 3)
+    }
+    if ((this.mode === 'battle' || this.mode === 'lobby') && !this.reduced && this.composer && this.renderPass) {
+      this.renderPass.camera = this.rig.active
+      try {
+        this.composer.render(dt)
+        return
+      } catch (error) { this.disablePost(this.renderer, error) }
     }
     this.renderer.render(this.scene, this.rig.active)
   }
@@ -270,7 +354,13 @@ export class Stage implements StageAPI {
     const ground = ['magicCircle', 'shockwave', 'holyPillar'].includes(spec.kind)
     const node = spec.nodeId && this.mapStage?.getNodeWorldPos(spec.nodeId)
     const to = node || (target ? ground ? target.group.position.clone() : target.getAnchor() : new T.Vector3())
-    if (this.mode === 'map') to.z += 0.3
+    if (this.mode === 'map') {
+      if (!node && (spec.kind === 'trueNameReveal' || spec.kind === 'trueNameReject')) {
+        const { x, y } = this.rig.ortho.position
+        to.set(x, y, 0)
+      }
+      to.z += 0.3
+    }
     else if (ground) to.y += 0.04
     else to.z += 0.58
     this.effects.play(spec, source ? source.getAnchor() : to, to, this.mode === 'map')
@@ -286,7 +376,7 @@ export class Stage implements StageAPI {
     if (p) this.rig.focus(p.x, p.y - p.z * Math.tan(this.mode === 'battle' ? tilt : 0))
   }
 
-  cameraShake(intensity: number) { this.rig.shake(intensity) }
+  cameraShake(intensity: number) { if (!this.reduced) this.rig.shake(intensity) }
   cameraUltimate(unitRef: string, durationMs?: number): Promise<void> {
     const p = this.anchor(unitRef)
     return p && this.renderer && !this.disposed ? this.rig.dollyUltimate(p, durationMs) : Promise.resolve()
@@ -382,6 +472,8 @@ export class Stage implements StageAPI {
     if (this.renderer) cancelAnimationFrame(this.raf)
     this.observer?.disconnect()
     window.removeEventListener('resize', this.resize)
+    this.motion?.removeEventListener('change', this.motionChanged)
+    document.removeEventListener('visibilitychange', this.visibilityChanged)
     this.rig.restore()
     this.nodeListeners.clear()
     this.actorListeners.clear()
@@ -391,6 +483,12 @@ export class Stage implements StageAPI {
     for (const ref of this.actors.keys()) this.releaseActor(ref)
     this.layout.clear()
     this.effects.dispose()
+    this.scenery?.dispose()
+    this.disposePost()
+    this.scene.environment = null
+    this.envRT?.dispose()
+    this.pmrem?.dispose()
+    this.room?.dispose()
     disposeTree(this.scene)
     this.renderer?.dispose()
     this.renderer?.domElement.remove()

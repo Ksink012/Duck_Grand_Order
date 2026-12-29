@@ -9,12 +9,36 @@ import { isTurnNotifyEnabled, setTurnNotifyEnabled } from '../../runtime/turnNot
 import { getMaps } from '../../runtime/engineBridge'
 import { useInteractionStore as ui } from '../../stores/interaction'
 import { usePresentationStore } from '../../stores/presentation'
-import { findMyBattle, findMyGroup, phaseLabel, roleName } from '../common/uiHelpers'
+import { currentGroup, findMyBattle, findMyGroup, groupName, phaseLabel, roleName, targetOf } from '../common/uiHelpers'
 import { useShortcut } from '../common/useShortcut'
 import { run } from '../common/Controls'
 import { LogDrawer } from '../modals/LogDrawer'
+import { useAuthoritativeStore } from '../../stores/authoritative'
+
+export const isDebugMode = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')
 export const chainLabels: Record<ChainMode, string> = { auto: '自动', strict: '严格', off: '关闭' }
+
+function turnLabel(v: GameView, battle: ReturnType<typeof findMyBattle>) {
+  const cue = (id: string, verb: string) => id === v.me ? '我方' + verb : verb + ' · ' + groupName(v, id)
+  if (v.phase === 'battle' && battle && !battle.over) {
+    const priority = battle.chain?.window?.priorityGroup
+    if (priority) return cue(priority, '响应')
+    const target = targetOf(battle.pending)
+    if (target) return cue(target.split(':')[0], '应对')
+    if (battle.chain?.resolving || battle.chain?.frames.length) return '连锁结算'
+    const turn = currentGroup(battle)
+    if (turn) return cue(turn, '行动')
+  }
+  const me = findMyGroup(v)
+  if (v.phase === 'action' && me?.alive) {
+    if (me.submitted) return '已提交'
+    if (!me.engaged && me.ap) return '我方行动'
+  }
+  return ['answer', 'encounter', 'over'].includes(v.phase) ? phaseLabel(v.phase) : ''
+}
+
 export function TopBar({ v }: { v: GameView }) {
+  const mode = useAuthoritativeStore((s) => s.mode)
   const { speed, setSpeed, isAnimating, sfxEnabled, sfxVolume } = usePresentationStore()
   const { setStageLabOpen, setLogOpen, setGmDrawerOpen, setReplayOpen, setShortcutHelpOpen } = ui.getState()
   const logOpen = ui((s) => s.logOpen)
@@ -29,6 +53,7 @@ export function TopBar({ v }: { v: GameView }) {
   const me = findMyGroup(v)
   const playerName = zh(me?.name ?? '主持席')
   const battle = findMyBattle(v)
+  const turn = turnLabel(v, battle)
   const hasChainPriority = !!battle?.chain?.window
   const inBattle = !!battle && (v.phase === 'battle' || (battle.over && ['end', 'over'].includes(v.phase)))
   useShortcut((e) => {
@@ -41,7 +66,7 @@ export function TopBar({ v }: { v: GameView }) {
     } else if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
       e.preventDefault()
       setShortcutHelpOpen(!shortcutHelpOpen)
-    } else if (e.code === 'Space' && inBattle && isAnimating && !hasChainPriority) {
+    } else if (e.code === 'Space' && inBattle && isAnimating && !hasChainPriority && !document.activeElement?.closest('button')) {
       e.preventDefault()
       director.skip()
     }
@@ -57,31 +82,30 @@ export function TopBar({ v }: { v: GameView }) {
           <span className="badge">{me.bot && !me.bot.u && !me.bot.s ? '双控' : roleName(v.role)}</span>
         )}
       </div>
-      <div className="row track">
-        <b>第 {v.round} 回合</b>
+      <div className="row track" role="group" aria-label="回合与阶段">
+        <b className="round-plate">第 {v.round} 回合</b>
         {['prep', 'action', 'preparation', 'battle', 'end'].map((k) => (
-          <span className={k === phase ? 'current' : ''} aria-current={k === phase ? 'step' : undefined} key={k}>
+          <span className={k === phase ? 'phase-step current' : 'phase-step'} aria-current={k === phase ? 'step' : undefined} key={k}>
             {phaseLabel(k)}
           </span>
         ))}
+        <strong className="turn-state" role="status" title={turn}>{turn}</strong>
         {chain && <span className="badge" title={chain}>锁链 · {chain}</span>}
       </div>
       <div className="row tools">
         <div className="row" role="group" aria-label="连锁与动画">
-          <label>
-            连锁{' '}
-            <select
-              value={v.chainMode}
-              onChange={(e) => run(() => setChainMode(e.target.value as ChainMode))}
-            >
-              {Object.entries(chainLabels).map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
+          {(v.gm || mode === 'local') && (
+            <div className="choice-group segments" role="group" aria-label="连锁">
+              <span>连锁</span>
+              {(Object.keys(chainLabels) as ChainMode[]).map((k) => (
+                <button type="button" key={k} className="choice-btn"
+                  aria-pressed={v.chainMode === k} onClick={() => run(() => setChainMode(k))}>
+                  {chainLabels[k]}
+                </button>
               ))}
-            </select>
-          </label>
-          <button onClick={() => setSpeed(speed === 1 ? 2 : 1)}>{speed} 倍速</button>
+            </div>
+          )}
+          <button aria-label={`动画速度 ${speed} 倍`} onClick={() => setSpeed(speed === 1 ? 2 : 1)}>{speed}×</button>
           <button disabled={!isAnimating} onClick={() => director.skip()}>
             跳过动画
           </button>
@@ -114,7 +138,7 @@ export function TopBar({ v }: { v: GameView }) {
           <button aria-pressed={shortcutHelpOpen} onClick={() => setShortcutHelpOpen(!shortcutHelpOpen)}>
             快捷键
           </button>
-          <button onClick={() => setStageLabOpen(true)}>舞台演练</button>
+          {(v.gm || isDebugMode()) && <button onClick={() => setStageLabOpen(true)}>舞台演练</button>}
           {v.gm && <button onClick={() => setGmDrawerOpen(true)}>主持席</button>}
           {me && (
             <button aria-pressed={trueNameOpen} onClick={() => ui.getState().setTrueNameOpen(!trueNameOpen)}>
