@@ -1,0 +1,144 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { zh } from '../common/labels'
+import type { CardView, GameView, UnitRole } from '../../protocol/types'
+import { act } from '../../runtime/sessionController'
+import { useAuthoritativeStore } from '../../stores/authoritative'
+import { colorClass, colorLabel, kindLabel, readableError, roleName, roles, toggle } from './uiHelpers'
+
+export async function run(task: () => unknown) {
+  const store = useAuthoritativeStore.getState()
+  store.setError(null)
+  try {
+    await task()
+    return !useAuthoritativeStore.getState().error
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') return false
+    store.setError(readableError(e))
+    return false
+  }
+}
+export const send = (action: Record<string, unknown>) => run(() => act(action))
+// A native modal makes the rest of the page inert. Keep the single global alert reachable.
+export const ToastHost = createContext<(el: HTMLDialogElement | null) => void>(() => {})
+export function Modal({
+  title,
+  children,
+  close,
+  side = false,
+  blocking = !side,
+  peek = false,
+}: {
+  title: string
+  children: ReactNode
+  close?: () => void
+  side?: boolean
+  blocking?: boolean
+  peek?: boolean
+}) {
+  const [hidden, hide] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const setHost = useContext(ToastHost)
+  useEffect(() => {
+    const el = dialog.current
+    if (!el || hidden) return
+    if (blocking) {
+      el.showModal()
+      setHost(el)
+    } else el.show()
+    return () => {
+      el.close()
+      if (blocking) setHost(document.querySelector('dialog:modal'))
+    }
+  }, [hidden, blocking, setHost])
+  if (hidden)
+    return (
+      <button className="resume primary" onClick={() => hide(false)}>
+        继续处理 · {title}
+      </button>
+    )
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={title}
+      className={side ? 'drawer' : ''}
+      onClick={(e) => {
+        if (close && e.target === dialog.current) close()
+      }}
+      onCancel={(e) => {
+        e.preventDefault()
+        if (close) close()
+        else if (peek) hide(true)
+      }}
+    >
+      <header className="row">
+        <h2>{zh(title)}</h2>
+        <span className="spacer" />
+        {peek && <button onClick={() => hide(true)}>先看看局面</button>}
+        {close && <button onClick={close}>关闭</button>}
+      </header>
+      <div className="dialog-body stack">{children}</div>
+    </dialog>
+  )
+}
+export function RoleSwitch({ role, onChange }: { role: UnitRole; onChange: (r: UnitRole) => void }) {
+  return (
+    <div className="segments">
+      {roles.map((k) => (
+        <button key={k} aria-pressed={role === k} onClick={() => onChange(k)}>
+          {roleName(k)}
+        </button>
+      ))}
+    </div>
+  )
+}
+export function CardText({ card: c }: { card: CardView }) {
+  return (
+    <>
+      <strong>{zh(c.name)}</strong>
+      <small>
+        {colorLabel(c.color)} · {kindLabel(c.kind)}
+        {c.dmg != null ? ' · 伤害 ' + c.dmg : ''}
+      </small>
+      <span>
+        {zh(c.text || c.body || c.desc || c.loc || (c.kind === 'base' ? '用于攻击或响应。' : ''))}
+      </span>
+    </>
+  )
+}
+export function Cards({
+  v,
+  ids,
+  selected,
+  onChange,
+  max = Infinity,
+  legal = () => true,
+}: {
+  v: GameView
+  ids: string[]
+  selected: string[]
+  onChange: (s: string[]) => void
+  max?: number
+  legal?: (c: CardView) => boolean
+}) {
+  return (
+    <div className="cards">
+      {ids.map((id) => {
+        const c = v.cards[id],
+          on = selected.includes(id)
+        return (
+          c && (
+            <button
+              className={'paper ' + colorClass(c.color)}
+              key={id}
+              aria-pressed={on}
+              disabled={!legal(c) || (!on && selected.length >= max && max !== 1)}
+              onClick={() => onChange(max === 1 && !on ? [id] : toggle(selected, id))}
+            >
+              <CardText card={c} />
+            </button>
+          )
+        )
+      })}
+    </div>
+  )
+}

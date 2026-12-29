@@ -1,0 +1,48 @@
+:root {
+  color-scheme: dark;
+  --table: #1b1517;
+  --ink: #21191c;
+  --deep: #161012;
+  --paper: #efe8dc;
+  --print: #1f1715;
+  --seal: #b8352a;
+  --brass: #c6a04b;
+  --text: #efe8dc;
+  --bronze: #9b8b76;
+  --line: #675136;
+  --fine: #453732;
+  --gold: #e4c582;
+  --display: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
+  --body: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --grain:
+    radial-gradient(ellipse at 30% 10%, #fff8 0, transparent 70%),
+    repeating-linear-gradient(8deg, #53341008 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(98deg, #63462206 0 1px, transparent 1px 7px);
+  --rail: 216px;
+  --bar: 44px;
+}
+.color-r {
+  --stripe: #b8352a;
+}
+.color-g {
+  --stripe: #3c7a57;
+}
+.color-b {
+  --stripe: #376696;
+}
+.color-none,
+.color-unknown {
+  --stripe: #8e8274;
+}
+.color-rainbow {
+  --stripe: #c6a04b;
+}
+.color-white {
+  --stripe: #fff;
+}
+.color-black {
+  --stripe: #161012;
+}
+.strip {
+  border-top: 5px solid var(--stripe, #8e8274);
+}

@@ -59,6 +59,9 @@ function loadPage(file) {
   return page;
 }
 const INDEX = loadPage(CFG.index);
+const DIST_DIR = path.join(ROOT, 'client', 'dist');
+const DIST_INDEX_FILE = path.join(DIST_DIR, 'index.html');
+const DIST_INDEX = fs.existsSync(DIST_INDEX_FILE) ? loadPage(DIST_INDEX_FILE) : null;
 const REVIEW = loadPage(path.join(path.dirname(CFG.index), 'review.html'));
 const DEDUCE = loadPage(path.join(path.dirname(CFG.index), 'deduce.html'));
 
@@ -875,7 +878,7 @@ function pumpBots(game, delay) {
         changed = true;
         game.botSteps = (game.botSteps || 0) + 1;
         if (game.botSteps > 5000) { console.warn('AI步数过多，暂停', game.id); break; } // 防死循环
-        if (humans.some(h => Gm.botTouches(g, r, h))) { next = r.type === 'attack' ? 1300 : 900; break; }
+        if (humans.some(h => Gm.botTouches(g, r, h))) { next = r.type === 'attack' ? 1200 : 950; break; }
         continue;
       }
       if (game.solo && g.phase === 'end') { try { Gm.act(g, { gm: true }, { type: 'advance' }); changed = true; continue; } catch (e) { /* */ } }
@@ -1229,6 +1232,7 @@ const routes = {
     const pool = shuffled(libCards.filter(c => !c.location)).slice(0, 40).map(item);
     const prizes = libCards.filter(c => c.location).map(c => ({ ...item(c), location: c.location }));
     const g = Gm.newGame({ id: shortId('G'), name: '小对战', mapId, groups, prizes, pool });
+    if (['off', 'auto', 'strict'].includes(b.chainMode)) g.chainMode = b.chainMode;
     g.groups.forEach((x, i) => { x.bot = i === 0 ? { s: !mode.includes('s'), u: !mode.includes('u') } : { s: true, u: true }; });
     g.solo = { group: 'g0', roles: mode.split('') };
     Gm.act(g, { gm: true }, { type: 'start' });
@@ -1393,6 +1397,7 @@ const routes = {
     const us = cleanUsurper(b.usurper); if (us) used[0].usurper = us;
     const mapId = Gm.MAPS[b.mapId] ? b.mapId : 'chains';
     const g = Gm.newGame({ id: shortId('G'), name: '单人对战', mapId, groups: used, prizes, pool: pool.concat(order.slice(n).flatMap(x => x.servant.abilities.filter(a => a.type !== 'class'))) });
+    if (['off', 'auto', 'strict'].includes(b.chainMode)) g.chainMode = b.chainMode;
     g.groups.forEach((x, i) => { x.bot = i === 0 ? { s: !mode.includes('s'), u: !mode.includes('u') } : { s: true, u: true }; });
     g.solo = { group: 'g0', roles: mode.split('') };
     Gm.act(g, { gm: true }, { type: 'start' });
@@ -1417,6 +1422,7 @@ const routes = {
     const { groups, pool, prizes } = Gm.groupsFromDraft(d, null, crypto.randomInt(1e6));
     const botSeats = d.seats.filter(s => s.kept).map(s => s.bot);
     const g = Gm.newGame({ id: shortId('G'), name: str(b.name, 40) || '时缝之战', groups, pool, prizes });
+    if (['off', 'auto', 'strict'].includes(b.chainMode)) g.chainMode = b.chainMode;
     g.groups.forEach((x, i) => { if (botSeats[i]) x.bot = { s: true, u: true }; }); // 轮抓时的AI座位，对局里也由AI操作
     const game = { id: g.id, name: g.name, private: false, owner: null, host: room.host || null, room: room.id, state: g, tokens: {}, players: {}, solo: null, createdAt: Date.now() };
     // 房间里入座的人自动分到自己抓的那一组（幻身和篡者都能操作；队友可以之后用「加入对局」接手其中一个角色）
@@ -1498,9 +1504,44 @@ function servePage(req, res, page) {
   if (/\bgzip\b/.test(ae)) { headers['Content-Encoding'] = 'gzip'; res.writeHead(200, headers); return res.end(req.method === 'HEAD' ? undefined : page.gz); }
   res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : page.raw);
 }
-function serveIndex(req, res) { return servePage(req, res, INDEX); }
+function serveIndex(req, res) { return servePage(req, res, DIST_INDEX || INDEX); }
+function serveLegacy(req, res) { return servePage(req, res, INDEX); }
 function serveReview(req, res) { return servePage(req, res, REVIEW); }
 function serveDeduce(req, res) { return servePage(req, res, DEDUCE); }
+
+// 静态文件通用加载（只认白名单扩展名，防路径穿越）
+const STATIC_TYPES = {
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
+  '.wasm': 'application/wasm',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+};
+const ENGINE_DIR = path.join(ROOT, 'engine');
+const APP_ASSETS_DIR = path.join(DIST_DIR, 'app-assets');
+function serveSafeDir(req, res, baseDir, relUrl, cacheControl) {
+  let clean; try { clean = decodeURIComponent(relUrl); } catch (e) { clean = relUrl; }
+  const normalized = path.normalize(clean).replace(/^(\.\.[/\\])+/, '').replace(/^[/\\]+/, '');
+  const full = path.resolve(baseDir, normalized);
+  if (!full.startsWith(path.resolve(baseDir) + path.sep)) { res.writeHead(403); return res.end(); }
+  const type = STATIC_TYPES[path.extname(full).toLowerCase()];
+  if (!type) { res.writeHead(404); return res.end(); }
+  let raw; try { raw = fs.readFileSync(full); } catch (e) { res.writeHead(404); return res.end(); }
+  const etag = '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"';
+  const headers = { 'Content-Type': type, 'Cache-Control': cacheControl, 'ETag': etag, 'X-Content-Type-Options': 'nosniff' };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+  res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : raw);
+}
 
 // 静态素材（地图底图、职阶图标）：启动时读进内存，只认白名单扩展名，不能跳出 assets 目录
 const ASSET_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
@@ -1527,8 +1568,11 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
   try {
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/' || p === '/index.html')) return serveIndex(req, res);
+    if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/legacy' || p === '/legacy.html')) return serveLegacy(req, res);
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/review' || p === '/review.html')) return serveReview(req, res);
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/deduce' || p === '/deduce.html')) return serveDeduce(req, res);
+    if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/app-assets/')) return serveSafeDir(req, res, APP_ASSETS_DIR, p.slice('/app-assets/'.length), 'public, max-age=31536000, immutable');
+    if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/engine/')) return serveSafeDir(req, res, ENGINE_DIR, p.slice('/engine/'.length), 'no-cache');
     if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/assets/')) return serveAsset(req, res, p);
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     const ctx = { req, res, ip: clientIp(req) };

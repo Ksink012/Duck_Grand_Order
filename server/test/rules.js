@@ -857,4 +857,62 @@ const convert = g => Gm.act(g, P(g, 1), { type: 'choose', id: g.asks.find(k => k
   assert.ok(!g.wait && !g.strikes.length); assert.strictEqual(g.phase, 'encounter');
   console.log('✓ 行动点内的场外攻击响应完成后自动进入遭遇');
 }
+{
+  const { g, b, p, q, s, t } = duel(['天灾乐章·天地合']);
+  const id = s.hand.find(x => g.cards[x]?.name === '天灾乐章·天地合') || s.deck.find(x => g.cards[x]?.name === '天灾乐章·天地合') || (() => { const nid = 'c' + (g.nextId++); g.cards[nid] = { id: nid, name: '天灾乐章·天地合', color: 'none', kind: 'ability', abilityId: s.abilities[0].id }; return nid; })();
+  s.hand = s.hand.filter(x => x !== id); s.deck = [id, ...s.deck.filter(x => x !== id)];
+  Gm.draw(g, s, 1);
+  Gm.act(g, P(g, 0), { type: 'choose', id: g.asks[0].id, pick: ['b'] });
+  assert.ok(b.pending && Array.isArray(b.pending.queue), '只有1个合法目标时应直接发起攻击');
+  assert.strictEqual(b.pending.queue.join(','), t.ref, '敌方幻身存活时天灾乐章不能指定受保护的篡者');
+  take(g);
+  t.dead = true; t.hp = 0;
+  s.discard = s.discard.filter(x => x !== id);
+  s.deck = [id, ...s.deck.filter(x => x !== id)];
+  Gm.draw(g, s, 1);
+  Gm.act(g, P(g, 0), { type: 'choose', id: g.asks[0].id, pick: ['b'] });
+  assert.ok(b.pending && Array.isArray(b.pending.queue), '敌方幻身退场后应直接对篡者发起攻击');
+  assert.strictEqual(b.pending.queue.join(','), q.units.u.ref, '敌方幻身退场后应允许指定敌方篡者');
+  console.log('✓ 天灾乐章·天地合遵守御主保护（敌方幻身退场后解除）');
+}
+{
+  const { g, b, p, q, t } = duel();
+  t.abilities.push({ id: 'swift1', name: '迅捷技', fx: { segs: [{ swift: true, parts: [] }] } });
+  t.abilities.push({ id: 'free1', name: '自由技', fx: { segs: [{ free: true, parts: [] }] } });
+  b.cur = 0;
+  assert.throws(() => Gm.act(g, P(g, 1), { type: 'useAbility', unit: 's', abilityId: 'swift1', actions: 0 }), /还没轮到你们/);
+  Gm.act(g, P(g, 1), { type: 'useAbility', unit: 's', abilityId: 'free1', actions: 0 });
+  console.log('✓ 战斗阶段仅[自由]能力可在对手回合使用，[迅捷]仍须轮到自己');
+}
+{
+  const { g, b, q } = duel();
+  b.round = 3; b.started = true; q.units.u.keys = 1;
+  const dest = Gm.viewFor(g, q.id, 'u').keyDests[0];
+  Gm.act(g, P(g, 1), { type: 'useKey', use: 'move', to: dest });
+  assert.ok(b.over && b.endRound === 3 && /消耗秘钥强制撤退/.test(b.why), '记录战斗结束原因和轮次');
+  assert.ok(b.summary && b.summary.leavers.length === 1 && b.summary.leavers[0].how === '消耗秘钥强制撤退', '记录秘钥撤退方');
+  assert.ok(!('to' in b.summary.leavers[0]), '结算摘要不泄露撤退目的地');
+  console.log('✓ 战斗结束记录原因、轮次与参战摘要（秘钥撤退不泄露目的地）');
+}
+{
+  const rsDef = R.classes.find(x => x.id === 'Archer').abilities.find(x => x.name === '远距射击');
+  const g = Gm.newGame({ seed: 7, mapId: 'chains', pool: [], groups: ['Archer', 'Target'].map((n, i) => ({ name: n, start: '', servant: { trueName: n, cls: i === 0 ? 'Archer' : 'Saber', attrs: { str: 2, end: 2, agi: 2, mag: 2, luk: 2 }, tactic: { r: 8, g: 8, b: 8 }, abilities: i === 0 ? [{ name: rsDef.name, body: rsDef.text, type: 'class' }] : [] }, usurper: { name: 'u' } })) });
+  Gm.act(g, { gm: true }, { type: 'start' });
+  g.groups.forEach(x => { x.pendingDiscard = {}; });
+  Gm.act(g, { gm: true }, { type: 'advance' });
+  const [p, q] = g.groups;
+  const near = Gm.adjMoves(g, p.loc, p)[0].to;
+  q.loc = near;
+  const c = give(g, p.units.s, 'r');
+  submit(g, 0, { kind: 'scout', target: near }); submit(g, 1);
+  assert.ok((g.asks || []).length === 1 && g.asks[0].name === '远距射击', '侦查命中后触发远距射击');
+  assert.strictEqual(g.asks[0].data.join(','), q.units.s.ref, '远距射击目标列表应排除受保护的敌方篡者');
+  Gm.act(g, P(g, 0), { type: 'choose', id: g.asks[0].id, pick: [c + '|r'] });
+  assert.strictEqual(g.wait, 'step', '场外攻击挂起行动点');
+  const v = Gm.viewFor(g, q.id, 's');
+  assert.ok(v.askHold && v.strikes.length === 1 && v.strikes[0].pending.queue.join(',') === q.units.s.ref, '目标视角同时有 askHold 和来袭场外攻击且排除受保护御主');
+  take(g);
+  assert.ok(!g.wait && !(g.strikes || []).length, '响应承受后清空 g.wait 与 g.strikes，正常推进');
+  console.log('✓ 远距射击：遵守御主保护、askHold 下保留来袭信息并可正常结算推进');
+}
 console.log('全部通过');

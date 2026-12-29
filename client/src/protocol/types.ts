@@ -1,0 +1,538 @@
+/* 圣杯杀·时缝之战 前后端与 3D 舞台共享协议类型定义 */
+
+export type ColorCode = 'r' | 'g' | 'b' | 'none' | 'white' | 'black' | 'rainbow' | 'unknown';
+export type UnitRole = 's' | 'u';
+export type ChainMode = 'off' | 'auto' | 'strict';
+export type GamePhase = 'lobby' | 'prep' | 'action' | 'encounter' | 'answer' | 'preparation' | 'battle' | 'end' | 'over';
+export type BattleSpeed = 1 | 2;
+export type ActorRendererMode = 'portrait' | 'sprite' | 'gltf';
+export type ActorClip = 'idle' | 'attack' | 'hit' | 'guard' | 'ultimate' | 'defeat';
+export type StageMode = 'lobby' | 'map' | 'battle';
+
+export interface ChainFrame {
+  id: string;
+  seq: number;
+  kind: 'attack' | 'style' | 'ability' | 'free' | 'key' | string;
+  srcGroup: string;
+  srcUnit: string;
+  name: string;
+  color: ColorCode | string | null;
+  targets: string[];
+  status: 'pending' | 'resolving' | 'negated' | string;
+}
+
+export interface ChainWindow {
+  id: string;
+  priorityGroup: string;
+  eligibleGroups: string[];
+  passedGroups: string[];
+  triggerName: string;
+  usedFree: Record<string, string[]>;
+}
+
+export interface ChainSnapshot {
+  id: string;
+  frames: ChainFrame[];
+  window: ChainWindow | null;
+  resolving: boolean;
+  nextId: number;
+}
+
+export type BattleEventType =
+  | 'ROUND_START'
+  | 'MOVE'
+  | 'SCOUT'
+  | 'BATTLE_START'
+  | 'TURN_START'
+  | 'ATTACK_DECLARE'
+  | 'RESPOND_CARDS'
+  | 'DAMAGE_DEALT'
+  | 'ATTACK_MISS'
+  | 'UNIT_DYING'
+  | 'UNIT_DEFEATED'
+  | 'KEY_USED'
+  | 'ASK_OPEN'
+  | 'BATTLE_END'
+  | 'CHAIN_PUSH'
+  | 'CHAIN_OPEN'
+  | 'CHAIN_PASS'
+  | 'CHAIN_RESOLVE'
+  | 'CHAIN_NEGATE'
+  | string;
+
+export interface BattleEvent {
+  seq: number;
+  at: number;
+  type: BattleEventType;
+  payload: Record<string, any>;
+  vis: 'all' | string[];
+}
+
+export interface CardView {
+  id: string;
+  name: string;
+  kind: string;
+  color: ColorCode | string;
+  dmg?: number;
+  bonus?: number;
+  text?: string;
+  body?: string;
+  owner?: string;
+  st?: string;
+  sealed?: boolean;
+  frozen?: boolean;
+  shield?: boolean;
+  revealed?: boolean;
+  [key: string]: any;
+}
+
+export interface AbilityFxSeg {
+  free?: boolean;
+  swift?: boolean;
+  passive?: boolean;
+  card?: boolean;
+  label?: string;
+  cost?: {
+    act?: number;
+    mp?: number;
+    hp?: number;
+    cards?: number;
+    keys?: number;
+    [key: string]: any;
+  };
+  charge?: { need: number; [key: string]: any };
+  parts: Array<{ fx: Array<Record<string, any>>; [key: string]: any }>;
+  [key: string]: any;
+}
+
+export interface AbilityView {
+  id: string;
+  name: string;
+  body: string;
+  type?: string;
+  hr?: string;
+  character?: string;
+  opt?: string;
+  cdLeft?: number;
+  used?: number;
+  charge?: number;
+  off?: boolean;
+  xNow?: number;
+  fx?: { segs?: AbilityFxSeg[]; [key: string]: any } | string;
+  [key: string]: any;
+}
+
+export interface UnitView {
+  ref: string;
+  role: 'servant' | 'usurper' | string;
+  name: string;
+  cls?: string;
+  trueName?: string;
+  arch?: string;
+  dead: boolean;
+  hp?: number;
+  maxHp?: number;
+  hpMax?: number;
+  mp?: number;
+  maxMp?: number;
+  mpMax?: number;
+  ac?: number;
+  keys?: number;
+  tactic?: string;
+  style?: string;
+  styleUsed?: boolean;
+  ownActions?: boolean;
+  status?: string;
+  statuses?: Record<string, number | any>;
+  hand?: string[];
+  deck?: string[];
+  discard?: string[];
+  deckCount?: number;
+  handCount?: number;
+  discardCount?: number;
+  abilities?: AbilityView[];
+  ammo?: Record<string, number>;
+  [key: string]: any;
+}
+
+export interface GroupView {
+  id: string;
+  name: string;
+  alive: boolean;
+  loc?: string;
+  here?: string | null;
+  cls?: string;
+  ap?: number;
+  maxAp?: number;
+  battle?: string | null;
+  engaged?: boolean;
+  ready?: boolean;
+  submitted?: Record<string, any> | null;
+  encounter?: { others: string[]; forced?: string[]; decided?: boolean; targets?: string[] } | null;
+  pendingDiscard?: Record<string, number>;
+  intel?: Array<{ r: number; loc: string; text?: string; [key: string]: any }>;
+  prizeOffer?: { offer: string[]; [key: string]: any } | null;
+  locHand?: string[];
+  art?: string[];
+  reveal?: Record<string, any>;
+  revealed?: Array<{ id: string; name: string; kind: string; color: string; owner: string }>;
+  bot?: { s: boolean; u: boolean };
+  units: {
+    s: UnitView;
+    u: UnitView;
+  };
+  [key: string]: any;
+}
+
+export interface PendingAttackView {
+  id?: string;
+  n?: number;
+  srcGroup: string;
+  from: string;
+  target: string;
+  targets?: string[];
+  name?: string;
+  src?: string;
+  color: ColorCode | string;
+  base: number | string;
+  bonus?: number;
+  rawBonus?: number;
+  needN?: number;
+  unblockable?: boolean;
+  special?: boolean;
+  dmgType?: string;
+  maskOwn?: string;
+  style?: string;
+  note?: string;
+  canRespond?: boolean;
+  responded?: boolean;
+  [key: string]: any;
+}
+
+export interface BattlePostView {
+  retreat: string | null;
+  replaced: string | number | null;
+  offer: string[];
+  [key: string]: any;
+}
+
+export interface BattleLeaver {
+  group: string;
+  name?: string;
+  why?: string;
+  [key: string]: any;
+}
+
+export interface BattleView {
+  id: string;
+  loc: string;
+  round: number;
+  order: string[];
+  groups: string[];
+  turnIdx?: number;
+  cur?: string;
+  actionsLeft?: number;
+  uLeft?: number;
+  over: boolean;
+  endRound?: number;
+  why?: string;
+  summary?: string;
+  leavers?: BattleLeaver[];
+  pending?: PendingAttackView | null;
+  held?: PendingAttackView | null;
+  post: Record<string, BattlePostView>;
+  chain?: ChainSnapshot | null;
+  colorHits?: Record<string, any>;
+  [key: string]: any;
+}
+
+export interface StrikeView {
+  id: string;
+  groups: string[];
+  srcGroup: string;
+  over?: boolean;
+  pending?: PendingAttackView | null;
+  held?: PendingAttackView | null;
+  [key: string]: any;
+}
+
+export interface AskView {
+  id: string;
+  unit: string;
+  name: string;
+  text?: string;
+  desc?: string;
+  orig?: string;
+  kind?: string;
+  min?: number;
+  max?: number;
+  need?: number;
+  optional?: boolean;
+  b?: string;
+  options?: Array<{ id?: string; value?: any; label: string; desc?: string; cardId?: string; [key: string]: any }>;
+  cards?: string[];
+  [key: string]: any;
+}
+
+export interface GameLogEntry {
+  t?: number;
+  at?: number;
+  text: string;
+  vis?: 'all' | string[];
+  tag?: string;
+  [key: string]: any;
+}
+
+export interface GameFxEntry {
+  seq?: number;
+  type: string;
+  vis?: 'all' | string[];
+  [key: string]: any;
+}
+
+export interface OfferItem {
+  pid: string;
+  name: string;
+  body: string;
+  type?: string;
+  hr?: string;
+  character?: string;
+  location?: string;
+  [key: string]: any;
+}
+
+export interface GameView {
+  chainMode: ChainMode;
+  eventSeq: number;
+  events: BattleEvent[];
+  v?: number;
+  id: string;
+  name: string;
+  mapId: string;
+  xn?: number;
+  phase: GamePhase;
+  round: number;
+  step: number;
+  maxSteps: number;
+  me: string | null;
+  role: UnitRole | null;
+  gm?: boolean;
+  canUndo?: number;
+  updatedAt?: number;
+  winner?: { group?: string; name?: string; why?: string; [key: string]: any } | null;
+  akasha: {
+    loc: string | null;
+    secret?: boolean;
+    carried: boolean;
+    mine: boolean;
+    need: number;
+    progress: number;
+  };
+  gmPendingCount?: number;
+  asks: AskView[];
+  askWait?: Array<{ who: string; name: string }>;
+  askHold?: boolean;
+  keyDests?: string[];
+  pursuit?: Record<string, any> | null;
+  pursueWays?: any[];
+  groups: GroupView[];
+  battles: BattleView[];
+  strikes: StrikeView[];
+  cards: Record<string, CardView>;
+  decls: Array<{ from: string[]; to: string; [key: string]: any }>;
+  log: GameLogEntry[];
+  fx: GameFxEntry[];
+  fxSeq: number;
+  offers: Record<string, OfferItem>;
+  prizes: Array<{ pid: string; name: string; location: string; type?: string; body: string; taken: boolean }>;
+  openChain: string | null;
+  cuts?: string[];
+  rev?: number;
+  statusDefs?: Record<string, any>;
+}
+
+export interface MapNode {
+  id: string;
+  layer: number;
+  x: number;
+  y: number;
+}
+
+export interface MapEdge {
+  a: string;
+  b: string;
+  type: 'two' | 'one' | 'fall' | 'block';
+}
+
+export interface MapChainDef {
+  name: string;
+  segments: Array<[string, string]>;
+}
+
+export interface MapDef {
+  id: string;
+  name: string;
+  w: number;
+  h: number;
+  nw?: number;
+  nh?: number;
+  nodes: MapNode[];
+  edges: MapEdge[];
+  chains: MapChainDef[];
+  chainPeriod: number;
+  blockScout?: boolean;
+  rules: string;
+}
+
+export interface RoomView {
+  id?: string;
+  name?: string;
+  phase: 'lobby' | 'drafting' | 'building' | 'done' | string;
+  round?: number;
+  pack?: number;
+  pick?: number;
+  seat?: number;
+  gm?: boolean;
+  watch?: boolean;
+  config?: Record<string, any>;
+  seats?: Array<{ name: string; bot?: boolean; kept?: string[]; build?: Record<string, any>; done?: boolean; [key: string]: any }>;
+  hand?: string[];
+  kept?: string[];
+  cards?: Record<string, any>;
+  pool?: string[];
+  field?: string[];
+  build?: Record<string, any>;
+  [key: string]: any;
+}
+
+export interface AccountView {
+  name: string;
+  rooms: Array<{ id: string; name: string; phase: string; seat: number; token: string; solo: boolean; game: string | null }>;
+  games: Array<{ id: string; name: string; phase: string; round: number; token: string; group: string; role: string; roles: string[]; solo: boolean }>;
+}
+
+export interface LobbyRoomItem {
+  id: string;
+  name: string;
+  phase: string;
+  players?: number;
+  seats?: number;
+  [key: string]: any;
+}
+
+export interface LobbyGameItem {
+  id: string;
+  name: string;
+  phase: string;
+  round?: number;
+  groups?: number;
+  [key: string]: any;
+}
+
+export type SessionMode = 'local' | 'remote';
+
+export interface SoloGameOptions {
+  mapId?: string;
+  playerCount?: number;
+  mode?: 'su' | 's' | 'u';
+  chainMode?: ChainMode;
+  usurper?: { name?: string; attrs: Record<string, number>; style: string };
+}
+
+export interface SessionAPI {
+  mode: SessionMode;
+  act(action: Record<string, any>): Promise<void>;
+  roomAct?(action: Record<string, any>): Promise<void>;
+  setChainMode(mode: ChainMode): Promise<void>;
+  disconnect(): void;
+}
+
+export interface VfxSpec {
+  kind: 'slash' | 'projectile' | 'magicCircle' | 'guardSpark' | 'shockwave' | 'holyPillar' | 'spiritWisp';
+  fromUnit?: string;
+  toUnit?: string;
+  nodeId?: string;
+  color?: string;
+  durationMs?: number;
+}
+
+export interface ScreenPos {
+  x: number;
+  y: number;
+  visible: boolean;
+}
+
+export interface StageActorSpec {
+  ref: string;
+  groupId: string;
+  name: string;
+  cls?: string;
+  role: 'servant' | 'usurper';
+  side: 'ally' | 'enemy';
+  dead: boolean;
+}
+
+export interface StageAPI {
+  setMode(mode: StageMode): void;
+  syncMap(map: MapDef | null, view: GameView | null, highlights?: { move?: string[]; scout?: string[]; current?: string | null; akasha?: string | null }): void;
+  syncBattle(view: GameView | null): void;
+  setActorMode(mode: ActorRendererMode): void;
+  loadCustomGltf(unitRef: string, url: string): Promise<void>;
+  playActorClip(unitRef: string, clip: ActorClip, opts?: { durationMs?: number; onImpact?: () => void }): void;
+  playVfx(spec: VfxSpec): void;
+  cameraFocus(unitRefOrNodeId: string): void;
+  cameraShake(intensity: number): void;
+  cameraUltimate(unitRef: string, durationMs?: number): Promise<void>;
+  cameraRestore(): void;
+  getActorScreenPos(unitRef: string): ScreenPos;
+  getNodeScreenPos(nodeId: string): ScreenPos;
+  getCenterScreenPos(): ScreenPos;
+  onNodeClick(cb: (nodeId: string) => void): () => void;
+  onActorClick(cb: (unitRef: string) => void): () => void;
+  setSelectedTarget?(unitRef: string | null): void;
+  hover?(clientX: number, clientY: number): void;
+  dispose(): void;
+}
+
+export interface FloatingNumber {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  color: string;
+  kind: 'dmg' | 'heal' | 'miss' | 'chain' | 'key';
+  createdAt: number;
+}
+
+export interface FlyingCardAnim {
+  id: string;
+  name: string;
+  color: string;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  durationMs: number;
+  kind?: string;
+  dmg?: number | string;
+  isResponse?: boolean;
+}
+
+export interface ScreenFlash {
+  id: string;
+  tone: 'hit' | 'guard' | 'chain' | 'ultimate';
+  intensity: number;
+}
+
+export interface ActiveBanner {
+  id: string;
+  title: string;
+  subtitle?: string;
+  tone: 'gold' | 'vermilion' | 'ink';
+}
+
+export interface ChainAnimState {
+  activeFrameId: string | null;
+  phase: 'push' | 'open' | 'pass' | 'resolve' | 'negate' | null;
+  label?: string;
+}
