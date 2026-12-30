@@ -249,8 +249,8 @@ export function exportReplayMarkdown(match: ArchivedMatch): string {
   ]
   for (const s of match.snapshots) {
     lines.push('', `## 第${s.round}回合 · ${s.loc || '地点未知'}`, '',
-      `幻身 ${s.servantHp ?? '—'}/${s.servantHpMax ?? '—'} · 御主 ${s.usurperHp ?? '—'}/${s.usurperHpMax ?? '—'} · 击杀 ${s.kills}`, '',
-      '残灵 ' + (Object.entries(s.spirits).map(([loc, n]) => `${loc} × ${n}`).join('、') || '无'), '')
+      `从者 ${s.servantHp ?? '—'}/${s.servantHpMax ?? '—'} · 御主 ${s.usurperHp ?? '—'}/${s.usurperHpMax ?? '—'} · 击杀 ${s.kills}`, '',
+      '灵基 ' + (Object.entries(s.spirits).map(([loc, n]) => `${loc} × ${n}`).join('、') || '无'), '')
     for (const b of s.battles) {
       lines.push(`- ${b.loc} 第${b.round}战斗轮 · ${b.over ? '结束' : '进行中'} ${zh(b.why)}`)
     }

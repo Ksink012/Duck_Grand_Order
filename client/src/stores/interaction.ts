@@ -18,6 +18,8 @@ interface Interaction {
   peekBoard: boolean
   keyModalOpen: boolean
   gmDrawerOpen: boolean
+  /** 主持台上选中的小组，中间也看它那场战斗 */
+  hostGroup: string | null
   /** 正在领的奖励 */
   claim: Claim | null
   /** 打开了哪个角色的状态面板 */
@@ -46,6 +48,7 @@ export const useInteractionStore = create<Interaction & Actions>((set) => ({
   peekBoard: false,
   keyModalOpen: false,
   gmDrawerOpen: false,
+  hostGroup: null,
   claim: null,
   unitPanel: null,
   trueNameOpen: false,
@@ -65,6 +68,7 @@ export const useInteractionStore = create<Interaction & Actions>((set) => ({
   setPeekBoard: (peekBoard) => set({ peekBoard }),
   setKeyModalOpen: (keyModalOpen) => set({ keyModalOpen }),
   setGmDrawerOpen: (gmDrawerOpen) => set({ gmDrawerOpen }),
+  setHostGroup: (hostGroup) => set({ hostGroup }),
   setClaim: (claim) => set({ claim }),
   setUnitPanel: (unitPanel) => set({ unitPanel }),
   setTrueNameOpen: (trueNameOpen) => set({ trueNameOpen }),

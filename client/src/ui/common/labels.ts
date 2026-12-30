@@ -1,35 +1,5 @@
-export const classes: Record<string, string> = {
-  Saber: '剑士',
-  Lancer: '枪兵',
-  Archer: '弓兵',
-  Rider: '骑兵',
-  Caster: '术士',
-  Assassin: '暗杀者',
-  Berserker: '狂战士',
-  Avenger: '复仇者',
-  Shielder: '盾兵',
-  Foreigner: '降临者',
-  Gunner: '枪手',
-  Launcher: '炮手',
-  Mooncell: '月之灵子',
-  'Player/Faker': '玩家与伪装者',
-  'Gate Keeper': '守门人',
-  Lostman: '迷失者',
-  Monster: '怪物',
-  'Dragon Exile': '流亡之龙',
-  Polyhedron: '多面体',
-  Missflower: '花之少女',
-  Strayer: '迷途者',
-  BrokenRole: '破碎职阶',
-  Another: '异者',
-  Chaos: '混沌',
-  Beast: '兽',
-  Eclipse: '蚀',
-  Nonclass: '无职阶',
-  Alterego: '他人格',
-}
+// 职阶一律用英文原名，不翻译
 const terms: Record<string, string> = {
-  ...classes,
   GM: '主持人',
   AI: '电脑',
   HP: '生命',
@@ -41,6 +11,7 @@ const terms: Record<string, string> = {
   MISS: '未命中',
 }
 const pattern = new RegExp('(?<![a-zA-Z])(' + Object.keys(terms).join('|') + ')(?![a-zA-Z])', 'g')
+// 【复合残灵】是能力的名字，不换
 // Keep protocol ids, user input and rules data intact. Translate only at display time.
 export const zh = (s?: string | null) =>
-  s?.replace(pattern, (token) => terms[token]).replace(/篡者/g, '御主') ?? ''
+  s?.replace(pattern, (token) => terms[token]).replace(/篡者/g, '御主').replace(/幻身(?:从者)?/g, '从者').replace(/(?<!复合)残灵/g, '灵基') ?? ''

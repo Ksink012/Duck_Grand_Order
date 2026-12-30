@@ -1,435 +1,255 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RoomView, SoloGameOptions } from '../../protocol/types'
-import { getActiveSession, leaveToLobby } from '../../runtime/sessionController'
+import { saveMyCard } from '../../runtime/accountApi'
 import { localSession } from '../../runtime/LocalSession'
 import { remoteSession } from '../../runtime/RemoteSession'
-import { getEngines } from '../../runtime/engineBridge'
+import { leaveToLobby } from '../../runtime/sessionController'
+import { isTurnNotifyEnabled, setTurnNotifyEnabled } from '../../runtime/turnNotifier'
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
-import { classIconUrl, colorLabel, kindLabel, phaseLabel, toggle } from '../common/uiHelpers'
 import { run } from '../common/Controls'
-import { UsurperBuilder } from './UsurperBuilder'
-import { blankUsurper, loadUsurper, saveUsurper, toEngine } from './usurper'
-
-const roomAct = (action: Record<string, unknown>) => run(() => getActiveSession().roomAct!(action))
-import { HostControls } from './HostControls'
-import { WatchRatingBar } from './WatchRatingBar'
+import { zh } from '../common/labels'
+import { ClassRoll, classDraftOf } from './ClassRoll'
+import { BuildStep, type ServantBuild } from './BuildStep'
 import { CardExportModal } from './CardExportModal'
-import { classes, zh } from '../common/labels'
-type ClassAbility = { name: string; text: string }
-type ClassDef = { id: string; label?: string; zh?: string; abilities?: ClassAbility[] }
+import { PoolModal, RateBurst, SeatRing, StepHead } from './DraftParts'
+import { classDef, openPoolOf, roomAct, useRemembered } from './draftTools'
+import { HostBoard } from './HostBoard'
+import { KeepStep } from './KeepStep'
+import { PickStep } from './PickStep'
+import { masterName, useMasters } from './masters'
+import { MasterScreen, ServantTeam } from './MasterFlow'
+import { TeamStep } from './TeamStep'
+import { blankUsurper, toEngine } from './usurper'
+import { WatchBar } from './WatchBar'
+import { WishesStep } from './WishesStep'
 
-function Wishes() {
-  const { E, R } = getEngines()
-  const n = E.wishCount()
-  const allClasses: ClassDef[] = R.classes ?? []
-  const [list, set] = useState<string[]>([])
-  const [inspectId, setInspectId] = useState<string>(allClasses[0]?.id ?? 'Saber')
-  const inspected = allClasses.find((c) => c.id === inspectId) ?? allClasses[0]
-  return (
-    <div className="stack">
-      <div className="row">
-        <h3>按顺序选择 {n} 个职阶</h3>
-        <span className="spacer" />
-        <small>悬停或点击查看完整职阶技能</small>
-      </div>
-      {inspected && (
-        <section className="class-preview panel stack" aria-live="polite">
-          <div className="row">
-            <img className="crest" alt="" src={classIconUrl(inspected.id)} />
-            <b>{classes[inspected.id] || inspected.zh || inspected.id}</b>
-            <small>{inspected.id}</small>
-            {list.includes(inspected.id) && (
-              <span className="badge">第 {list.indexOf(inspected.id) + 1} 志愿</span>
-            )}
-          </div>
-          <div className="class-abilities">
-            {(inspected.abilities ?? []).map((ab) => (
-              <article key={ab.name}>
-                <b>【{ab.name}】</b>
-                <p>{zh(ab.text)}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-      <div className="class-grid">
-        {allClasses.map(({ id, abilities = [] }) => {
-          const rank = list.indexOf(id)
-          const picked = rank >= 0
-          return (
-            <button
-              key={id}
-              className="class-btn"
-              aria-pressed={picked}
-              disabled={list.length === n && !picked}
-              onMouseEnter={() => setInspectId(id)}
-              onFocus={() => setInspectId(id)}
-              onClick={() => {
-                setInspectId(id)
-                set(toggle(list, id))
-              }}
-            >
-              <span className="row">
-                <img className="crest" alt="" src={classIconUrl(id)} />
-                <b>{classes[id] || id}</b>
-                {picked && <span className="badge">{rank + 1}</span>}
-              </span>
-              <small>{abilities.map((a) => a.name).join(' · ') || '暂无技能'}</small>
-            </button>
-          )
-        })}
-      </div>
-      <div className="row">
-        <small>已选志愿 {list.length}/{n}</small>
-        {list.map((id, i) => (
-          <button key={id} aria-label={`移除第 ${i + 1} 志愿「${classes[id] || id}」`}
-            onClick={() => set(list.filter((x) => x !== id))}>
-            {i + 1}. {classes[id] || id} ×
-          </button>
-        ))}
-        <span className="spacer" />
-        {list.length > 0 && <button onClick={() => set([])}>清空</button>}
-        <button
-          className="primary"
-          disabled={list.length !== n}
-          onClick={() => roomAct({ type: 'wishes', wishes: list })}
-        >
-          提交志愿
-        </button>
-      </div>
-    </div>
-  )
-}
-const attrs = { str: '筋力', end: '耐久', agi: '敏捷', mag: '魔力', luk: '幸运' }
 type OnLanding = (opts: SoloGameOptions, begin: (opts: SoloGameOptions) => unknown) => void
-function Build({ d, opts, onLanding }: { d: RoomView; opts: SoloGameOptions; onLanding: OnLanding }) {
-  const { E } = getEngines()
+interface Props {
+  d: RoomView
+  opts: SoloGameOptions
+  onLanding: OnLanding
+}
+const phaseStep: Record<string, number> = { lobby: -1, leftover: 0, drafting: 0, wishes: 1, keeping: 2 }
+
+/** 「我的卡」存的从者卡：职阶技能也展开写进去 */
+function servantCard(d: RoomView, seat: number, b: ServantBuild) {
+  const choice: Record<string, string> = { 狂化: b.berserkColor, 阵地作成: b.casterOpt }
+  const kept: string[] = d.seats?.[seat].kept ?? []
+  return {
+    trueName: b.trueName, cls: b.cls, attrs: b.attrs, tactic: b.tactic,
+    abilities: [
+      ...(classDef(b.cls)?.abilities ?? []).map((a) => ({ name: a.name, body: a.text, type: 'class', opt: choice[a.name] ?? '' })),
+      ...kept.map((id) => d.cards?.[id]).filter(Boolean)
+        .map(({ name, body, fx, type, hr, character }) => ({ name, body, fx: fx ?? '', type, hr, character })),
+    ],
+  }
+}
+
+/** 这次分配播过没有；问过就记成播过 */
+function rollSeen(key: string) {
+  const store = 'dgoClassRollSeen'
+  let list: string[] = []
+  try { list = JSON.parse(localStorage.getItem(store) ?? '[]') } catch { /* 坏了就当没看过 */ }
+  if (list.includes(key)) return true
+  try { localStorage.setItem(store, JSON.stringify([...list, key].slice(-30))) } catch { /* 存不上就下次再播 */ }
+  return false
+}
+
+export function DraftScreen({ d, opts, onLanding }: Props) {
   const local = auth((s) => s.mode === 'local')
-  const seat = d.seats?.[d.seat ?? 0]
-  const kept = d.kept ?? seat?.kept ?? []
-  const names = [...new Set<string>(kept.map((id) => d.cards?.[id]?.character).filter(Boolean))]
-  const [build, set] = useState<Record<string, any>>(d.build ?? seat?.build ?? {})
-  const [draft, setDraft] = useState(() => loadUsurper() ?? blankUsurper())
-  const points = E.servantPoints(build)
-  function fill() {
-    const keys = Object.keys(attrs)
-    const values = Object.fromEntries(
-      keys.map((k, i) => [k, Math.floor(points / keys.length) + Number(i < points % keys.length)]),
-    )
-    set({
-      ...build,
-      trueName: names[0],
-      attrs: values,
-      tactic: { r: 8, g: 8, b: 8 },
-      berserkColor: 'r',
-      casterOpt: '2',
-    })
+  const seat: number | null = d.gm ? null : d.watch ? (d.watchSeat ?? null) : (d.seat ?? null)
+  const mine = seat !== null && !d.watch
+  const pool = openPoolOf(d)
+  const dark: { character: string; cardIds: string[] } | null = d.witch?.mine ?? null
+  const [modal, setModal] = useState<'pool' | 'dark' | 'packs' | 'export' | null>(null)
+  const [notify, setNotify] = useState(isTurnNotifyEnabled)
+  const building = ['building', 'done'].includes(d.phase)
+  const cardStep = building && mine && !d.config?.draftOnly
+  const submitted = seat !== null && !!d.seats?.[seat]?.build?.submitted
+  const flow = d.flow
+  // 御主走自己的一条线，从一审开始
+  const master = !!flow?.me
+  const solo = local || !!d.room?.id?.startsWith('S')
+  const [page, setPage] = useState<'servant' | 'team'>(submitted ? 'team' : 'servant')
+  const steps = master ? ['御主一审', '盲抓信物', '选模组', '对局'] : ['轮抓', '职阶志愿', '保留', ...(d.config?.draftOnly ? [] : ['从者建卡', ...(flow ? ['盲抓信物', '模组'] : ['绑定御主']), '对局'])]
+  // 观战看的是那一家交到哪了；主持人看的是全场
+  const paired = !!flow && (flow.done || !!flow.relics?.some((r) => r.mine))
+  const teamAt = paired ? 5 : 4
+  const cardAt = cardStep ? (page === 'servant' ? 3 : d.gameStarted && flow ? 6 : teamAt)
+    : d.config?.draftOnly ? 3
+    : d.gameStarted ? (flow ? 6 : 5)
+    : d.gm && flow ? (!flow.built ? 3 : flow.done ? 5 : 4)
+    : (seat === null ? (d.seats ?? []).every((s: any) => s.build?.submitted) : submitted) ? 4 : 3
+  const at = master ? (d.gameStarted ? 3 : d.partner ? 2 : flow.relics ? 1 : 0) : building ? cardAt : (phaseStep[d.phase] ?? 0)
+  // 换了新的一抓或下一步，从头看起；主持人在翻别人的牌，不动 TA 的位置
+  const scroller = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!d.gm) scroller.current?.scrollTo(0, 0)
+  }, [d.gm, d.phase, d.pickNo, page])
+  // 职阶分完后自动播一次掷点，之后可以从顶栏重看
+  const classDraft = master ? null : classDraftOf(d)
+  const rollKey = classDraft && `${d.id}:${classDraft.n}`
+  const [rolling, setRolling] = useState(false)
+  useEffect(() => {
+    if (!rollKey || !['keeping', 'building'].includes(d.phase) || rollSeen(rollKey)) return
+    setRolling(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rollKey, d.phase])
+  const watchers: { name: string }[] = d.gm ? [] : (d.watchers ?? [])
+
+  const closeRoll = useCallback(() => setRolling(false), [])
+
+  function content() {
+    if (d.gm) return <HostBoard d={d} />
+    if (master) return <MasterScreen d={d} />
+    if (d.phase === 'lobby' || d.phase === 'leftover')
+      return (
+        <StepHead title={d.phase === 'lobby' ? '等主持人开始' : '马上开始'} ring={<SeatRing d={d} seat={seat} />}
+          note={d.phase === 'lobby' ? `房间号 ${d.room?.id ?? d.id}` : '主持人在分配余牌'} />
+      )
+    if (seat === null) return d.watch ? null : <StepHead title="没有座位" note="回大厅重新加入这个房间" />
+    if (d.phase === 'drafting') return <PickStep key={seat} d={d} seat={seat} mode={d.watch ? 'watch' : 'play'} />
+    if (d.phase === 'wishes') return <WishesStep key={seat} d={d} seat={seat} readOnly={d.watch} />
+    if (cardStep) return <CardSteps d={d} seat={seat} opts={opts} onLanding={onLanding} page={page} setPage={setPage} solo={solo}
+      exporting={modal === 'export'} setExporting={(on) => setModal(on ? 'export' : null)} />
+    return <KeepStep key={seat} d={d} seat={seat} readOnly={d.watch} />
   }
-  async function start() {
-    const usurper = toEngine(draft)
-    if (!d.game && !(await roomAct({ type: 'build', build, submit: true }))) return
-    if (local) onLanding({ ...opts, usurper }, (o) => localSession.startGameFromLocalDraft(o))
-    else if (d.game && !d.gameStarted) await roomAct({ type: 'setUsurper', usurper })
-    else if (!d.game && d.room?.id?.startsWith('S'))
-      onLanding({ ...opts, usurper }, (o) => remoteSession.createSoloGame({ ...o }))
-  }
-  const sum = (key: string) => Object.values<number>(build[key] ?? {}).reduce((n, x) => n + x, 0)
-  const { R } = getEngines()
-  const clsDef: ClassDef | undefined = (R.classes ?? []).find((c: ClassDef) => c.id === build.cls)
-  const attrDefs: Array<{ k: string; n: string; d: string; v: number[] }> = R.servantAttrs?.attrs ?? []
-  const levels: string[] = R.servantAttrs?.levels ?? ['E', 'D', 'C', 'B', 'A', 'A+', 'A++']
-  const attrUsed = sum('attrs')
-  const tacticUsed = sum('tactic')
-  const setAttr = (k: string, lv: number) =>
-    set({ ...build, attrs: { ...(build.attrs ?? {}), [k]: lv } })
-  const setTactic = (k: string, val: number) =>
-    set({ ...build, tactic: { ...(build.tactic ?? {}), [k]: Math.max(6, Math.min(12, val)) } })
   return (
-    <section className="stack panel build">
-      <div className="row">
-        <h2>幻身 · {classes[build.cls] || build.cls}</h2>
-        <span className="spacer" />
-        <button onClick={fill}>一键填充幻身</button>
-      </div>
-      {clsDef?.abilities?.length ? (
-        <div className="class-preview stack">
-          <div className="class-abilities">
-            {clsDef.abilities.map((ab) => (
-              <article key={ab.name}>
-                <b>【{ab.name}】</b>
-                <p>{zh(ab.text)}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      <label>
-        真名{' '}
-        <select value={build.trueName ?? ''} onChange={(e) => set({ ...build, trueName: e.target.value })}>
-          <option value="">选择真名</option>
-          {names.map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      </label>
-      <div className="row">
-        <b>属性 {attrUsed} / {points}</b>
-        <small>还剩 {Math.max(0, points - attrUsed)} 点</small>
-      </div>
-      <div className="stack">
-        {attrDefs.map(({ k, n, d, v }) => {
-          const cur = Math.max(0, Math.min(levels.length - 1, Number(build.attrs?.[k] ?? 0)))
-          return (
-            <div className="stat-picker" key={k}>
-              <div className="stat-label">
-                <b>{n}</b>
-                <small>
-                  {levels[cur]} · {zh(d)} {v[cur]}
-                </small>
-              </div>
-              <div className="segments">
-                {levels.map((lvName, lv) => {
-                  const tooHigh = attrUsed - cur + lv > points
-                  return (
-                    <button
-                      key={lvName}
-                      aria-pressed={cur === lv}
-                      disabled={tooHigh && cur !== lv}
-                      title={`${lvName} · ${zh(d)} ${v[lv]}`}
-                      onClick={() => setAttr(k, lv)}
-                    >
-                      {lvName}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      <div className="row">
-        <b>战术牌 {tacticUsed} / 24</b>
-        <button onClick={() => set({ ...build, tactic: { r: 8, g: 8, b: 8 } })}>均衡 8/8/8</button>
-        <button onClick={() => set({ ...build, tactic: { r: 12, g: 6, b: 6 } })}>主红 12/6/6</button>
-        <button onClick={() => set({ ...build, tactic: { r: 6, g: 12, b: 6 } })}>主绿 6/12/6</button>
-        <button onClick={() => set({ ...build, tactic: { r: 6, g: 6, b: 12 } })}>主蓝 6/6/12</button>
-      </div>
-      <div className="row tactic-picker">
-        {([
-          ['r', '红'],
-          ['g', '绿'],
-          ['b', '蓝'],
-        ] as const).map(([k, l]) => {
-          const val = Number(build.tactic?.[k] ?? 0)
-          return (
-            <div className="row" key={k}>
-              <b>{l}</b>
-              <button aria-label={`减少${l}色战术牌`} disabled={val <= 6} onClick={() => setTactic(k, val - 1)}>
-                −
-              </button>
-              <span className="tactic-val">{val}</span>
-              <button aria-label={`增加${l}色战术牌`} disabled={val >= 12 || tacticUsed >= 24} onClick={() => setTactic(k, val + 1)}>
-                +
-              </button>
-            </div>
-          )
-        })}
-      </div>
-      {build.cls === 'Berserker' && (
-        <div className="choice-group" role="group" aria-label="狂化">
-          <span>狂化</span>
-          {['r', 'g', 'b'].map((c) => (
-            <button type="button" key={c} className={"choice-btn color-chip color-" + c}
-              aria-pressed={build.berserkColor === c} onClick={() => set({ ...build, berserkColor: c })}>
-              {colorLabel(c)}
+    <main className="dr">
+      <header className="dr-top">
+        <button type="button" onClick={leaveToLobby}>返回大厅</button>
+        <strong>{zh(d.room?.name) || '单人轮抓'}</strong>
+        <ol className="dr-steps" aria-label="进度">
+          {steps.map((name, i) => {
+            const go = cardStep && !master && (i === 3 || (i === teamAt && submitted))
+            const text = <><i>{i + 1}</i>{name}</>
+            return (
+              <li key={name} data-state={i < at ? 'done' : i === at ? 'on' : 'next'} aria-current={i === at ? 'step' : undefined}>
+                {go ? <button type="button" onClick={() => setPage(i === 3 ? 'servant' : 'team')}>{text}</button> : <span>{text}</span>}
+              </li>
+            )
+          })}
+        </ol>
+        <div className="dr-tools">
+          {!!watchers.length && <span title={watchers.map((w) => w.name).join('、')}>{watchers.length} 人在看你</span>}
+          {!master && !!pool.length && <button type="button" onClick={() => setModal('pool')}>明池 {pool.length}</button>}
+          {!master && dark && <button type="button" onClick={() => setModal('dark')}>我的暗池</button>}
+          {!master && !!d.packLog?.length && <button type="button" onClick={() => setModal('packs')}>包记录</button>}
+          {classDraft && d.phase !== 'wishes' && <button type="button" onClick={() => setRolling(true)}>职阶掷点</button>}
+          {((mine && !local && d.phase === 'drafting') || (flow && !d.watch && !d.gameStarted && (master || d.gm))) && (
+            <button type="button" aria-pressed={notify} onClick={async () => setNotify((await setTurnNotifyEnabled(!notify)).enabled)}>
+              {master || d.gm ? '轮到我时提醒' : '新一抓提醒'} · {notify ? '开' : '关'}
             </button>
-          ))}
+          )}
+          {local && !building && <button type="button" onClick={() => roomAct({ type: 'auto' })}>自动选择</button>}
         </div>
-      )}
-      {build.cls === 'Caster' && (
-        <div className="choice-group" role="group" aria-label="阵地作成">
-          <span>阵地作成</span>
-          {['1', '2'].map((k) => (
-            <button type="button" key={k} className="choice-btn"
-              aria-pressed={build.casterOpt === k} onClick={() => set({ ...build, casterOpt: k })}>
-              {k === '1' ? '方案一' : '方案二'}
-            </button>
-          ))}
+      </header>
+      <div className="dr-scroll" ref={scroller}>
+        <div className="dr-inner">
+          {d.watch && <WatchBar room={d} />}
+          {content()}
         </div>
-      )}
-      <h2>御主</h2>
-      <small>
-        草稿存在这台设备上，下次开局还在。
-        {!local && !d.game && !d.room?.id?.startsWith('S') && '主持人创建对局后才能提交御主。'}
-      </small>
-      <UsurperBuilder
-        u={draft}
-        onChange={(next) => {
-          setDraft(next)
-          saveUsurper(next)
-        }}
-      />
-      {d.gameStarted && d.gameSeat ? (
-        <button onClick={() => run(() => remoteSession.joinGame(d.game, d.gameSeat.group, 's'))}>
-          进入对战
-        </button>
-      ) : (
-        <button className="primary" onClick={start}>
-          {local || d.room?.id?.startsWith('S') ? '开始对战' : d.game ? '提交御主' : '提交幻身构筑'}
-        </button>
-      )}
-    </section>
+      </div>
+      {mine && !master && d.phase === 'drafting' && <RateBurst d={d} seat={seat} />}
+      {rolling && classDraft && <ClassRoll key={rollKey} event={classDraft} seat={seat} close={closeRoll} />}
+      {modal === 'pool' && <PoolModal d={d} title="明池" ids={pool} close={() => setModal(null)} />}
+      {modal === 'dark' && dark && <PoolModal d={d} title={'我的暗池 · ' + dark.character} ids={dark.cardIds} close={() => setModal(null)} />}
+      <CardExportModal open={modal === 'packs'} onClose={() => setModal(null)} room={d} servantBuild={d.build} initialTab="packlog" />
+    </main>
   )
 }
-export function DraftScreen({ d, opts, onLanding }: { d: RoomView; opts: SoloGameOptions; onLanding: OnLanding }) {
-  const { E } = getEngines()
-  const i = d.seat ?? 0,
-    s = d.seats?.[i]
-  const [keep, set] = useState<string[]>([])
-  const [exportOpen, setExportOpen] = useState(false)
-  const picks: string[] = s?.picks ?? d.kept ?? []
-  const need = Math.min(d.config?.keep ?? 7, picks.length)
-  const keeping = d.phase === 'keeping'
-  const pending = s?.pending?.[0]
-  const pack: string[] = pending?.options ?? d.hand ?? d.packs?.[d.holder?.[i]] ?? []
-  const legal: string[] =
-    d.phase === 'drafting' && !pending && !d.gm && d.packs && s ? E.legalPicks(d, i) : pack
-  function pick(id: string | null) {
-    const common = { pickNo: d.pickNo, previous: s?.selection, card: id }
-    return roomAct({ type: pending ? 'record' : s?.selection ? 'repick' : 'pick', ...common })
+
+interface CardStepsProps extends Props {
+  seat: number
+  page: 'servant' | 'team'
+  setPage: (page: 'servant' | 'team') => void
+  solo: boolean
+  exporting: boolean
+  setExporting: (on: boolean) => void
+}
+/** 从者在这里建，御主是另外建好的卡，在组队这一步绑上来 */
+function CardSteps({ d, seat, opts, onLanding, page, setPage, solo, exporting, setExporting }: CardStepsProps) {
+  const local = auth((s) => s.mode === 'local')
+  const account = auth((s) => s.account)
+  const server: ServantBuild = d.seats?.[seat].build ?? {}
+  const submitted = !!server.submitted
+  const [stored, setBuild] = useRemembered<ServantBuild>(`${d.id}:${seat}:build`, server)
+  // 职阶由服务器分配；交过以后以交的那份为准，只有人设还能改
+  const build: ServantBuild = {
+    ...stored, ...(submitted ? { attrs: server.attrs, tactic: server.tactic, trueName: server.trueName, berserkColor: server.berserkColor, casterOpt: server.casterOpt } : {}),
+    cls: server.cls, clsFixed: server.clsFixed, clsWish: server.clsWish, wishes: server.wishes,
   }
-  function cards(ids: string[], action?: 'pick' | 'keep') {
+  // 这里只绑现成的卡，建卡在大厅；不选就是默认御主
+  const [plain, setPlain] = useState(false)
+  const active = useMasters((s) => s.list.find((c) => c.id === s.active)?.u)
+  const master = plain ? undefined : active
+  const usurper = toEngine(master ?? blankUsurper())
+  const [boundCard, setBound] = useRemembered(`${d.id}:${seat}:bound`, '')
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState<'' | '从者' | '两张卡都'>('')
+  const sent = !!d.usurperSent?.includes(seat)
+
+  // 登录了就顺手存进「我的卡」，和旧版一样；存不上不影响这一局
+  async function keepCard(b: ServantBuild, usurper?: ReturnType<typeof toEngine>) {
+    if (!account) return
+    try {
+      await saveMyCard({
+        key: `${d.room?.id ?? d.id}:${seat}`, src: solo ? '单人轮抓' : '房间 ' + (d.room?.id ?? d.id),
+        servant: servantCard(d, seat, b), usurper,
+      })
+      setSaved(usurper ? '两张卡都' : '从者')
+    } catch {
+      setSaved('')
+    }
+  }
+  function startSolo() {
+    void keepCard(build, master && usurper)
+    onLanding({ ...opts, usurper }, (o) => (local ? localSession.startGameFromLocalDraft(o) : remoteSession.createSoloGame({ ...o })))
+  }
+  async function bind() {
+    setBusy(true)
+    if (await roomAct({ type: 'setUsurper', usurper })) {
+      setBound(JSON.stringify(usurper))
+      void keepCard(build, master && usurper)
+    }
+    setBusy(false)
+  }
+  const tools = <button type="button" onClick={() => setExporting(true)}>预览 / 导出</button>
+  function action() {
+    if (d.gameStarted && d.gameSeat)
+      return <button type="button" className="primary dr-action" onClick={() => run(() => remoteSession.joinGame(d.game, d.gameSeat.group, 's'))}>进入对战</button>
+    if (!submitted)
+      return <button type="button" className="primary dr-action" onClick={() => setPage('servant')}>先去交从者</button>
+    if (solo)
+      return (
+        <button type="button" className="primary dr-action" onClick={startSolo}>开始对战 · 选落点</button>
+      )
+    const same = sent && boundCard === JSON.stringify(usurper)
+    const wait = d.game ? '等主持人开战' : '等主持人创建对局'
     return (
-      <div className="cards">
-        {ids.map((id) => {
-          const c = d.cards?.[id]
-          if (!c) return null
-          const text = (
-            <>
-              <small>
-                {kindLabel(c.type)} · {c.character} {c.hr ? '· 高稀有' : ''}
-              </small>
-              <strong>{zh(c.name)}</strong>
-              <div className="paper-body">{zh(c.body)}</div>
-            </>
-          )
-          return action ? (
-            <button
-              key={id}
-              className={'paper' + (c.hr ? ' paper-hr' : '')}
-              disabled={action === 'pick' ? !legal.includes(id) : keep.length >= need && !keep.includes(id)}
-              aria-pressed={action === 'pick' ? s?.selection === id : keep.includes(id)}
-              onClick={() => (action === 'pick' ? pick(id) : set(toggle(keep, id)))}
-            >
-              {text}
-            </button>
-          ) : (
-            <article key={id} className={'paper' + (c.hr ? ' paper-hr' : '')}>
-              {text}
-            </article>
-          )
-        })}
-      </div>
+      <>
+        <button type="button" className="primary dr-action" disabled={busy || same} onClick={bind}>
+          {same ? '已绑定' : sent ? '换成这张御主' : '绑定这张御主'}
+        </button>
+        <p>{sent ? `${zh(d.team?.usurper?.name) || (master && masterName(master)) || '御主'}已就位，${wait}` : '不绑定就用默认御主'}</p>
+      </>
     )
   }
   return (
-    <main className="draft">
-      <header className="row">
-        <button onClick={leaveToLobby}>返回大厅</button>
-        <h2>
-          {d.room?.name || '单人轮抓'} · {phaseLabel(d.phase)}
-        </h2>
-        {d.phase === 'drafting' && <b>第 {d.pickNo ?? d.pick} 抓</b>}
-        <span className="spacer" />
-        {(d.packLog?.length || ['building', 'done'].includes(d.phase)) && (
-          <button onClick={() => setExportOpen(true)}>包记录 / 导出</button>
-        )}
-        {auth.getState().mode === 'local' && !['building', 'done'].includes(d.phase) && (
-          <button onClick={() => roomAct({ type: 'auto' })}>自动选择</button>
-        )}
-      </header>
-      <div className="stack draft-inner">
-        {d.watch && <WatchRatingBar room={d} />}
-        {d.gm || d.phase === 'lobby' ? (
-          <>
-            <div className="row">
-              <h3>房间号 · {d.room?.id || d.id}</h3>
-              <span className="spacer" />
-              {d.gm && (
-                <>
-                  <button
-                    onClick={() => roomAct({ type: 'rateWindow', on: d.config?.rateWindow === false })}
-                  >
-                    {d.config?.rateWindow === false ? '开启观战评价' : '关闭观战评价'}
-                  </button>
-                  <button onClick={() => roomAct({ type: 'delete' })}>删除房间</button>
-                </>
-              )}
-            </div>
-            {d.seats?.map((seat, j) => (
-              <div className="row" key={j}>
-                {j + 1} 席 · {zh(seat.name)} {seat.taken ? '已入座' : seat.bot ? '电脑' : '空位'}
-                {d.gm && !seat.taken && d.phase === 'lobby' && (
-                  <button onClick={() => roomAct({ type: 'setSeat', seat: j, bot: !seat.bot })}>
-                    {seat.bot ? '改为空位' : '电脑补位'}
-                  </button>
-                )}
-                {d.gm && seat.taken && (
-                  <button onClick={() => roomAct({ type: 'kick', seat: j })}>释放座位</button>
-                )}
-              </div>
-            ))}
-            {d.gm &&
-              d.joinRequests?.map((q: { id: string; name: string }) => (
-                <div className="row" key={q.id}>
-                  <span>{q.name}</span>
-                  <button className="primary" onClick={() => roomAct({ type: 'approveJoin', request: q.id })}>同意入座</button>
-                  <button onClick={() => roomAct({ type: 'rejectJoin', request: q.id })}>拒绝</button>
-                </div>
-              ))}
-            {d.gm && d.phase === 'lobby' && (
-              <button className="primary" onClick={() => roomAct({ type: 'start' })}>
-                开始轮抓
-              </button>
-            )}
-            {d.gm && ['building', 'done'].includes(d.phase) && !d.config?.draftOnly && (
-              <HostControls room={d} />
-            )}
-          </>
-        ) : (
-          <>
-            {d.phase === 'drafting' && (
-              <>
-                <h3>
-                  {pending ? '选择记录牌' : s?.selection ? '已选牌，等待其他席位' : '当前卡包 · 点击抓取'}
-                </h3>
-                {cards(pack, 'pick')}
-                {pending?.optional && <button onClick={() => pick(null)}>跳过记录</button>}
-              </>
-            )}
-            {d.phase === 'wishes' && <Wishes />}
-            {keeping && (
-              <button
-                className="primary"
-                disabled={keep.length !== need}
-                onClick={() => roomAct({ type: 'keep', cards: keep })}
-              >
-                确认留牌 {keep.length}/{need}
-              </button>
-            )}
-            {['building', 'done'].includes(d.phase) && !d.config?.draftOnly && <Build d={d} opts={opts} onLanding={onLanding} />}
-            <h3>已抓取 · {picks.length}</h3>
-            {cards(picks, keeping ? 'keep' : undefined)}
-          </>
-        )}
-      </div>
-      <CardExportModal
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        room={d}
-        servantBuild={d.build ?? s?.build}
-        initialTab={d.packLog?.length ? 'packlog' : 'card'}
-      />
-    </main>
+    <>
+      {page === 'servant' ? (
+        <BuildStep d={d} seat={seat} build={build} setBuild={setBuild} locked={!!d.game} tools={tools}
+          nextLabel={d.flow ? '去看御主' : '去绑定御主'} onNext={() => setPage('team')}
+          onSubmitted={(b) => {
+            void keepCard(b)
+            setPage('team')
+          }} />
+      ) : d.flow && submitted ? <ServantTeam d={d} tools={tools} /> : (
+        <TeamStep d={d} seat={seat} build={{ ...build, submitted }} tools={tools} plain={!master} setPlain={setPlain}>
+          {action()}{saved && <small>{saved}存进了「我的卡」</small>}
+        </TeamStep>
+      )}
+      <CardExportModal open={exporting} onClose={() => setExporting(false)} room={d} servantBuild={build} usurperBuild={d.flow ? undefined : master} initialTab="card" />
+    </>
   )
 }

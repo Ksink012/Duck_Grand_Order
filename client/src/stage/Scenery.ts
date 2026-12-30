@@ -6,6 +6,10 @@ export class Scenery {
   readonly lobby = new T.Group()
   readonly arena = new T.Group()
   private readonly hoops = new T.Group()
+  private readonly metal: T.Material[] = []
+  /** 开场动画播到第几秒，没在播就是 null */
+  private intro: number | null = null
+  private readonly glide = new T.Vector3()
   private readonly dial = new T.Mesh(sealGeometry(), new T.MeshBasicMaterial({
     color: brass, side: T.DoubleSide, transparent: true, opacity: 0.42, depthWrite: false,
   }))
@@ -20,9 +24,10 @@ export class Scenery {
   constructor() {
     for (let i = 0; i < 6; i++) {
       const hoop = new T.Mesh(new T.TorusGeometry(2.2 + i * 0.39, i % 2 ? 0.022 : 0.011, 6, 128),
-        new T.MeshStandardMaterial({ color: brass, metalness: 0.58, roughness: 0.32, emissive: 0x402209 }))
+        new T.MeshStandardMaterial({ color: brass, metalness: 0.58, roughness: 0.32, emissive: 0x402209, transparent: true }))
       hoop.rotation.set(0.6 * i, i * 1.4, i)
-      const gem = new T.Mesh(new T.OctahedronGeometry(0.1), new T.MeshBasicMaterial({ color: 0xffdb8c }))
+      const gem = new T.Mesh(new T.OctahedronGeometry(0.1), new T.MeshBasicMaterial({ color: 0xffdb8c, transparent: true }))
+      this.metal.push(hoop.material, gem.material)
       gem.position.x = 2.2 + i * 0.39
       hoop.add(gem)
       this.hoops.add(hoop)
@@ -104,7 +109,27 @@ export class Scenery {
     }
   }
 
-  updateLobby(dt: number) {
+  playIntro() { this.intro = 0 }
+  skipIntro() { this.intro = null }
+
+  /** aim 是标题徽记所在的位置：平时星盘在它后面暗着转，开场时先在正中展开、最亮 */
+  updateLobby(dt: number, aim: T.Vector3) {
+    let size = 1, spin = 1, light = 0.17, away = 1
+    if (this.intro !== null) {
+      const t = this.intro += dt
+      const open = 1 - (1 - T.MathUtils.clamp((t - 0.75) / 1.5, 0, 1)) ** 4
+      away = T.MathUtils.smootherstep(t, 2.7, 3.8)
+      size = 0.04 + 0.96 * open
+      spin = 1 + 22 * (1 - open)
+      light = T.MathUtils.lerp(open, light, away)
+      if (t > 4) this.intro = null
+    }
+    this.glide.copy(aim).multiplyScalar(away)
+    this.lobby.position.copy(this.glide)
+    this.hoops.scale.setScalar(size)
+    for (const m of this.metal) m.opacity = light
+    ;(this.motes.material as T.PointsMaterial).opacity = 0.58 * Math.min(1, light * 1.6)
+    dt *= spin
     this.hoops.rotation.y += dt * 0.13
     this.hoops.rotation.z += dt * 0.07
     this.motes.rotation.z -= dt * 0.024

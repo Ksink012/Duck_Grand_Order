@@ -7,6 +7,7 @@ import type {
   UnitRole,
   UnitView,
 } from '../../protocol/types'
+import { useInteractionStore } from '../../stores/interaction'
 import { classIconUrl as icon } from '../../stage/utils/classIcons'
 
 const phases: Record<string, string> = {
@@ -56,7 +57,7 @@ export const colorClass = (color?: string | null) =>
   'strip color-' + (color && ['r', 'g', 'b', 'white', 'black', 'rainbow'].includes(color) ? color : 'none')
 export const classIconUrl = (cls?: string) => icon(cls?.replace(/[\s/]/g, ''))
 export const roleName = (role?: string | null) =>
-  role === 's' || role === 'servant' ? '幻身' : role === 'u' || role === 'usurper' ? '御主' : '双控'
+  role === 's' || role === 'servant' ? '从者' : role === 'u' || role === 'usurper' ? '御主' : '双控'
 export const roles: UnitRole[] = ['s', 'u']
 export const kindLabel = (kind: string) =>
   (
@@ -109,12 +110,17 @@ export const statusText = (u: UnitView) =>
       .join(' '),
   )
 export const findMyGroup = (v: GameView) => v.groups.find((g) => g.id === v.me)
+function hostBattle(v: GameView) {
+  const live = v.battles.filter((b) => !b.over)
+  const group = useInteractionStore.getState().hostGroup
+  return live.find((b) => !!group && b.groups.includes(group)) ?? live[0]
+}
 export function findMyBattle(v: GameView) {
   const me = findMyGroup(v)
   return (
     v.battles.find((b) => b.id === me?.battle) ??
     v.battles.find((b) => !!v.me && b.groups.includes(v.me) && (!b.over || b.post?.[v.me])) ??
-    (v.gm ? v.battles.find((b) => !b.over) : undefined)
+    (v.gm ? hostBattle(v) : undefined)
   )
 }
 export const getDisplayHp = (unit: UnitView, overrides: Record<string, number>) =>

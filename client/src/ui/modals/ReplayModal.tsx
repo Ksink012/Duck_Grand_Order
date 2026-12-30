@@ -100,13 +100,13 @@ function Timeline({ match, close }: { match: ArchivedMatch; close: () => void })
       </div>
       <Metrics items={[
         ['地点', s.loc || '未知'],
-        ['幻身生命', `${s.servantHp ?? '—'} / ${s.servantHpMax ?? '—'}`],
+        ['从者生命', `${s.servantHp ?? '—'} / ${s.servantHpMax ?? '—'}`],
         ['御主生命', `${s.usurperHp ?? '—'} / ${s.usurperHpMax ?? '—'}`],
         ['累计击杀', s.kills],
       ]} />
       <div className="row">
-        <h3>残灵分布</h3>
-        {spirits.length ? spirits.map(([loc, n]) => <span className="badge" key={loc}>{loc} × {n}</span>) : '无残灵'}
+        <h3>灵基分布</h3>
+        {spirits.length ? spirits.map(([loc, n]) => <span className="badge" key={loc}>{loc} × {n}</span>) : '无灵基'}
       </div>
       <div className="stack" style={{ gap: 6 }}>
         <h3>本回合战斗</h3>

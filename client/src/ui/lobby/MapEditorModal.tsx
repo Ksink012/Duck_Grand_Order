@@ -34,7 +34,7 @@ function readMap(data: Partial<CustomMapRecord>): CustomMapRecord {
   if (ids.size !== nodes.length || nodes.some(n => typeof n.id !== 'string' || !n.id.trim()) ||
       edges.some(e => !ids.has(e?.a) || !ids.has(e?.b) || e.a === e.b || !Object.hasOwn(routes, e.type)) ||
       initialSpirits.some(id => !ids.has(id)) || chains.some(c => c.segments.some(([a, b]) => !ids.has(a) || !ids.has(b)))) {
-    throw new Error('请检查地点 ID、连线、残灵和锁链引用。')
+    throw new Error('请检查地点 ID、连线、灵基和锁链引用。')
   }
   if (bgDataUrl != null && (typeof bgDataUrl !== 'string' ||
       !/^(data:image\/(jpeg|png|webp|gif);base64,|\/assets\/map-bg\/[^/]+\.jpg$)/i.test(bgDataUrl))) {
@@ -185,7 +185,7 @@ function MapCanvas({ map, tool, selected, source, select, add, move, removeEdge 
               if (p) move(i, Math.round(Math.max(0, Math.min(w, p.x - d.dx))), Math.round(Math.max(0, Math.min(h, p.y - d.dy))))
             }}
             onLostPointerCapture={() => { drag.current = null }}>
-            <title>{n.id} · {layers[n.layer]}层{spirit ? ' · 残灵' : ''}</title>
+            <title>{n.id} · {layers[n.layer]}层{spirit ? ' · 灵基' : ''}</title>
             <rect x={-width / 2} y="-21" width={width} height="42" rx="1"
               fill={active ? paper : ink} stroke={active ? gold : '#c6a04b'} strokeWidth={active ? 5 : 2} />
             <rect x={-width / 2 + 4} y="-16" width="24" height="32" fill={active ? ink : gold} />
@@ -379,7 +379,7 @@ export function MapEditorModal({ close, onMapsChanged }: { close: () => void; on
                   {layers.map((l, i) => <option value={i} key={l}>{l}层 ({i})</option>)}
                 </select>
                 <label><input type="checkbox" checked={spirits.includes(node.id)}
-                  onChange={() => patch({ initialSpirits: toggle(spirits, node.id) })} />开局自带残灵</label>
+                  onChange={() => patch({ initialSpirits: toggle(spirits, node.id) })} />开局自带灵基</label>
                 <button onClick={() => removeNode(node.id)}>删除地点</button>
               </div>
             </>}

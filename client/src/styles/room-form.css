@@ -1,0 +1,36 @@
+/* 创建房间：左边一列名称，右边一列控件，全部对齐 */
+.dialog-body:has(> .room-form) { padding-bottom: 0; }
+.room-form fieldset { display: grid; gap: 16px; }
+.room-form details .rf-row { margin-top: 14px; }
+.rf-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 16px; align-items: center; }
+.rf-row > span { color: #cfbaa0; font-size: 15px; }
+.rf-row > div { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rf-row > div > input { width: 100%; }
+.rf-row :is(input, button) { min-height: 40px; }
+.rf-row p { color: #cfbaa0; }
+.rf-choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; max-width: 360px; }
+.rf-choice button + button { margin-left: -1px; }
+.room-form button[aria-pressed='true'] { position: relative; box-shadow: none; }
+.rf-row:has(.rf-pool) { align-items: start; }
+.rf-row:has(.rf-pool) > span { padding-top: 9px; }
+.rf-pool { display: grid; gap: 10px; flex: 1; min-width: 0; }
+.rf-pool-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.rf-pool-pick select { width: 240px; max-width: 100%; min-height: 40px; }
+.rf-packs { display: flex; flex-wrap: wrap; gap: 6px; max-height: 148px; margin: 0; padding: 10px; overflow-y: auto; list-style: none; background: var(--deep); border: 1px solid var(--fine); }
+.rf-packs li { display: flex; align-items: center; padding-left: 10px; font-size: 14px; border: 1px solid var(--line); }
+.room-form .rf-packs button { min-height: 32px; width: 32px; padding: 0; font-size: 16px; color: #cfbaa0; background: none; border: 0; }
+.room-form .rf-packs button:hover { color: var(--gold); }
+.room-form .short { color: #f0a08c; }
+.rf-step { display: grid; grid-template-columns: 40px 52px 40px; flex: none; }
+.room-form .rf-step input { width: 100%; min-width: 0; padding: 0; text-align: center; font-size: 17px; border-inline: 0; font-variant-numeric: tabular-nums; }
+.rf-step button { padding: 0; font-size: 18px; }
+.rf-seats { display: grid; grid-template-columns: repeat(7, minmax(0, 62px)); gap: 6px; flex: 1; }
+.rf-seats button { display: grid; justify-items: center; gap: 1px; padding: 7px 0; font-size: 13px; }
+.rf-seats b { font: 600 19px/1.2 var(--display); }
+.room-form details { margin-top: 2px; padding-top: 14px; border-top: 1px solid var(--fine); }
+.room-form summary { font-size: 14px; }
+.room-form footer { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 20px -22px 0; padding: 14px 22px; background: var(--deep); border-top: 1px solid var(--line); }
+.room-form footer .primary { min-height: 44px; min-width: 168px; font-size: 16px; }
+@media (max-width: 560px) {
+  .rf-row { grid-template-columns: 74px minmax(0, 1fr); gap: 10px; }
+}

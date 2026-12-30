@@ -23,6 +23,7 @@ const effects: Record<VfxSpec['kind'], string> = {
   spiritWisp: '灵火',
   trueNameReveal: '真名看破',
   trueNameReject: '看破失败',
+  spiritDrain: '灵基流入', spiritBreak: '灵基碎开',
 }
 export function StageLabModal({ stage, v }: { stage: StageAPI; v: GameView }) {
   const { actorMode, setActorMode } = usePresentationStore()

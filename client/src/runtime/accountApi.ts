@@ -1,6 +1,7 @@
 import type { ChainMode, LibraryData, MyCardSummary, UnitRole } from '../protocol/types'
 import { useAuthoritativeStore } from '../stores/authoritative'
 import { loadSeedLibrary } from './engineBridge'
+import type { UsurperDraft } from '../ui/draft/usurper'
 import { remoteSession } from './RemoteSession'
 
 const sessionKey = 'dgoAccountSession'
@@ -15,7 +16,7 @@ function accountSession() {
 }
 
 export function getGmKey(): string {
-  return useAuthoritativeStore.getState().gmKey || stored('localStorage', 'dgoGmKeyV1')
+  return useAuthoritativeStore.getState().gmKey
 }
 
 export interface SaveCardPayload {
@@ -25,6 +26,8 @@ export interface SaveCardPayload {
   servant?: Record<string, any>
   usurper?: Record<string, any>
 }
+
+export interface MasterPayload { id: string; u: UsurperDraft }
 
 export interface QuickGamePayload {
   mine: string
@@ -47,6 +50,7 @@ interface Endpoints {
   'account/cards/save': [SaveCardPayload, { card: MyCardSummary }]
   'account/cards/rename': [{ id: string; name: string }, { card: MyCardSummary }]
   'account/cards/delete': [{ id: string }, { ok: true }]
+  'account/masters': [{ save: MasterPayload[]; remove: string[] }, { cards: MasterPayload[]; left: string[] }]
   'quick/game': [QuickGamePayload, QuickTicket]
   'library/pack': [Record<string, unknown> & { key: string }, { library: LibraryData }]
   'library/pack/delete': [{ pack: string; key: string }, { library: LibraryData }]
@@ -80,7 +84,7 @@ export async function changePassword(oldPw: string, newPw: string): Promise<stri
   if (!session || typeof session !== 'string') throw new Error('没有收到新登录凭证，请重新登录')
   if (previous !== accountSession()) return session // 请求期间已退出或换号
   // RemoteSession 只在初始化时读存储。同步其缓存，避免下次 fetchMe 清掉新凭证。
-  if (remoteSession['session'] === previous) remoteSession['session'] = session
+  if (remoteSession['session'] === previous) remoteSession.renewSession(session)
   try {
     localStorage.setItem(sessionKey, session)
   } catch {
@@ -107,6 +111,13 @@ export async function renameMyCard(id: string, name: string): Promise<MyCardSumm
 
 export async function deleteMyCard(id: string): Promise<void> {
   await post('account/cards/delete', { id })
+}
+
+/** 用这个页面登录着的账号；同一浏览器的另一页可能已换了号，不能读共用的存储 */
+export async function syncMasters(save: MasterPayload[], remove: string[]) {
+  const result = await request<Endpoints['account/masters'][1]>('account/masters', { save, remove, session: remoteSession['session'] })
+  if (!Array.isArray(result.cards) || !Array.isArray(result.left)) throw new Error('御主卡格式不正确')
+  return result
 }
 
 export async function startQuickGame(payload: QuickGamePayload): Promise<QuickTicket> {

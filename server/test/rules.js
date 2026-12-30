@@ -76,7 +76,7 @@ for (const [real, guess, ok] of [
   assert.strictEqual(payload.real, ok ? real : undefined);
   assert.strictEqual(payload.targetUnit, t.ref);
   assert.strictEqual(payload.targetName, q.name);
-  assert.strictEqual(payload.loc, q.loc);
+  assert.ok(!('loc' in payload), '看破事件不能带对方地点');
 }
 
 {
@@ -477,11 +477,15 @@ for (const name of ['战鬼形态', '酒']) {
   const step = kinds => { kinds.forEach((k, i) => { if (g.groups[i].alive && !g.groups[i].engaged) Gm.act(g, P(g, i), { type: 'submit', action: { kind: k } }); }); };
   step(['absorb', 'absorb', 'pass', 'pass']);
   assert.strictEqual(p.absorb, 1); assert.strictEqual(q.absorb, 1);
+  const drank = (gid, of) => (gid ? Gm.viewFor(g, gid) : g).events.filter(e => e.type === 'SPIRIT_ABSORB' && e.payload.group === of).map(e => [e.payload.n, e.payload.need, e.payload.done]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(drank(p.id, p.id))), [[1, 3, false]]);
+  assert.strictEqual(drank(q.id, p.id).length, 0, '别的组不知道谁在吸收');
   step(['absorb', 'absorb', 'pass', 'pass']);
   assert.strictEqual(p.absorb, 2); assert.ok(q.absorbPick && q.absorbPick.free, 'Beast 两个行动点就完成，可任意分配');
   assert.strictEqual(g.spirits[nodes[3]] || 0, 0, 'Beast 吸完后残灵消失');
   step(['absorb', 'pass', 'pass', 'pass']);
   assert.ok(p.absorbPick && !p.absorbPick.free, '三个行动点完成');
+  assert.strictEqual(JSON.stringify(drank(p.id, p.id).at(-1)), '[3,3,true]');
   assert.strictEqual(g.spirits[nodes[0]] || 0, 0, '吸完后残灵消失');
   assert.throws(() => Gm.act(g, P(g, 0), { type: 'submit', action: { kind: 'absorb' } }), /没有残灵/);
   const ps = p.units.s; const dmg0 = ps.dmg, hp0 = ps.hpMax;
@@ -522,6 +526,10 @@ for (const name of ['战鬼形态', '酒']) {
   // 从者阵亡在地点生成残灵
   Gm.act(g, GM, { type: 'kill', unit: s.units.s.ref });
   assert.strictEqual(g.spirits[s.loc], 1, '从者阵亡在地点生成残灵');
+  assert.strictEqual(JSON.stringify(Gm.viewFor(g, p.id).spiritOf[s.loc]), JSON.stringify([s.id]), '看得到是谁留下的');
+  Gm.act(g, GM, { type: 'spirit', loc: s.loc, delta: 1 }); Gm.act(g, GM, { type: 'spirit', loc: s.loc, delta: -1 });
+  assert.strictEqual(g.spiritOf[s.loc].length, 1); Gm.act(g, GM, { type: 'spirit', loc: s.loc, count: 0 });
+  assert.ok(!g.spiritOf[s.loc], '清空后归属也清掉');
   console.log('✓ 残灵吸收：被宣战打断后进度留下、可被其他组接手、阵亡生成残灵与开局预设');
 }
 {
@@ -1024,5 +1032,38 @@ const convert = g => Gm.act(g, P(g, 1), { type: 'choose', id: g.asks.find(k => k
   take(g);
   assert.ok(!g.wait && !(g.strikes || []).length, '响应承受后清空 g.wait 与 g.strikes，正常推进');
   console.log('✓ 远距射击：遵守御主保护、askHold 下保留来袭信息并可正常结算推进');
+}
+{
+  const mk = () => {
+    const g = Gm.newGame({ seed: 3, mapId: 'chains', pool: [], groups: ['P', 'Q', 'R', 'S'].map(n => ({ name: n, start: '', servant: { trueName: n, cls: 'Saber', attrs: { str: 2, end: 2, agi: 2, mag: 2, luk: 2 }, abilities: [] }, usurper: { name: 'u' + n } })) });
+    Gm.act(g, { gm: true }, { type: 'start' });
+    g.groups.forEach(x => { x.pendingDiscard = {}; });
+    Gm.act(g, { gm: true }, { type: 'advance' });
+    return g;
+  };
+  const kill = (g, i) => Gm.act(g, { gm: true }, { type: 'kill', unit: g.groups[i].units.s.ref });
+  const stuck = (g, step) => g.phase === 'action' && g.step === step;
+  let g = mk(); const s0 = g.step;
+  submit(g, 1); submit(g, 2);
+  kill(g, 0);
+  assert.ok(stuck(g, s0) && g.groups[1].submitted, '还有组没提交时，有人阵亡不提前结算');
+  kill(g, 3);
+  assert.ok(!stuck(g, s0), '最后没提交的组阵亡后，行动点照常结算');
+  const ap = g.groups[1].ap;
+  assert.strictEqual(ap, g.groups[2].ap); assert.ok(!g.groups[1].submitted, '结算后清掉已提交的行动');
+  assert.strictEqual(g.log.filter(l => (l.text || l.t || '').includes(`第${s0}行动点结算完毕`)).length, 1, '只结算一次');
+  Gm.act(g, { gm: true }, { type: 'undo' });
+  assert.ok(stuck(g, s0) && g.groups[3].alive, '撤销后回到阵亡前，不会又自动结算');
+  g = mk(); const s1 = g.step; [1, 2, 3].forEach(i => { g.groups[i].ap = 0; });
+  kill(g, 0);
+  assert.ok(!stuck(g, s1), '唯一还能行动的组阵亡后，进入下一阶段');
+  g = mk(); const s2 = g.step; [1, 2, 3].forEach(i => submit(g, i));
+  const ref = g.groups[1].units.s.ref;
+  g.asks = [{ id: 'k999', unit: ref, src: ref, ab: 'x', keep: { id: 'x', name: '测试', body: '', sv: {} }, name: '测试', opts: [['x', 'x']], min: 1, max: 1 }];
+  kill(g, 0);
+  assert.ok(g.asks.length === 1 && stuck(g, s2), '还有选择没做完时不结算');
+  Gm.act(g, P(g, 1), { type: 'choose', id: 'k999', pick: ['x'] });
+  assert.ok(!stuck(g, s2), '选完后接着结算');
+  console.log('✓ 最后没提交的组阵亡后行动点不会卡住，也不会提前或重复结算');
 }
 console.log('全部通过');

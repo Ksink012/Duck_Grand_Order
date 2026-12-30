@@ -16,6 +16,8 @@ import {
 } from '../common/uiHelpers'
 import { Cards, Modal, send } from '../common/Controls'
 
+/** 正文的消耗标记里写了要付牌。能自动结算的技能，效果里的「弃置」由它自己来问，不算付出的牌 */
+const cardTag = /[<＜][^>＞]*[牌红蓝绿色][^>＞]*[>＞]/
 function scriptOf(ab: AbilityView) {
   return typeof ab.fx === 'object' && ab.fx?.script ? getEngines().SC.get(ab.fx.script) : undefined
 }
@@ -425,7 +427,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
             {roles.map((k) => (
               <button type="button" key={k} className="choice-btn"
                 aria-pressed={payer === k} onClick={() => setPayer(k)}>
-                {k === 's' ? '幻身支付' : '御主支付'}
+                {k === 's' ? '从者支付' : '御主支付'}
               </button>
             ))}
           </div>
@@ -475,7 +477,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
           ))}
         </div>
       )}
-      {!!(n.cards || c.cards || /弃置|消耗.*牌/.test(ab.body)) && (
+      {!!(n.cards || c.cards || (script && !script.selfPay ? cardTag : /弃置|消耗.*牌/).test(ab.body)) && (
         <>
           <b role="status">
             支付手牌 · 已选 {cards.length + style} / {n.cards || '按需'}

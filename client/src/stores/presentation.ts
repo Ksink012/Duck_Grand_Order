@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type {
-  ActiveBanner, ActorRendererMode, BattleSpeed, ChainAnimState, FloatingNumber, FlyingCardAnim, GameView, ScreenFlash,
+  ActiveBanner, ActorRendererMode, BattleSpeed, CardReveal, ChainAnimState, FloatingNumber, FlyingCardAnim, GameView, ScreenFlash,
 } from '../protocol/types'
 
 interface Presentation {
@@ -10,6 +10,7 @@ interface Presentation {
   floatingNumbers: FloatingNumber[]
   activeBanner: ActiveBanner | null
   flyingCard: FlyingCardAnim | null
+  reveal: CardReveal | null
   chainAnimState: ChainAnimState
   screenFlash: ScreenFlash | null
   lastHitUnit: { ref: string; ts: number } | null
@@ -42,7 +43,7 @@ interface Presentation {
 
 const transient = () => ({
   displayView: null, unitHpOverride: {}, unitMpOverride: {}, floatingNumbers: [],
-  activeBanner: null, flyingCard: null, chainAnimState: { activeFrameId: null, phase: null },
+  activeBanner: null, flyingCard: null, reveal: null, chainAnimState: { activeFrameId: null, phase: null },
   screenFlash: null, lastHitUnit: null, battleRecapUnlocked: false, isAnimating: false,
 })
 

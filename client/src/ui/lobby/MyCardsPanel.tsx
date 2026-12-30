@@ -79,7 +79,7 @@ function Collection() {
       {!cards.length && !busy && !error && (
         <div className="panel stack" style={{ padding: 20 }}>
           <h3>还没有成卡</h3>
-          <p>轮抓结束后，完成幻身建卡并保存。回到这里就能预览、导出，或挑选成卡开一场小对战。</p>
+          <p>轮抓结束后，完成从者建卡并保存。回到这里就能预览、导出，或挑选成卡开一场小对战。</p>
         </div>
       )}
       {!!cards.length && (
@@ -152,7 +152,7 @@ function Collection() {
                 {(['su', 's', 'u'] as const).map((k) => (
                   <button type="button" key={k} className="choice-btn"
                     aria-pressed={mode === k} onClick={() => setMode(k)}>
-                    {({ su: '双控', s: '仅幻身', u: '仅御主' })[k]}
+                    {({ su: '双控', s: '仅从者', u: '仅御主' })[k]}
                   </button>
                 ))}
               </div>

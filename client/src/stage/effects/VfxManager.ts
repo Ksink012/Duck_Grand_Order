@@ -8,6 +8,7 @@ const lifetimes: Record<Kind, number> = {
   trueNameReveal: 1100, trueNameReject: 680,
   slash: 340, projectile: 460, magicCircle: 1100, guardSpark: 480,
   shockwave: 530, holyPillar: 1050, spiritWisp: 1450,
+  spiritDrain: 1000, spiritBreak: 1500,
 }
 
 // Tessellate the seal and tapered strokes once per pooled layer.
@@ -128,6 +129,7 @@ class Effect {
   private time = 0
   private duration = 1
   private tabletop = false
+  private wide = false // 是否铺满画面
 
   constructor(readonly kind: Kind) {
     switch (kind) {
@@ -144,6 +146,8 @@ class Effect {
       case 'projectile': this.animate = this.bolt(); break
       case 'magicCircle':
       case 'holyPillar': this.animate = this.ritual(); break
+      case 'spiritDrain':
+      case 'spiritBreak': this.animate = this.absorb(); break
       default: this.animate = this.burst()
     }
   }
@@ -186,6 +190,8 @@ class Effect {
     this.tint.setHex(this.kind === 'trueNameReject' ? 0xff3214 :
       this.kind === 'trueNameReveal' ? 0xffb72e : colorHex(spec.color ?? 'gold'))
     this.root.visible = true
+    this.wide = spec.scale != null
+    this.root.scale.setScalar(spec.scale ?? 1)
     if (this.kind !== 'projectile') this.root.position.copy(to)
     this.tick(0)
   }
@@ -273,10 +279,59 @@ class Effect {
       const charge = T.MathUtils.smoothstep(t, 0.12, 0.26)
       const height = charge * (reveal ? 4.6 : this.kind === 'holyPillar' ? 5.6 : 1.35) * Math.min(1, fade * 2)
       if (reveal) halo.rotation.y = t * 4
+      // 地图是正俯视的平面，竖直光柱没有透视感，铺满画面时不画
+      core.visible = halo.visible = !this.wide
       core.position.y = halo.position.y = height / 2
       core.scale.y = halo.scale.y = height
       core.material.uniforms.gain.value = charge * fade * (0.32 + 0.39 * (1 - t))
       halo.material.uniforms.gain.value = charge * fade * 0.44
+    }
+  }
+
+  /** 灵基化成光流进从者：drain 是吸走一部分，break 是整颗碎开再汇过去。原点在从者 */
+  private absorb(): Animate {
+    const shatter = this.kind === 'spiritBreak'
+    const motes = this.instances(new T.OctahedronGeometry(), shatter ? 60 : 34, profile.seal)
+    const inhale = this.layer(new T.RingGeometry(0.83, 1, 72), profile.wave)
+    const arrive = this.layer(new T.RingGeometry(0.83, 1, 72), profile.wave)
+    const part = new T.Object3D(), up = new T.Vector3(0, 1, 0)
+    const start = new T.Vector3(), bend = new T.Vector3(), here = new T.Vector3(), next = new T.Vector3()
+    const curve = (out: T.Vector3, u: number) => out.set(0, 0, 0)
+      .addScaledVector(start, (1 - u) ** 2).addScaledVector(bend, 2 * u * (1 - u))
+    return (t, _pulse, fade) => {
+      const dx = this.from.x - this.to.x, dy = this.from.y - this.to.y
+      const far = Math.max(0.5, Math.hypot(dx, dy))
+      // 吸：光圈往灵基收；碎：光圈从灵基炸开
+      const open = Math.min(1, t / (shatter ? 0.42 : 0.5))
+      inhale.position.set(dx, dy, 0)
+      inhale.scale.setScalar(shatter ? 0.2 + 1.5 * (1 - (1 - open) ** 3) : 0.95 - 0.72 * open * open)
+      inhale.material.uniforms.gain.value = shatter ? (1 - open) * 1.2 : Math.sin(open * Math.PI) * 0.8
+      const land = T.MathUtils.clamp((t - 0.6) / 0.4, 0, 1)
+      arrive.scale.setScalar(0.2 + (shatter ? 1.5 : 0.62) * (1 - (1 - land) ** 3))
+      arrive.material.uniforms.gain.value = land > 0 ? (1 - land) * (shatter ? 1.3 : 0.9) : 0
+      motes.material.uniforms.gain.value = Math.min(1, fade * 1.4) * 0.8
+      for (let i = 0; i < motes.count; i++) {
+        const angle = i * 2.39996, k = (i * 17 % 29) / 29
+        const wait = shatter ? 0.24 + k * 0.2 : k * 0.42
+        const u = T.MathUtils.clamp((t - wait) / (shatter ? 0.42 : 0.44), 0, 1)
+        const spread = shatter ? (0.25 + k * 0.95) * (1 - (1 - Math.min(1, t / 0.3)) ** 3) : 0.17
+        start.set(dx + Math.cos(angle) * spread, dy + Math.sin(angle) * spread, 0)
+        // 每一缕往两侧鼓出去一点，看得出是流过去的
+        const side = (i % 2 ? 1 : -1) * (0.2 + k * 0.75) * Math.min(1.1, far)
+        bend.set(start.x / 2 - dy / far * side, start.y / 2 + dx / far * side, 0)
+        const eased = u * u * (3 - 2 * u)
+        curve(here, eased)
+        curve(next, Math.min(1, eased + 0.04))
+        part.position.copy(here)
+        next.sub(here)
+        if (next.lengthSq() > 1e-6) part.quaternion.setFromUnitVectors(up, next.normalize())
+        const born = shatter ? Math.min(1, t * 14) : Math.min(1, u * 7)
+        const w = (shatter ? 0.022 + k * 0.026 : 0.018 + k * 0.016) * born * (u >= 1 ? 0 : 1 - 0.45 * u)
+        part.scale.set(w, w * (2.2 + 5 * Math.sin(u * Math.PI)), w)
+        part.updateMatrix()
+        motes.setMatrixAt(i, part.matrix)
+      }
+      motes.instanceMatrix.needsUpdate = true
     }
   }
 
@@ -286,11 +341,15 @@ class Effect {
     const sparks = this.instances(new T.OctahedronGeometry(), 28, wisp ? profile.seal : profile.shard)
     const part = new T.Object3D()
     const radial = guard || reveal || reject
-    const cracks = reject ? this.instances(new T.RingGeometry(0.91, 1, 12, 1, 0, 0.72), 8, profile.seal) : null
+    const crackRing = (inner: number) => this.instances(new T.RingGeometry(inner, 1, 24, 1, 0, 0.72), 8, profile.seal)
+    const thick = reject ? crackRing(0.91) : null, thin = reject ? crackRing(0.965) : null
     const rim = wisp || reveal || reject ? null : this.layer(new T.RingGeometry(0.83, 1, 96), profile.wave)
     const glint = guard ? this.layer(new T.OctahedronGeometry(), profile.shard) : null
     return (t, pulse, fade) => {
-      if (cracks) {
+      const cracks = this.wide ? thin : thick
+      if (thick && thin && cracks) {
+        thick.visible = cracks === thick
+        thin.visible = cracks === thin
         cracks.material.uniforms.gain.value = fade
         for (let i = 0; i < cracks.count; i++) {
           const angle = i * Math.PI / 4, offset = (i % 3 + 1) * t * t * 0.36
@@ -328,6 +387,7 @@ class Effect {
           const width = reveal ? 0.035 + k * 0.055 : 0.037
           part.scale.set(width, (reveal ? 0.2 + k * 0.28 : guard ? 0.32 : 0.18) * (1 - t), width)
         }
+        if (this.wide) part.scale.multiplyScalar(0.46) // 碎片铺开但不跟着变大
         part.updateMatrix()
         sparks.setMatrixAt(i, part.matrix)
       }

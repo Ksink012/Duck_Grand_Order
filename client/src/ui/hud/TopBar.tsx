@@ -51,9 +51,11 @@ export function TopBar({ v }: { v: GameView }) {
   const chain =
     typeof v.openChain === 'number' ? getMaps()[v.mapId]?.chains[v.openChain]?.name : v.openChain
   const me = findMyGroup(v)
-  const playerName = zh(me?.name ?? '主持席')
+  const playerName = zh(me?.name ?? '主持人')
   const battle = findMyBattle(v)
-  const turn = turnLabel(v, battle)
+  const deskOpen = ui((s) => s.gmDrawerOpen)
+  // 主持台自己会写在等谁
+  const turn = v.gm && deskOpen ? '' : turnLabel(v, battle)
   const hasChainPriority = !!battle?.chain?.window
   const inBattle = !!battle && (v.phase === 'battle' || (battle.over && ['end', 'over'].includes(v.phase)))
   useShortcut((e) => {
@@ -71,6 +73,8 @@ export function TopBar({ v }: { v: GameView }) {
       director.skip()
     }
   }, true)
+  // 两个账号一组时各写各的角色，一个人操控两边才叫双控
+  const paired = !!me && new Set(v.players?.[me.id]?.map((p) => p.name)).size > 1
   return (
     <header className={inBattle ? 'top' : 'top map-top'}>
       {logAboveDialog &&
@@ -79,14 +83,14 @@ export function TopBar({ v }: { v: GameView }) {
         <button onClick={leaveToLobby}>返回大厅</button>
         <b title={playerName}>{playerName}</b>
         {me && (
-          <span className="badge">{me.bot && !me.bot.u && !me.bot.s ? '双控' : roleName(v.role)}</span>
+          <span className="badge">{me.bot && !me.bot.u && !me.bot.s && !paired ? '双控' : roleName(v.role)}</span>
         )}
       </div>
       <div className="row track" role="group" aria-label="回合与阶段">
         <b className="round-plate">第 {v.round} 回合</b>
         {['prep', 'action', 'preparation', 'battle', 'end'].map((k) => (
           <span className={k === phase ? 'phase-step current' : 'phase-step'} aria-current={k === phase ? 'step' : undefined} key={k}>
-            {phaseLabel(k)}
+            {phaseLabel(k)}{k === 'action' && k === phase && v.step > 0 && ` ${v.step}/${v.maxSteps}`}
           </span>
         ))}
         <strong className="turn-state" role="status" title={turn}>{turn}</strong>
@@ -94,7 +98,7 @@ export function TopBar({ v }: { v: GameView }) {
       </div>
       <div className="row tools">
         <div className="row" role="group" aria-label="连锁与动画">
-          {(v.gm || mode === 'local') && (
+          {mode === 'local' && (
             <div className="choice-group segments" role="group" aria-label="连锁">
               <span>连锁</span>
               {(Object.keys(chainLabels) as ChainMode[]).map((k) => (
@@ -139,7 +143,7 @@ export function TopBar({ v }: { v: GameView }) {
             快捷键
           </button>
           {(v.gm || isDebugMode()) && <button onClick={() => setStageLabOpen(true)}>舞台演练</button>}
-          {v.gm && <button onClick={() => setGmDrawerOpen(true)}>主持席</button>}
+          {v.gm && <button aria-pressed={deskOpen} onClick={() => setGmDrawerOpen(!deskOpen)}>主持台</button>}
           {me && (
             <button aria-pressed={trueNameOpen} onClick={() => ui.getState().setTrueNameOpen(!trueNameOpen)}>
               真名

@@ -1,6 +1,7 @@
 import type { BattleEvent, ChainAnimState, GameView, ScreenPos, StageAPI } from '../protocol/types'
 import { audioManager } from '../runtime/AudioManager'
 import { usePresentationStore as presentation } from '../stores/presentation'
+import { unitName } from '../ui/common/uiHelpers'
 
 const chainCues = new Map<string, [ChainAnimState['phase'], string, string]>([
   ['CHAIN_PUSH', ['push', 'chainPush', '加入连锁']],
@@ -14,7 +15,7 @@ const chainCues = new Map<string, [ChainAnimState['phase'], string, string]>([
 const animated = new Set([
   ...chainCues.keys(), 'ROUND_START', 'MOVE', 'SCOUT', 'BATTLE_START', 'BATTLE_END', 'TURN_START',
   'ATTACK_DECLARE', 'RESPOND_CARDS', 'DAMAGE_DEALT', 'ATTACK_MISS', 'KEY_USED',
-  'UNIT_DYING', 'UNIT_DEFEATED', 'ULTIMATE', 'TRUE_NAME',
+  'UNIT_DYING', 'UNIT_DEFEATED', 'ULTIMATE', 'TRUE_NAME', 'SHOW_CARDS', 'SHOW_RESULT', 'SPIRIT_ABSORB',
 ])
 
 export function isAnimated(e: BattleEvent) { return animated.has(e.type) }
@@ -71,13 +72,13 @@ export function playSequence(event: BattleEvent, stage: StageAPI | null, view: G
       audioManager.play(ok ? 'trueNameOk' : 'trueNameFail')
       stage?.playVfx({
         kind: ok ? 'trueNameReveal' : 'trueNameReject', durationMs,
-        toUnit: battle ? p.targetUnit : undefined, nodeId: battle ? undefined : p.loc,
+        toUnit: battle ? p.targetUnit : undefined, // 地图上固定在画面正中，不暴露对方位置
       })
       if (ok) ui.setScreenFlash({ id, tone: 'truth', intensity: 0.78 })
       stage?.cameraShake(ok ? 0.42 : 0.2)
       ui.setActiveBanner(ok
-        ? { id, title: '真名看破', subtitle: (p.targetName ?? '') + ' · ' + (p.real ?? ''), tone: 'gold' }
-        : { id, title: '看破失败', subtitle: '「' + (p.guess ?? '') + '」并非真名', tone: 'vermilion' })
+        ? { id, title: '真名看破', subtitle: (p.targetName ?? '') + ' · ' + (p.real ?? ''), tone: 'gold', high: !battle }
+        : { id, title: '看破失败', subtitle: '「' + (p.guess ?? '') + '」并非真名', tone: 'vermilion', high: !battle })
       return durationMs
     }
     case 'ATTACK_DECLARE':
@@ -102,6 +103,19 @@ export function playSequence(event: BattleEvent, stage: StageAPI | null, view: G
       stage?.playVfx({
         kind: response ? 'guardSpark' : p.projectile || tint === 'b' ? 'projectile' : 'slash',
         fromUnit: source, toUnit: target ?? source, color: response ? 'gold' : tint, durationMs,
+      })
+      return durationMs
+    }
+    case 'SHOW_CARDS':
+    case 'SHOW_RESULT': {
+      const result = type === 'SHOW_RESULT'
+      const durationMs = (result ? 1900 : 1500) * scale
+      audioManager.play(result && !p.cards?.length ? 'miss' : result ? 'discard' : 'respond')
+      presentation.setState({
+        reveal: {
+          name: p.name, by: unitName(view, p.unit), to: p.target && unitName(view, p.target),
+          shown: (result ? p.shown : p.cards) ?? [], note: p.note, lost: p.cards && result ? p.cards : undefined,
+        },
       })
       return durationMs
     }
@@ -133,6 +147,19 @@ export function playSequence(event: BattleEvent, stage: StageAPI | null, view: G
         color: miss ? '#bfe7ff' : '#ff634c', text: miss ? (p.blocked ? '格挡' : '未命中') : '-' + amount,
       })
       return durationMs
+    }
+    case 'SPIRIT_ABSORB': {
+      if (p.group !== view.me) return 0
+      audioManager.play(p.done ? 'spiritDone' : 'spiritStep')
+      if (!p.done) {
+        stage?.playVfx({ kind: 'spiritDrain', nodeId: p.loc, color: 'spirit', durationMs: 1000 * scale })
+        return 1000 * scale
+      }
+      if (p.direct) stage?.playVfx({ kind: 'spiritWisp', toUnit: p.unit, color: 'spirit', durationMs: 1300 * scale })
+      else stage?.playVfx({ kind: 'spiritBreak', nodeId: p.loc, color: 'spirit', durationMs: 1500 * scale })
+      ui.setScreenFlash({ id, tone: 'spirit', intensity: 0.85 })
+      ui.setActiveBanner({ id, title: '灵基吸收', tone: 'gold', big: true })
+      return 1900 * scale
     }
     case 'KEY_USED':
       audioManager.play('key')

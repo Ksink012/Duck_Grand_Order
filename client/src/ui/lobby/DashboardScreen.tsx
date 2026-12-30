@@ -10,20 +10,11 @@ import { run } from '../common/Controls'
 import { phaseLabel } from '../common/uiHelpers'
 import { zh } from '../common/labels'
 import { ReplayModal } from '../modals/ReplayModal'
+import { AccountMenu } from './AccountMenu'
 import { AccountSecurityModal } from './AccountSecurityModal'
 import { LibraryPanel } from './LibraryPanel'
 import { MapEditorModal } from './MapEditorModal'
 import { MyCardsPanel } from './MyCardsPanel'
-
-export function Identity({ account }: { account: AccountView }) {
-  return (
-    <span className="identity">
-      <b aria-hidden="true">{Array.from(account.name)[0]}</b>
-      <span title={account.name}>{account.name}</span>
-      {!!account.games.length && <small>云端 {account.games.length} 局</small>}
-    </span>
-  )
-}
 
 export function ResumeList({ account }: { account: AccountView }) {
   const busy = auth(s => s.busy)
@@ -109,12 +100,12 @@ const tabs = ['总览', '我的卡', '素材库', '战绩与回放', '地图工�
 
 export function DashboardScreen({ back, login, cloud, local, mapsChanged }: {
   back: () => void
-  login: (host?: boolean) => void
+  login: () => void
   cloud: () => void
   local: () => void
   mapsChanged: () => void
 }) {
-  const { account, gmKey, busy } = auth()
+  const { account, busy } = auth()
   const [tab, setTab] = useState<typeof tabs[number]>('总览')
   const [maps, setMaps] = useState(listCustomMaps)
   const [matches, setMatches] = useState(listArchivedMatches)
@@ -133,8 +124,8 @@ export function DashboardScreen({ back, login, cloud, local, mapsChanged }: {
         <div className="row">
           <button onClick={back}>返回开战大厅</button>
           <span className="spacer" />
-          {account && <Identity account={account} />}
-          <button onClick={() => login()}>登录或切换账号</button>
+          {account ? <AccountMenu account={account} onSwitch={() => login()} />
+            : <button onClick={() => login()}>登录 / 注册</button>}
         </div>
         <nav aria-label="藏馆工作台">
           {tabs.map(name => (
@@ -189,18 +180,17 @@ export function DashboardScreen({ back, login, cloud, local, mapsChanged }: {
             {account ? (
               <section className="desk-section stack">
                 <h2>{account.name}</h2>
-                <p>云端对局 {account.games.length} · 轮抓房间 {account.rooms.length}</p>
+                <p>{account.gm ? 'GM 账号' : '普通账号'} · 云端对局 {account.games.length} · 轮抓房间 {account.rooms.length}</p>
                 <div className="row">
                   <button onClick={() => setModal('password')}>修改密码</button>
-                  <button onClick={() => run(() => remote.logout())}>退出登录</button>
+                  <button onClick={() => login()}>切换账号</button>
+                  <button onClick={() => run(() => remote.logout())}>登出</button>
                 </div>
               </section>
             ) : prompt}
             <section className="desk-section stack">
               <h2>本机设置</h2>
               <div className="row">
-                {gmKey ? <button onClick={() => remote.clearGm()}>清除主持人密钥</button>
-                  : <button onClick={() => login(true)}>主持人登录</button>}
                 <button aria-pressed={notify} onClick={() => run(async () => {
                   const result = await setTurnNotifyEnabled(!notify)
                   setNotify(result.enabled)

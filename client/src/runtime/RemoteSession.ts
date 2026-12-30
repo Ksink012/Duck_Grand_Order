@@ -73,19 +73,8 @@ function accountToken() {
   } catch { return '' }
 }
 
-const gmStorageKey = 'dgoGmKeyV1'
-
-export function getSavedGmKey(): string {
-  try { return localStorage.getItem(gmStorageKey) || '' } catch { return '' }
-}
-
-function rememberGm(key: string) {
-  try {
-    if (key) localStorage.setItem(gmStorageKey, key)
-    else localStorage.removeItem(gmStorageKey)
-  } catch { /* Storage may be disabled. */ }
-  authority.getState().setGmKey(key)
-}
+// 旧版把主持人密钥存在本机。现在权限跟着 GM 账号走，见到就清掉
+try { localStorage.removeItem('dgoGmKeyV1') } catch { /* Storage may be disabled. */ }
 
 // gameView(watch) contains only public groups and a short list of log strings.
 // Keep those data intact and supply the empty collections the director consumes.
@@ -125,7 +114,6 @@ export class RemoteSession implements SessionAPI {
   private reconnect?: ReturnType<typeof setTimeout>
   private polling?: ReturnType<typeof setTimeout>
   private retryMs = 1000
-  private gmEpoch = 0
   private serverNow = 0
   private revision = 0
 
@@ -168,26 +156,57 @@ export class RemoteSession implements SessionAPI {
       else localStorage.removeItem('dgoAccountSession')
       sessionStorage.removeItem('dgoAccountSession')
     } catch { /* An in-memory login still works with storage disabled. */ }
-    authority.getState().setAccount(account)
+    this.setIdentity(account)
   }
 
-  private authenticate(method: 'register' | 'login', name: string, password: string) {
+  private get accountGmKey() {
+    return this.session && 'acct.' + this.session
+  }
+
+  /** 主持权限只来自 GM 账号，登录、换号、登出时一起变 */
+  private setIdentity(account: AccountView | null) {
+    const key = account?.gm ? this.accountGmKey : ''
+    const lost = !!authority.getState().gmKey && !key
+    authority.getState().setAccount(account)
+    authority.getState().setGmKey(key)
+    if (lost) this.leaveHosting()
+  }
+
+  /** 改密码后服务器换了登录凭证 */
+  renewSession(session: string) {
+    this.session = session
+    this.setIdentity(authority.getState().account)
+  }
+
+  /** 只建账号，不自动登录：界面提示注册成功，再由玩家自己登录 */
+  register(name: string, password: string, gmKey?: string) {
     return this.foreground(async () => {
-      const result = await request<AccountReply>('account/' + method, { name, password })
+      const result = await request<AccountReply>('account/register', {
+        name, password, ...(gmKey === undefined ? {} : { kind: 'gm', gmKey }),
+      })
+      // 服务器注册时顺手发了登录凭证，这里用不到，作废掉
+      void request('account/logout', { session: result.session }).catch(() => {})
+      return result.account
+    })
+  }
+
+  login(name: string, password: string, gm = false) {
+    return this.foreground(async () => {
+      const result = await request<AccountReply>('account/login', { name, password, ...(gm && { kind: 'gm' }) })
       this.remember(result.session, result.account)
       return result.account
     })
   }
 
-  register(name: string, pw: string) { return this.authenticate('register', name, pw) }
-  login(name: string, pw: string) { return this.authenticate('login', name, pw) }
-
   async fetchMe() {
-    if (!this.session) return null
+    if (!this.session) {
+      this.setIdentity(null)
+      return null
+    }
     const session = this.session
     try {
       const account = await request<AccountView>('account/me', { session })
-      if (session === this.session) authority.getState().setAccount(account)
+      if (session === this.session) this.setIdentity(account)
       return account
     } catch (error) {
       if (error instanceof RequestError && [401, 403].includes(error.status)) {
@@ -201,53 +220,22 @@ export class RemoteSession implements SessionAPI {
   async logout() {
     const session = this.session
     this.remember('', null)
-    this.clearGm()
     clearSavedSession(true)
     if (authority.getState().mode === 'remote') this.closeView()
     if (session) await this.foreground(() => request('account/logout', { session }))
   }
 
-  gmLogin(key: string, name?: string) {
-    return this.foreground(async () => {
-      const epoch = ++this.gmEpoch
-      const result = await request<{ gm: { role: string; name?: string }; key?: string }>('gm/login', { key, name })
-      if (epoch === this.gmEpoch) rememberGm(result.key ?? key)
-      return result.gm
-    })
-  }
-
-  clearGm() {
-    this.gmEpoch++
-    rememberGm('')
+  private leaveHosting() {
     const saved = loadSavedSession()
     if (saved?.mode === 'remote' && saved.connection.key) clearSavedSession()
     if (this.connection?.key) this.closeView()
     useInteractionStore.getState().setGmDrawerOpen(false)
   }
 
-  private async restoreGm() {
-    let key = getSavedGmKey()
-    if (!key) {
-      const saved = loadSavedSession()
-      if (saved?.mode === 'remote' && saved.connection.key) key = saved.connection.key
-    }
-    if (!key) return
-    const epoch = this.gmEpoch
-    rememberGm(key)
-    try {
-      const result = await request<{ gm?: { role: string } }>('gm/me', { key })
-      if (result.gm?.role) return
-    } catch (error) {
-      // A network outage must not sign the host out.
-      if (!(error instanceof RequestError && [401, 403].includes(error.status))) return
-    }
-    if (this.gmEpoch === epoch) this.clearGm()
-  }
-
   enterGmGame(gameId: string) {
     const key = authority.getState().gmKey
     return this.enter(async () => {
-      if (!key) throw new Error('请重新登录主持席')
+      if (!key) throw new Error('请先登录主持用的账号')
       return { connection: { channel: 'game', id: gameId, key }, ticket: gameId }
     }).then(id => {
       useInteractionStore.getState().setGmDrawerOpen(true)
@@ -255,9 +243,18 @@ export class RemoteSession implements SessionAPI {
     })
   }
 
+  /** 主持人从大厅回到自己开的房间 */
+  enterGmRoom(roomId: string) {
+    const key = authority.getState().gmKey
+    return this.enter(async () => {
+      if (!key) throw new Error('请先登录主持用的账号')
+      return { connection: { channel: 'room', id: roomId, key }, ticket: roomId }
+    })
+  }
+
   async fetchGmGameState(gameId: string): Promise<GameView> {
     const key = authority.getState().gmKey
-    if (!key) throw new Error('请重新登录主持席')
+    if (!key) throw new Error('请先登录主持用的账号')
     const params = new URLSearchParams({ game: gameId, key })
     return request<GameView>('game/state?' + params, undefined, this.lifetime.signal)
   }
@@ -341,12 +338,27 @@ export class RemoteSession implements SessionAPI {
     return this.enter(async signal => {
       const credentials = { room: roomId, session: this.session }
       let ticket = await request<JoinReply>('room/join', { ...credentials, seat, token }, signal)
-      while ('pending' in ticket) {
-        await waitForApproval(signal)
-        ticket = await request<JoinReply>('room/join/status', { ...credentials, request: ticket.request }, signal)
+      const asked = 'pending' in ticket ? ticket.request : null
+      try {
+        while ('pending' in ticket) {
+          await waitForApproval(signal)
+          ticket = await request<JoinReply>('room/join/status', { ...credentials, request: ticket.request }, signal)
+        }
+      } catch (error) {
+        // 不等了就把申请撤回，免得主持人那边还挂着
+        if (asked && signal.aborted) void request('room/join/cancel', { ...credentials, request: asked }).catch(() => {})
+        throw error
       }
       if ('rejected' in ticket) throw new Error(ticket.reason)
       return { ticket, connection: { channel: 'room', id: roomId, token: ticket.token, seat: ticket.seat } }
+    })
+  }
+
+  /** 以御主身份进房间，不占轮抓座位 */
+  joinMaster(room: string) {
+    return this.enter(async signal => {
+      const ticket = await request<{ room: string; token: string }>('room/master', { room, session: this.session }, signal)
+      return { ticket, connection: { channel: 'room', id: ticket.room, token: ticket.token } }
     })
   }
 
@@ -383,6 +395,8 @@ export class RemoteSession implements SessionAPI {
   }
 
   async resume(connection: SavedRemoteConnection) {
+    // 存档里若是别的账号或旧版密钥的主持席，不再接回
+    if (connection.key && connection.key !== this.accountGmKey) return clearSavedSession()
     try {
       await this.enter(async () => ({ ticket: connection, connection }))
     } catch {
@@ -405,7 +419,7 @@ export class RemoteSession implements SessionAPI {
   }
 
   async bootAccount() {
-    const [, account] = await Promise.all([this.restoreGm(), this.fetchMe()])
+    const account = await this.fetchMe()
     if (!account) return null
     const saved = loadSavedSession()
     if (saved) {

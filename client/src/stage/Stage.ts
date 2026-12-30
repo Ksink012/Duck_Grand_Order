@@ -55,6 +55,8 @@ function roster(view: GameView | null) {
   return { specs, turn, targets }
 }
 
+const lobbyColor = 0x12132a
+
 export class Stage implements StageAPI {
   private readonly scene = new T.Scene()
   private readonly renderer?: T.WebGLRenderer
@@ -86,6 +88,8 @@ export class Stage implements StageAPI {
   private width = 1
   private height = 1
   private raf = 0
+  // 大厅用接近黑的冷色，衬出标题；进了战场还是原来的暖褐色
+  private readonly backdrop = new T.Color(lobbyColor)
   private previous = 0
   private fade = 1
   private selectedTarget: string | null = null
@@ -94,7 +98,7 @@ export class Stage implements StageAPI {
   constructor(private readonly container: HTMLElement) {
     this.bridge = new CoordinateBridge(container, () => this.rig.active)
     this.frame()
-    this.scene.background = new T.Color(0x1b1517)
+    this.scene.background = this.backdrop
     try {
       this.renderer = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
     } catch (error) {
@@ -176,6 +180,7 @@ export class Stage implements StageAPI {
   }
 
   private mapInsets: [number, number] = [44, 0]
+  private lobbyFocus: [number, number] = [0, 0]
   private resize = () => {
     this.width = this.container.clientWidth
     this.height = this.container.clientHeight
@@ -205,7 +210,7 @@ export class Stage implements StageAPI {
     const dt = this.previous ? Math.min(0.05, Math.max(0, (now - this.previous) / 1000)) : 0
     this.previous = now
     this.rig.update(dt, this.width, this.height)
-    if (this.mode === 'lobby') this.scenery?.updateLobby(dt)
+    if (this.mode === 'lobby') this.scenery?.updateLobby(dt, this.bridge.screenToWorldOnPlane(...this.lobbyFocus))
     if (this.mode === 'map') this.mapStage?.update(dt)
     if (this.mode === 'battle') {
       this.scenery?.updateArena(dt)
@@ -242,11 +247,16 @@ export class Stage implements StageAPI {
     if (this.renderer) this.renderer.domElement.style.opacity = '0.45'
     this.effects.clear()
     if (this.scenery) this.scenery.lobby.visible = mode === 'lobby'
+    this.backdrop.set(mode === 'lobby' ? lobbyColor : 0x1b1517)
     this.battleGroup.visible = mode === 'battle'
     if (this.mapStage) this.mapStage.group.visible = mode === 'map'
     this.frame()
     if (this.renderer) this.rig.easeIn()
   }
+
+  setLobbyFocus(x: number, y: number) { this.lobbyFocus = [x, y] }
+  playLobbyIntro() { this.scenery?.playIntro() }
+  skipLobbyIntro() { this.scenery?.skipIntro() }
 
   syncMap(map: MapDef | null, view: GameView | null, highlights?: Parameters<StageAPI['syncMap']>[2]) {
     if (this.disposed) return
@@ -349,15 +359,25 @@ export class Stage implements StageAPI {
 
   playVfx(spec: VfxSpec) {
     if (!this.renderer || this.disposed) return
+    if (spec.kind === 'spiritDrain' || spec.kind === 'spiritBreak') {
+      const seconds = (spec.durationMs ?? 1000) / 1000
+      const path = this.mode === 'map' && spec.nodeId ? this.mapStage?.absorbPath(spec.nodeId, seconds * 0.62) : null
+      if (!path) return
+      path.from.z = path.to.z = 0.3
+      this.effects.play(spec, path.from, path.to, true)
+      return
+    }
     const source = spec.fromUnit && this.actors.get(spec.fromUnit)
     const target = (spec.toUnit && this.actors.get(spec.toUnit)) || source
     const ground = ['magicCircle', 'shockwave', 'holyPillar'].includes(spec.kind)
     const node = spec.nodeId && this.mapStage?.getNodeWorldPos(spec.nodeId)
     const to = node || (target ? ground ? target.group.position.clone() : target.getAnchor() : new T.Vector3())
     if (this.mode === 'map') {
-      if (!node && (spec.kind === 'trueNameReveal' || spec.kind === 'trueNameReject')) {
-        const { x, y } = this.rig.ortho.position
+      if (spec.kind === 'trueNameReveal' || spec.kind === 'trueNameReject') {
+        // 铺满整个地图区域：太小会像落在某个地点上，让人误以为对方在那里
+        const { x, y, halfHeight } = this.rig.mapView()
         to.set(x, y, 0)
+        spec = { ...spec, scale: halfHeight * (spec.kind === 'trueNameReveal' ? 0.87 : 1.2) }
       }
       to.z += 0.3
     }

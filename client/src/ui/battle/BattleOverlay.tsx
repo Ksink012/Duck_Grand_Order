@@ -280,7 +280,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
   const shared = me?.units.s.dead ? me.units.u : me?.units.s
   const capacity = independent ? Number(u.ownActions) : shared?.actions
   const pipCount = Math.max(remaining ?? 0, capacity ?? 0)
-  const canAttack = myTurn && !!u && !u.dead && remaining !== 0
+  const canAttack = myTurn && v.mate?.role !== role && !!u && !u.dead && remaining !== 0
   const other: UnitRole = role === 's' ? 'u' : 's'
   const otherUnit = me?.units[other]
   const plain = (card?: CardView) => !!card && ['base', 'loc'].includes(card.kind)
@@ -409,7 +409,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
   })
   return (
     <>
-      <div className="battle-band">
+      <div className={me ? 'battle-band' : 'battle-band hosting'}>
         <div className="ribbon brass-corners">
           第 {b.round} 战斗轮 · <b className="acting-group">{actingGroup}</b> 行动 · {b.damaged ? '已造成' : '尚无'}
           有效伤害
@@ -479,6 +479,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
             ))}
             <div className="row">
               <RoleSwitch role={role} onChange={switchRole} />
+              {v.mate?.role === role && <span className="badge">{v.mate.name} 在操作</span>}
               <button onClick={() => ui.getState().setUnitPanel(role)}>状态</button>
               <button onClick={() => ui.getState().setKeyModalOpen(true)}>秘钥</button>
             </div>

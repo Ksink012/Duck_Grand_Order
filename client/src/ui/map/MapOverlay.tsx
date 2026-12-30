@@ -21,6 +21,7 @@ import { useShortcut } from '../common/useShortcut'
 import { openAbility, triggers } from '../modals/AbilityUseModal'
 import { AbilityTip } from '../common/AbilityTip'
 import { useMapInset } from './useMapInset'
+import { IntelBody } from './StepReport'
 import { UnitStrip } from './UnitStrip'
 
 type Way = {
@@ -217,6 +218,8 @@ function Briefing({ v, g }: { v: GameView; g: GroupView }) {
     </div>
   )
 }
+const absorbNeedOf = (g: GroupView) =>
+  getEngines().Gm!.flag(g.units.s, 'absorb1') ? 1 : g.units.s.abilities?.some((x) => x.name === '兽之权能') ? 2 : 3
 export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }) {
   const me = findMyGroup(v)
   const preparing = v.phase === 'preparation'
@@ -296,10 +299,6 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
   const tip = skills && me?.units[skills].abilities?.find((ab) => ab.id === tipId)
   const [ledger, setLedger] = useState(false)
   const reports = me?.intel ?? []
-  const [readCount, setReadCount] = useState(reports.length)
-  useEffect(() => {
-    if (ledger || reports.length < readCount) setReadCount(reports.length)
-  }, [ledger, reports.length, readCount])
   function toggleSkills(role?: UnitRole) {
     setSkills(role === skills ? undefined : role)
     setTip(undefined)
@@ -389,6 +388,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
           ? []
           : move.filter((to) => !ways.some((x) => x.to === to) || (direct && (picking || plan.to === to))),
       strongholds: { own: mine, foe: known.map((x) => x.at) },
+      absorb: me && { loc: me.loc, n: me.absorb ?? 0, need: absorbNeedOf(me) },
       scout: active && plan?.kind === 'scout' ? scout.main : [],
       current: me?.loc,
       akasha: v.akasha?.loc,
@@ -439,11 +439,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
   const servant = me.units.s
   const spiritsHere = me.loc ? (v.spirits?.[me.loc] ?? 0) : 0
   const spiritList = Object.entries(v.spirits ?? {}).filter(([, n]) => n > 0)
-  const absorbNeed = getEngines().Gm!.flag(servant, 'absorb1')
-    ? 1
-    : servant.abilities?.some((x) => x.name === '兽之权能')
-      ? 2
-      : 3
+  const absorbNeed = absorbNeedOf(me)
   const label =
     plan?.kind === 'move'
       ? !plan.card
@@ -462,13 +458,11 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
               : plan?.kind === 'destroy'
                 ? '拆掉' + me.loc + '的据点'
                 : plan?.kind === 'absorb'
-                  ? '吸收残灵 ' + (me.absorb ?? 0) + '/' + absorbNeed + (spiritsHere > 0 ? '（残灵×' + spiritsHere + '）' : '（无残灵）')
+                  ? '吸收灵基'
                   : '选择地点或行动'
   const hint =
     plan?.kind === 'absorb'
-      ? spiritsHere > 0
-        ? '在原地连做 ' + absorbNeed + ' 个行动点就完成（吸完残灵消失），被宣战或离开会打断。再点一次确认'
-        : '当前地点没有残灵（仅从者阵亡或地图开局配置时出现）'
+      ? '还要 ' + (absorbNeed - (me.absorb ?? 0)) + ' 个行动点，被宣战或离开会打断。再点一次确认'
       : plan?.kind === 'build'
       ? (plan.remove ? '据点满了，会拆掉' + plan.remove + '的 · ' : '') +
         '打出「' +
@@ -488,7 +482,6 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
       <div className="intel">
         <button aria-expanded={ledger} onClick={() => setLedger(!ledger)}>
           侦查情报 <b>{reports.length}</b>
-          {!ledger && reports.length > readCount && <i aria-label="有新情报" role="img" />}
         </button>
         <AnimatePresence>
           {ledger && (
@@ -502,17 +495,8 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
               {!reports.length && <small>暂无情报</small>}
               {reports.slice().reverse().map((report, n) => (
                 <article key={reports.length - n}>
-                  <header><small>第 {report.r} 回合</small><b>{report.loc}</b></header>
-                  {report.text && <span>{zh(report.text)}</span>}
-                  {report.units?.map((unit: { name: string; action: string }, index: number) => (
-                    <span className="intel-unit" key={index}>{zh(unit.name)} · {zh(unit.action)}</span>
-                  ))}
-                  {!report.text && !report.units?.length && <small>未发现其他组</small>}
-                  {!!report.strongholds?.length ? (
-                    <span className="intel-post">
-                      据点 · {report.strongholds.map((x: { name: string }) => zh(x.name)).join('、')}
-                    </span>
-                  ) : !report.text && <small>没有别组的据点</small>}
+                  <header><small>第 {report.r} 回合 · 第 {report.s} 行动点</small><b>{report.loc}</b></header>
+                  <IntelBody x={report} />
                 </article>
               ))}
             </motion.aside>
@@ -564,7 +548,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
               )}
               {spiritList.length > 0 && (
                 <small className="map-spirits">
-                  残灵 · {spiritList.map(([loc, n]) => loc + (n > 1 ? '×' + n : '')).join('、')}
+                  灵基 · {spiritList.map(([loc, n]) => loc + (n > 1 ? '×' + n : '')).join('、')}
                 </small>
               )}
               <span className="spacer" />
@@ -689,7 +673,10 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                 )}
                 {spiritsHere > 0 && !servant.dead && !servant.electronic && (
                   <button className="plan-opportunity spirit" {...dockAction({ kind: 'absorb' })}>
-                    吸收残灵 {me.absorb ?? 0}/{absorbNeed}（余{spiritsHere}）
+                    吸收灵基
+                    <span className="absorb-cells" role="img" aria-label={(me.absorb ?? 0) + '/' + absorbNeed}>
+                      {Array.from({ length: absorbNeed }, (_, i) => <i key={i} className={i < (me.absorb ?? 0) ? 'lit' : ''} />)}
+                    </span>
                   </button>
                 )}
                 <div className="row plan-secondary">
@@ -728,7 +715,10 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
               </>
             ) : me.submitted && v.phase === 'action' ? (
               <>
-                <span>已提交 · {zh(me.submitted.desc)}</span>
+                <span>
+                  已提交 · {zh(me.submitted.desc)}
+                  {me.submitted.kind === 'scout' && `，第 ${v.step} 行动点结束时出结果`}
+                </span>
                 <button onClick={() => send({ type: 'unsubmit' })}>撤回</button>
               </>
             ) : (
@@ -745,10 +735,9 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
             <motion.div className="row loc-cards" exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : 0.14 }}>
               <small>御主地点牌</small>
               <AnimatePresence>
-                {cards.map((c, index) => {
+                {cards.map((c) => {
                   const disabled = cardsBlocked || c.frozen
                   const selected = plan?.kind === 'move' && plan.card === c.card
-                  const tilt = index % 2 ? 1 : -1
                   return (
                     <motion.button
                       key={c.name}
@@ -758,12 +747,11 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                       initial={reduced ? false : { y: 5, opacity: 0 }}
                       animate={{
                         y: !reduced && selected ? -5 : 0,
-                        rotate: reduced || selected ? 0 : tilt * 0.8,
                         opacity: disabled ? 0.6 : 1,
                       }}
                       exit={{ y: 5, opacity: 0, pointerEvents: 'none' }}
-                      whileHover={reduced || disabled ? undefined : { y: -7, rotate: tilt * 1.7 }}
-                      whileTap={reduced || disabled ? undefined : { y: -1, scale: 0.96, rotate: 0 }}
+                      whileHover={reduced || disabled ? undefined : { y: -7 }}
+                      whileTap={reduced || disabled ? undefined : { y: -1, scale: 0.96 }}
                       transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 31 }}
                       onMouseEnter={() => point(c.to || undefined)}
                       onFocus={() => point(c.to || undefined)}

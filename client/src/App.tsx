@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ReactNode } from 'react'
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { createPortal } from 'react-dom'
 import type { GameView, SoloGameOptions, StageAPI } from './protocol/types'
@@ -19,6 +19,7 @@ import { DraftScreen } from './ui/draft/DraftScreen'
 import { TopBar, isDebugMode } from './ui/hud/TopBar'
 import { MapOverlay } from './ui/map/MapOverlay'
 import { LandingPicker } from './ui/map/LandingPicker'
+import { StepReport } from './ui/map/StepReport'
 import { BattleOverlay } from './ui/battle/BattleOverlay'
 import { ChainStack } from './ui/chain/ChainStack'
 import { OverlayFx } from './ui/fx/OverlayFx'
@@ -31,7 +32,7 @@ import { AbilityUseModal } from './ui/modals/AbilityUseModal'
 import { PileModal } from './ui/modals/PileModal'
 import { KeyModal } from './ui/modals/KeyModal'
 import { LogDrawer } from './ui/modals/LogDrawer'
-import { GmDrawer } from './ui/modals/GmDrawer'
+import { HostDesk } from './ui/host/HostDesk'
 import { StageLabModal } from './ui/modals/StageLabModal'
 import { ClaimBar, ClaimModal, claimsOf } from './ui/modals/ClaimModals'
 import { UnitDrawer } from './ui/modals/UnitDrawer'
@@ -72,15 +73,30 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
   const unlocked = presentation((s) => s.battleRecapUnlocked)
   const ask = v.asks?.find((a) => mine(v, a.unit))
   const strike = v.strikes?.find((s) => !s.over && s.pending && mine(v, targetOf(s.pending)))
-  const discard = roles.find((k) => me?.pendingDiscard?.[k])
+  const discard = roles.find((k) => k !== v.mate?.role && me?.pendingDiscard?.[k])
   const death = p?.type === 'death' && mine(v, targetOf(p))
   const post = b?.post?.[v.me ?? '']
   const recap = b?.over && unlocked && post && (post.retreat === null || post.replaced === null)
   const { selectedAbility: a, pileView, keyModalOpen, stageLabOpen, logOpen, gmDrawerOpen } = ui()
   const { claim, unitPanel, trueNameOpen, shortcutHelpOpen, replayOpen } = ui()
   const ab = a && me?.units[a.unit].abilities?.find((ab) => ab.id === a.abilityId)
+  // 对方亮牌的动画播完，再弹出要我做的选择；已经打开的选择不收回
+  const revealing = presentation((s) => !!s.reveal)
+  const openAsk = useRef('')
+  const holdAsk = !!ask && revealing && openAsk.current !== ask.id
+  useEffect(() => { if (!holdAsk) openAsk.current = ask?.id ?? '' })
+  // 灵基吸完，动画放完就直接摆出属性选择；点了「稍后再选」不再弹，右上角的按钮还在
+  const animating = presentation((s) => s.isAnimating)
+  const absorbed = me?.absorbPick ? [v.id, me.souls, me.absorbMore ?? 0].join('/') : ''
+  const offered = useRef('')
+  const busy = animating || !!claim || !!(b && !b.over) || !!(ask || strike?.pending || v.askHold || discard || death || recap)
+  useEffect(() => {
+    if (!absorbed || busy || offered.current === absorbed) return
+    offered.current = absorbed
+    ui.getState().setClaim('absorb')
+  }, [absorbed, busy])
   // A field strike can itself be holding an ask. Never mask its response with askHold.
-  const required = ask ? (
+  const required = holdAsk ? <></> : ask ? (
     <AskModal key={ask.id} v={v} ask={ask} />
   ) : strike?.pending ? (
     <StrikeModal key={strike.id + targetOf(strike.pending) + strike.pending.idx} v={v} p={strike.pending} />
@@ -99,11 +115,15 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
   useEffect(() => {
     if (!stage) return
     stage.setMode(lab || battle ? 'battle' : 'map')
-    if (lab || battle) stage.syncBattle(v)
-  }, [stage, v, battle, lab])
+    // 主持人同时有几场战斗时，舞台跟着选中的那一场
+    if (lab || battle) stage.syncBattle(v.gm && b ? { ...v, battles: [b, ...v.battles.filter((x) => x !== b)] } : v)
+  }, [stage, v, battle, lab, b])
+  const desk = !!v.gm && gmDrawerOpen && !lab
   return (
     <>
       <TopBar v={v} />
+      {desk && <HostDesk key={v.id} v={v} />}
+      <div className="host-field">
       {!lab && map && (
         <MapOverlay key={[v.round, v.step, v.phase, me?.loc].join('/')} v={v} stage={stage} />
       )}
@@ -123,7 +143,7 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
           </div>
         </div>
       )}
-      {!lab && v.phase === 'end' && !required && (
+      {!lab && v.phase === 'end' && !required && !desk && (
         <section className="terminal panel stack">
           <h2>第 {v.round} 回合结束</h2>
           <div className="row">
@@ -132,13 +152,15 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
           </div>
         </section>
       )}
-      {!lab && !battle && !map && v.phase !== 'over' && v.phase !== 'end' && (
+      {!lab && !desk && !battle && !map && v.phase !== 'over' && v.phase !== 'end' && (
         <div className="wait panel">{v.phase === 'battle' ? '等待其他组完成战斗' : '等待开局'}</div>
       )}
       {!!v.gmPendingCount && !v.gm && (
         <div className="wait panel">等待主持人完成手动结算（{v.gmPendingCount} 项）</div>
       )}
+      {!lab && <StepReport v={v} />}
       {!lab && <ClaimBar v={v} />}
+      </div>
       {required ??
         (lab ? (
           <StageLabModal stage={stage} v={v} />
@@ -150,8 +172,6 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
           <PileModal v={v} />
         ) : me && keyModalOpen ? (
           <KeyModal v={v} />
-        ) : gmDrawerOpen ? (
-          <GmDrawer v={v} />
         ) : replayOpen ? (
           <ReplayModal currentView={v} close={() => ui.getState().setReplayOpen(false)} />
         ) : shortcutHelpOpen ? (
@@ -218,6 +238,7 @@ export default function App() {
         </div>
       ) : landing ? null : (
         <LobbyScreen
+          stage={stage}
           onQuick={(opts) => setLanding({ opts, begin: (o) => localSession.startQuickSolo(o) })}
           onDraft={(o) => {
             setOpts(o)

@@ -9,7 +9,7 @@ import { Modal, RoleSwitch, send } from '../common/Controls'
 type Reward = { victim: string; r: number; extra?: boolean }
 const rewards = (g: GroupView): Reward[] => g.reward ?? []
 
-/** 等着领的东西：击杀奖励、战斗外击杀的地点大奖、残灵吸收后的属性 */
+/** 等着领的东西：击杀奖励、战斗外击杀的地点大奖、灵基吸收后的属性 */
 export function claimsOf(v: GameView): Array<{ kind: Claim; text: string }> {
   const g = findMyGroup(v)
   if (!g?.alive || v.phase === 'over') return []
@@ -24,7 +24,7 @@ export function claimsOf(v: GameView): Array<{ kind: Claim; text: string }> {
         ]
       : []),
     ...(g.prizeOffer ? [{ kind: 'prize' as const, text: '选地点大奖 · ' + g.prizeOffer.loc }] : []),
-    ...(g.absorbPick ? [{ kind: 'absorb' as const, text: '残灵吸收完成 · 分配属性' }] : []),
+    ...(g.absorbPick ? [{ kind: 'absorb' as const, text: '灵基吸收完成 · 分配属性' }] : []),
   ]
 }
 export function ClaimBar({ v }: { v: GameView }) {
@@ -46,7 +46,7 @@ const bonuses = {
   cd: ['清除冷却', '最多三项能力，各减 3 回合冷却'],
   reshuffle: ['重洗牌堆', '先把弃牌洗回牌堆，再补手牌'],
   heal: ['回满生命', ''],
-  attrs: ['幻身属性 +2', '御主是非法参战者才能选'],
+  attrs: ['从者属性 +2', '御主是非法参战者才能选'],
 }
 type Bonus = keyof typeof bonuses
 function KillReward({ g, close }: { g: GroupView; close: () => void }) {
@@ -67,7 +67,7 @@ function KillReward({ g, close }: { g: GroupView; close: () => void }) {
     reshuffle: '',
     heal: '',
     attrs:
-      g.units.u.arch !== '非法参战者' ? '御主不是非法参战者' : g.units.s.dead ? '幻身已退场' : '',
+      g.units.u.arch !== '非法参战者' ? '御主不是非法参战者' : g.units.s.dead ? '从者已退场' : '',
   }
   const spent = Object.values(attrs).reduce((n, x) => n + x, 0)
   const ok = bonus === 'cd' ? cds.length > 0 : bonus === 'attrs' ? spent === 2 : true
@@ -273,7 +273,7 @@ export function ClaimModal({ v, kind }: { v: GameView; kind: Claim }) {
   const g = findMyGroup(v)!
   const close = () => ui.getState().setClaim(null)
   return (
-    <Modal title={{ reward: '击杀奖励', prize: '地点大奖', absorb: '残灵吸收' }[kind]} close={close}>
+    <Modal title={{ reward: '击杀奖励', prize: '地点大奖', absorb: '灵基吸收' }[kind]} close={close}>
       {kind === 'reward' ? (
         <KillReward key={rewards(g).length} g={g} close={close} />
       ) : kind === 'prize' ? (

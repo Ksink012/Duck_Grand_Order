@@ -736,6 +736,19 @@ define('trueNameFail', .09, s => {
   s.tone(.046, 112, .267, .116, { to: 70 });
 }, 135);
 
+define('spiritStep', .3, s => {
+  s.noise(0, 700, 5200, .62, .13, { attack: .3, q: .8, pan: -.3, toPan: .26 });
+  s.tone(0, 293.66, .66, .085, { to: 587.33, glide: .5, attack: .2 });
+  s.bell(.46, 1174.66, .7, .07, .2);
+}, 160);
+
+define('spiritDone', .34, s => {
+  s.noise(0, 8200, 900, .34, .2, { type: 'highpass' });
+  s.tone(.02, 220, .8, .11, { to: 880, glide: .6, attack: .16 });
+  s.chord(.62, [220, 329.63, 440, 659.25], 1.2, .17, 'organ', .03);
+  s.glitter(.64, [1318.51, 1760, 2217.46, 2637.02], .07, .066, .7);
+}, 320);
+
 define('akashaLand', .352, s => {
   s.tone(0, 2349.32, .803, .105, { to: 146.83, glide: .472, attack: .131, body: .52, pan: -.34, toPan: .25 });
   s.noise(.008, 9800, 185, .913, .375, { q: .58, attack: .285, body: .47 });

@@ -66,11 +66,32 @@ const servant = (k, n = 5) => ({ trueName: '测试' + k, cls: cls.id, attrs: { s
     assert.deepEqual(list.map(c => c.name).sort(), ['测试1 · ' + cls.id, '镜像练习'].sort());
     ok('改名、删除');
 
+    // 篡者卡：每台设备只交自己改过的，互不覆盖
+    const master = (name, more) => ({ title: '', name, arch: '武术家', attrs: { str: 1, end: 1, mag: 1, act: 2 }, style: 'r', choice: {}, abil: { martial0: '【直拳】[CD1]\n造成伤害' }, artRoll: [], artPick: [], persona: '人设', ...more });
+    const masters = (who, save = [], remove = []) => post('/api/account/masters', { session: who, save, remove });
+    await rejects(masters(''), /登录/);
+    assert.deepEqual((await masters(session)).cards, []);
+    await masters(session, [{ id: 'mastera1', u: master('甲') }]);
+    let ms = await masters(session, [{ id: 'masterb2', u: master('乙', { junk: 'x'.repeat(50), title: 'x'.repeat(500) }) }]);
+    assert.deepEqual(ms.cards.map(c => c.u.name), ['甲', '乙'], '第二台设备存卡不会冲掉第一台的');
+    assert.deepEqual(ms.cards[0].u, master('甲'), '草稿原样取回');
+    assert.equal(ms.cards[1].u.junk, undefined); assert.equal(ms.cards[1].u.title.length, 60);
+    assert.deepEqual((await masters(other)).cards, [], '别的账号看不到');
+    await masters(other, [], ['mastera1']); assert.equal((await masters(session)).cards.length, 2, '别的账号删不掉');
+    await rejects(masters(session, [{ id: '__proto__', u: master('坏') }]), /编号/);
+    await rejects(masters(session, [{ id: 'masterc3', u: null }]), /格式/);
+    ms = await masters(session, [{ id: 'mastera1', u: master('甲改') }], ['masterb2']);
+    assert.deepEqual(ms.cards.map(c => c.u.name), ['甲改']);
+    ms = await masters(other, Array.from({ length: 61 }, (_, i) => ({ id: 'full' + String(i).padStart(4, '0'), u: master('多' + i) })));
+    assert.equal(ms.cards.length, 60); assert.deepEqual(ms.left, ['full0060'], '放不下的告诉设备，不丢');
+    ok('篡者卡跟着账号：多设备合并、改、删、上限');
+
     // 重启后还在（等存盘的 50ms 过去）
     await new Promise(r => setTimeout(r, 300));
     await stop(); await start();
     list = (await post('/api/account/cards', { session })).cards;
     assert.equal(list.length, 2); assert.ok(list.find(c => c.id === 'R1:0').hasUsurper);
+    assert.deepEqual((await masters(session)).cards.map(c => c.u.name), ['甲改']);
     ok('服务器重启后卡还在');
 
     // 小对战：我的卡 vs 两张（含镜像），新地图

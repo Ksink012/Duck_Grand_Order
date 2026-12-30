@@ -1,4 +1,4 @@
-import type { SoloGameOptions } from '../../protocol/types'
+import type { FlowModule, SoloGameOptions } from '../../protocol/types'
 import { getEngines } from '../../runtime/engineBridge'
 
 export type Slot = 'martial' | 'spell' | 'item' | 'eye' | 'obsess' | 'nobleLv'
@@ -81,6 +81,10 @@ export function slotsOf(u: UsurperDraft): Record<Slot, number> {
 }
 export const highAttrs = (u: UsurperDraft): boolean =>
   getEngines().R.unlockArch.includes(u.arch) || picked(u, 11)
+/** 某项属性最后是几级，不超过范型的上限 */
+export const attrLevel = (u: UsurperDraft, k: string, max: number) => Math.min(highAttrs(u) ? 6 : max, u.attrs[k] ?? 0)
+/** 换上模组以后的卡 */
+export const withModule = (u: UsurperDraft, m?: FlowModule | null): UsurperDraft => (m ? { ...u, abil: { ...u.abil, ...m.edits } } : u)
 export const styleOf = (u: UsurperDraft): string =>
   u.arch === '魔眼使' || picked(u, 9) ? 'none' : u.arch === '法师' || picked(u, 4) ? 'rainbow' : u.style
 
@@ -111,7 +115,6 @@ export function abilitiesOf(u: UsurperDraft) {
 }
 export function toEngine(u: UsurperDraft): NonNullable<SoloGameOptions['usurper']> {
   const { R } = getEngines()
-  const high = highAttrs(u)
   return {
     name: u.name || u.title || '御主',
     title: u.title,
@@ -121,7 +124,7 @@ export function toEngine(u: UsurperDraft): NonNullable<SoloGameOptions['usurper'
     attrs: Object.fromEntries(
       R.usurperAttrs.attrs.map(({ k, max }: { k: string; max: number }) => [
         k,
-        Math.min(high ? 6 : max, u.attrs[k] ?? 0),
+        attrLevel(u, k, max),
       ]),
     ),
     abilities: abilitiesOf(u)

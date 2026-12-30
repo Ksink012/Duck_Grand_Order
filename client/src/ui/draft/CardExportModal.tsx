@@ -51,7 +51,7 @@ function servantSheet(b: Build, kept: string[], room?: RoomView): Sheet {
     (cls?.abilities ?? []).map((a: { name: string; text: string }) => ({ name: a.name, body: a.text, type: 'class' }))
   const t = b.tactic
   return {
-    role: '幻身',
+    role: '从者',
     title: b.trueName || '真名未定',
     subtitle: '职阶　' + (zh(b.cls) || '未定'),
     attributes: attributes(b, 'servantAttrs'),
@@ -87,7 +87,7 @@ function usurperSheet(u: Build): Sheet {
 
 function asText(sheet: Sheet) {
   return [
-    '【' + sheet.role + '】' + (sheet.role === '幻身' ? '真名：' : '姓名：') + sheet.title,
+    '【' + sheet.role + '】' + (sheet.role === '从者' ? '真名：' : '姓名：') + sheet.title,
     sheet.subtitle,
     sheet.attributes.map(a => a.name + ' ' + a.rank).join('　'),
     sheet.tactics,
@@ -235,7 +235,7 @@ function Preview({ room, card, servantBuild, usurperBuild }: Pick<Props, 'room' 
   const sheets: Sheet[] = []
   if (servant) sheets.push(servantSheet(servant, room?.kept ?? seat?.kept ?? [], room))
   if (usurper) sheets.push(usurperSheet(usurper))
-  if (!sheets.length) return <p>还没有卡面。完成幻身或御主建卡后即可预览和导出。</p>
+  if (!sheets.length) return <p>还没有卡面。完成从者或御主建卡后即可预览和导出。</p>
 
   const summary = !usurper && card?.hasUsurper ? '御主 · ' + (card.usurperName || '未命名') + '（存卡摘要仅含姓名）' : ''
   const text = [...sheets.map(asText), summary].filter(Boolean).join('\n\n') + '\n'

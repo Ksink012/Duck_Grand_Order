@@ -93,7 +93,7 @@ export function StageCanvas({ stageRef, onStageReady }: StageCanvasProps) {
   }, [stageRef])
 
   return <div ref={containerRef} style={{
-    position: 'fixed', inset: 0, overflow: 'hidden', background: '#1b1517',
+    position: 'absolute', inset: 0, overflow: 'hidden', background: '#1b1517',
     userSelect: 'none', touchAction: 'none',
   }} />
 }

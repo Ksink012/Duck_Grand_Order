@@ -149,8 +149,10 @@ function newHostKey(name, host) {
   const payload = `${name}.${Date.now() + 7 * 86400e3}.${token()}`;
   return `${payload}.${hostSignature(payload, host.hash)}`;
 }
+// GM 账号登录后用自己的登录凭证主持（acct.＋凭证）；普通账号的凭证在这里没有任何权限
 function gmIdentity(key) {
   if (isGM(key)) return { role: 'admin' };
+  if (typeof key === 'string' && key.startsWith('acct.')) { const acc = accountOf(key.slice(5)); return acc?.gm ? { role: 'admin', name: acc.name } : null; }
   const m = typeof key === 'string' && key.match(/^([a-z0-9_-]{2,24})\.(\d{13})\.([A-Za-z0-9_-]{24})\.([A-Za-z0-9_-]{43})$/);
   const host = m && hostAccounts.get(m[1]);
   if (!host || +m[2] <= Date.now()) return null;
@@ -182,6 +184,8 @@ function accountOf(session) {
 }
 // 入座、观战都要登录账号：这样 GM 和玩家才知道是谁在看
 function needLogin(session, what) { const a = accountOf(session); if (!a) fail(401, what + '需要先登录账号（右上角登录）'); return a; }
+// GM 看得到所有人的牌，所以 GM 账号只主持、不入座
+function needPlayer(session, what) { const a = needLogin(session, what); if (a.gm) fail(403, '这个账号只能主持，要参战请换普通账号'); return a; }
 function needAccount(session) { const a = accountOf(session); if (!a) fail(401, '登录已失效，请重新登录'); return a; }
 function accRemember(acc, kind, id, info) {
   if (!acc) return;
@@ -194,11 +198,11 @@ function accRemember(acc, kind, id, info) {
 }
 function accountView(acc) {
   // 只列出仍然占着座位的房间；已释放/离开的座位不再提供“恢复入座”
-  const rs = Object.entries(acc.rooms || {}).filter(([id, x]) => { const r = rooms.get(id); return r && r.tokens[x.token] != null; })
+  const rs = Object.entries(acc.rooms || {}).filter(([id, x]) => { const r = rooms.get(id); return r && (r.tokens[x.token] != null || flow.byToken(r, x.token)); })
     .map(([id, x]) => { const r = rooms.get(id); return { id, name: r.name, phase: r.state.phase, seat: x.seat, token: x.token, solo: !!r.private, game: r.game && games.has(r.game) ? r.game : null }; });
   const gs = Object.entries(acc.games || {}).filter(([id, x]) => { const g = games.get(id); return g && (g.private || g.state.phase !== 'lobby') && g.tokens[x.token]; })
     .map(([id, x]) => { const g = games.get(id); return { id, name: g.name, phase: g.state.phase, round: g.state.round, token: x.token, group: x.group, role: x.role, roles: g.tokens[x.token].roles, solo: !!g.private }; });
-  return { name: acc.name, rooms: rs.sort((a, b) => acc.rooms[b.id].at - acc.rooms[a.id].at), games: gs.sort((a, b) => acc.games[b.id].at - acc.games[a.id].at) };
+  return { name: acc.name, gm: !!acc.gm, rooms: rs.sort((a, b) => acc.rooms[b.id].at - acc.rooms[a.id].at), games: gs.sort((a, b) => acc.games[b.id].at - acc.games[a.id].at) };
 }
 
 // 操作去重：同一个 cid 只执行一次，网络抖动重发时直接返回第一次的结果
@@ -332,11 +336,11 @@ function subscribe(key, req, res, viewFn, credential, meta = null) {
   const sub = { res, viewFn, credential, meta, last: '' };
   let set = subs.get(key); if (!set) subs.set(key, set = new Set());
   set.add(sub);
-  if (meta?.watch || (credential && key.startsWith('room:'))) broadcast(key); else pushTo(sub); // 有人开始观战：GM 和被看的玩家要马上看到
+  if (meta?.watch || credential) broadcast(key); else pushTo(sub); // 有人开始观战：GM 和被看的玩家要马上看到
   res.on('close', () => {
     const closed = set.delete(sub);
     if (!set.size && subs.get(key) === set) subs.delete(key);
-    if (closed && (meta?.watch || (credential && key.startsWith('room:')))) broadcast(key);
+    if (closed && (meta?.watch || credential)) broadcast(key);
     // 断开推送时从这一刻开始算保留时间（对局页的凭证要换成对应的房间座位凭证）
     const seatToken = !closed || !credential ? null : key.startsWith('room:') ? credential : key.startsWith('game:') ? games.get(key.slice(5))?.tokens[credential]?.roomToken : null;
     if (seatToken && seatActivity.has(seatToken) && ![...set].some(s => s.credential === credential)) seatActivity.set(seatToken, Date.now());
@@ -373,9 +377,11 @@ function closeAll(key, why) {
 setInterval(() => { for (const set of subs.values()) for (const sub of set) sseWrite(sub.res, 'ping', String(Date.now())); }, 15e3).unref();
 
 // ---------------- 轮抓房间 ----------------
-function roomView(room, seat, gm, watch = false) {
+function roomView(room, who) {
+  const { seat, gm, watch = false, partner = false, master = null } = who;
   const st = room.state;
-  if (watch) {
+  // 还没抓到信物的篡者和不选座位的观战一样，只看得到进度
+  if (watch || (master && seat == null)) {
     // 观战：不选座位时只给瘦视图；指定了视角就照那个座位裁剪到一模一样，但不能操作
     const v = seat != null ? E.viewFor(st, seat, false) : {
       id: st.id, name: room.name, phase: st.phase, pickNo: st.pickNo, config: { picks: st.config.picks },
@@ -383,13 +389,15 @@ function roomView(room, seat, gm, watch = false) {
       updatedAt: st.updatedAt,
     };
     delete v.draftCapture;
-    v.watch = true; v.watchSeat = seat;
+    if (watch) { v.watch = true; v.watchSeat = seat; }
+    v.flow = flow.view(room, who);
     const r = seat != null && room.recs?.[seat];
     if (r && st.phase === 'drafting' && r.pickNo === st.pickNo) v.gmRec = r;
     v.serverNow = Date.now();
     v.seats = v.seats.map((s, i) => Object.assign({}, s, { taken: !!room.taken[i] }));
     v.room = { id: room.id, name: room.name, mode: roomMode(room) };
     v.game = room.game && games.has(room.game) ? room.game : null;
+    v.gameStarted = !!v.game && games.get(v.game).state.phase !== 'lobby';
     return v;
   }
   const v = gm ? Object.assign({}, E.viewFor(st, null, true)) : E.viewFor(st, seat, false);
@@ -404,16 +412,27 @@ function roomView(room, seat, gm, watch = false) {
   }
   if (gm && st.draftCapture) v.draftCaptureInfo = { count: st.draftCapture.picks.length };
   v.serverNow = Date.now();
+  v.flow = flow.view(room, who);
   v.seats = v.seats.map((s, i) => Object.assign({}, s, { taken: !!room.taken[i] }));
   v.room = { id: room.id, name: room.name, mode: roomMode(room) };
   // 同一个房间：轮抓→建卡→对局。GM开局后，每个入座的人直接拿到自己那一组的对局凭证
   v.game = room.game && games.has(room.game) ? room.game : null;
   if (v.game) {
     v.gameStarted = games.get(v.game).state.phase !== 'lobby';
-    if (v.gameStarted && seat != null && room.gameSeats?.[seat]) v.gameSeat = room.gameSeats[seat];
-    // 谁已经交了篡者卡：GM看全部，玩家只看自己
-    const sent = Object.keys(room.usurperSent || {}).map(Number);
-    v.usurperSent = gm ? sent : sent.filter(i => i === seat);
+    if (v.gameStarted && seat != null) {
+      if (partner && room.gameGroups?.[seat]) v.gameSeat = { group: room.gameGroups[seat] };
+      else if (!partner && room.gameSeats?.[seat]) v.gameSeat = room.gameSeats[seat];
+    }
+  }
+  // 谁已经绑了篡者卡：GM看全部，玩家只看自己。开对局之前就能绑
+  const sent = Object.keys(room.usurperSent || {}).map(Number);
+  v.usurperSent = gm ? sent : sent.filter(i => i === seat);
+  if (gm) v.partners = Object.fromEntries(Object.entries(room.partners || {}).map(([i, p]) => [i, p.name]));
+  else if (seat != null) {
+    const us = room.usurpers?.[seat];
+    v.partner = partner;
+    v.team = { partner: room.partners?.[seat]?.name || null,
+      usurper: us ? { name: str(us.name || us.title, 40), arch: str(us.arch, 20) } : null };
   }
   // 谁在观战：GM 看全部（以及看的是谁）；玩家只看到正在看自己的人
   const watchers = watchersOf('room:' + room.id);
@@ -440,16 +459,16 @@ function roomAuth(room, body, readOnly = false) {
     return { watch: true, seat, acc, watchLocked: seat != null };
   }
   expireSeats(room);
-  const seat = Object.hasOwn(room.tokens, body.token) ? room.tokens[body.token] : undefined;
-  if (seat == null) fail(403, '你不在这个房间里（可能被GM清空了座位），请重新入座');
+  const seat = Object.hasOwn(room.tokens, body.token) ? room.tokens[body.token] : null, master = flow.byToken(room, body.token);
+  if (seat == null && !master) fail(403, '你不在这个房间里（可能被GM清空了座位），请重新入座');
   if (!room.private) seatActivity.set(body.token, Date.now());
-  return { gm: false, seat };
+  return { gm: false, seat, master, partner: seat != null && room.partners?.[seat]?.token === body.token };
 }
 function touchRoom(room) { room.touched = Date.now(); captureTouch(room); syncTimer(room); markDirty('room', room.id); broadcast('room:' + room.id); }
 function deleteRoom(room) {
   if (room.state.draftCapture && !store.get('draftCapture', room.id)) store.put('draftCapture', room.id, draftCaptureExport(room.state));
   rooms.delete(room.id);
-  for (const t of Object.keys(room.tokens)) seatActivity.delete(t);
+  for (const t of Object.keys(room.tokens).concat((room.flow?.masters || []).map(m => m.token))) seatActivity.delete(t);
   markDirty('room', room.id);
   closeAll('room:' + room.id, '房间已被删除');
 }
@@ -493,13 +512,17 @@ function syncGameSeat(room, seat, member) {
   if (current) {
     const old = game.tokens[current.token];
     delete game.tokens[current.token]; delete room.gameSeats[seat];
-    game.players[group] = (game.players[group] || []).filter(p => p.token !== current.token && !(old && !p.token && p.name === old.name));
+    game.players[group] = (game.players[group] || []).filter(p => !p.partner && p.token !== current.token && !(old && !p.token && p.name === old.name));
     closeCredential('game:' + game.id, current.token, '原座位已释放');
   }
+  // 有队友时篡者归队友，先把名字占上，免得开局后被 AI 接走；从者是电脑也一样
+  const partner = room.partners?.[seat];
+  const joined = (game.players[group] || []).some(p => partner && p.role === 'u' && !p.partner && !p.token && p.name === partner.name);
+  game.players[group] = (game.players[group] || []).filter(p => !p.partner).concat(partner && !joined ? { name: partner.name, role: 'u', partner: true } : []);
   if (member) {
     const t = token();
     game.tokens[t] = { group, roles: ['s', 'u'], name: member.name, roomToken: member.token };
-    game.players[group] = (game.players[group] || []).concat(['s', 'u'].map(role => ({ name: member.name, role, token: t })));
+    game.players[group] = (game.players[group] || []).concat((partner ? ['s'] : ['s', 'u']).map(role => ({ name: member.name, role, token: t })));
     room.gameSeats[seat] = { token: t, group };
     if (member.account) accRemember(accounts.get(member.account), 'games', game.id, { token: t, group, role: 's' });
   }
@@ -508,6 +531,29 @@ function syncGameSeat(room, seat, member) {
     groupState.bot = { s: !players.some(p => p.role === 's'), u: !players.some(p => p.role === 'u') };
   }
   touchGame(game);
+}
+
+// ---- 组队：从者在轮抓里定，篡者抓到 TA 的信物后绑上来（流程见 masterflow.js）；没有篡者时自己带卡 ----
+const defaultUsurper = i => ({ name: '篡者', attrs: { str: 1, end: 1, mag: 1, act: 2 }, style: ['r', 'g', 'b'][i % 3] });
+const teamOpen = room => ['building', 'done'].includes(room.state.phase) && !room.state.config.draftOnly
+  && !(games.has(room.game) && games.get(room.game).state.phase !== 'lobby');
+function bindUsurper(room, seat, usurper) {
+  room.usurpers ||= {}; room.usurperSent ||= {};
+  if (usurper) { room.usurpers[seat] = usurper; room.usurperSent[seat] = Date.now(); }
+  else { delete room.usurpers[seat]; delete room.usurperSent[seat]; }
+  const game = games.get(room.game), group = room.gameGroups?.[seat];
+  if (game && group && game.state.phase === 'lobby')
+    gameAct(game, { group, role: 'u' }, { type: 'setUsurper', usurper: { player: room.partners?.[seat]?.name || room.state.seats[seat].name, ...(usurper || defaultUsurper(+seat)) } });
+}
+/** 换队友时篡者卡一起清掉：那是上一个人的卡 */
+function setPartner(room, seat, partner, message) {
+  room.partners ||= {};
+  const old = room.partners[seat];
+  if (old) { delete room.tokens[old.token]; seatActivity.delete(old.token); }
+  if (partner) { room.partners[seat] = partner; room.tokens[partner.token] = +seat; } else delete room.partners[seat];
+  bindUsurper(room, seat, null);
+  syncGameSeat(room, seat, room.taken[seat]);
+  if (old && message) closeCredential('room:' + room.id, old.token, message);
 }
 
 function releaseSeat(room, seat, resume, message) {
@@ -533,6 +579,8 @@ function releaseSeat(room, seat, resume, message) {
     }
   }
   closeCredential('room:' + room.id, old.token, message);
+  // 抓过信物的组合不因从者掉线而拆开
+  if (!room.flow && teamOpen(room) && (room.partners?.[seat] || room.usurpers?.[seat])) setPartner(room, seat, null, message);
   syncGameSeat(room, seat, null);
 }
 
@@ -634,6 +682,7 @@ function draftCaptureExport(st) {
 function roomAct(room, who, action) {
   const st = room.state;
   if (!action || typeof action.type !== 'string') fail(400, '缺少操作');
+  if (who.gm && flow.gmAct(room, action)) { touchRoom(room); return {}; }
   if (who.gm) {
     switch (action.type) {
       case 'startDraftCapture':
@@ -784,15 +833,18 @@ function roomAct(room, who, action) {
     }
   } else {
     if (action.type === 'delete') {
-      if (!room.private) fail(403, '只有GM能删除房间');
+      if (!room.private || who.partner) fail(403, '只有GM能删除房间');
       deleteRoom(room); return { deleted: true };
     }
+    const handled = flow.act(room, who, action);
+    if (handled) { touchRoom(room); return handled === 'left' ? { deleted: true } : {}; }
     if (action.type === 'setUsurper') {
-      const game = games.get(room.game);
-      const group = room.gameSeats?.[who.seat]?.group;
-      if (!game || !group || game.state.phase !== 'lobby') fail(409, '当前无法提交篡者卡');
-      gameAct(game, { group, role: 'u' }, { type: 'setUsurper', usurper: cleanUsurper(action.usurper) });
-      (room.usurperSent = room.usurperSent || {})[who.seat] = Date.now();
+      if (!teamOpen(room)) fail(409, '当前无法提交篡者卡');
+      if (room.partners?.[who.seat] && !who.partner) fail(409, '篡者由队友来带');
+      const usurper = cleanUsurper(action.usurper); if (!usurper) fail(400, '篡者卡格式不对');
+      bindUsurper(room, who.seat, usurper);
+    } else if (who.partner) {
+      fail(403, '篡者不能替从者操作');
     } else if (action.type === 'holdDone') {
       E.endHold(st, who.seat);
     } else {
@@ -822,6 +874,7 @@ function gameView(game, who) {
   // 对局观战看的是全场：GM 和玩家都能看到有谁在看
   v.watchers = watchersOf('game:' + game.id).map(({ name }) => ({ name }));
   if (game.solo) v.solo = game.solo;
+  const mate = mateOf(game, who); if (mate) v.mate = mate;
   return v;
 }
 function gameAuth(game, body, roleWanted, readOnly = false) {
@@ -838,10 +891,33 @@ function gameAuth(game, body, roleWanted, readOnly = false) {
   if (!game.private && game.state.phase === 'lobby') fail(403, '等待 GM 开始对局，请返回轮抓房间');
   if (t.roomToken && room?.tokens[t.roomToken] != null) seatActivity.set(t.roomToken, Date.now());
   const role = t.roles.includes(roleWanted) ? roleWanted : t.roles[0];
-  return { gm: false, group: t.group, role, roles: t.roles };
+  return { gm: false, group: t.group, role, roles: t.roles, token: body.token };
 }
 function touchGame(game) { game.touched = Date.now(); markDirty('game', game.id); broadcast('game:' + game.id); pumpBots(game); }
 function deleteGame(game) { games.delete(game.id); clearTimeout(botTimers.get(game.id)); botTimers.delete(game.id); markDirty('game', game.id); closeAll('game:' + game.id, '对局已结束或被删除'); }
+
+/** 模组不能跳过 */
+function needModules(room) {
+  const late = flow.missing(room);
+  if (late.length) fail(409, `${late.join('、')} 还没定好模组，不能开战`);
+}
+/** 同组另一位在线的玩家和 TA 管的角色；自己一个人管两边、或队友掉线时是 null */
+function mateOf(game, who) {
+  if (!who.token) return null;
+  for (const s of subs.get('game:' + game.id) || []) {
+    const t = s.credential && s.credential !== who.token && game.tokens[s.credential];
+    if (t && t.group === who.group && t.roles[0] !== who.roles[0] && t.name !== game.tokens[who.token]?.name) return { name: t.name, role: t.roles[0] };
+  }
+  return null;
+}
+/** 这一步动用的是谁：战术风格和秘钥是御主的；整组一起决定的事返回 null */
+function actorOf(a) {
+  if (a.type === 'useKey' || (a.type === 'respond' && (a.style || a.counter))) return 'u';
+  if (a.type === 'attack' && a.source === 'style') return 'u';
+  if (a.type === 'submit') return a.action?.kind === 'ability' ? (a.action.unit === 'u' ? 'u' : 's') : null;
+  if (a.type === 'respond') return a.take ? null : a.unit || null;
+  return ['attack', 'useAbility', 'trigger', 'discardDown', 'draw', 'discard', 'self'].includes(a.type) ? (a.unit === 'u' ? 'u' : 's') : null;
+}
 
 function gameAct(game, who, action) {
   if (!action || typeof action.type !== 'string') fail(400, '缺少操作');
@@ -849,7 +925,10 @@ function gameAct(game, who, action) {
     if (!who.canDelete && !(game.private && !who.viaGM)) fail(403, '只有对局创建者或管理员能删除对局');
     deleteGame(game); return { deleted: true };
   }
+  const mate = mateOf(game, who);
+  if (mate && actorOf(action) === mate.role) fail(403, `${mate.role === 'u' ? '御主' : '从者'}由 ${mate.name} 操作，TA 掉线时你才能代劳`);
   const wasLobby = game.state.phase === 'lobby';
+  if (wasLobby && who.gm && action.type === 'start' && rooms.has(game.room)) needModules(rooms.get(game.room));
   if (who.gm) Gm.act(game.state, { gm: true }, action);
   else Gm.act(game.state, { group: who.group, role: who.role }, action);
   touchGame(game);
@@ -902,6 +981,7 @@ function listRooms() {
     id: r.id, name: r.name, phase: r.state.phase, mode: roomMode(r),
     host: r.host || null, sharedWithHosts: sharedHostRooms.has(r.id),
     game: games.has(r.game) ? r.game : null,
+    masters: r.flow ? { n: r.flow.masters.length, open: flow.isOpen(r) } : null,
     gamePhase: games.get(r.game)?.state.phase || null, gameRound: games.get(r.game)?.state.round || 0,
     pendingJoins: Object.values(r.requests || {}).filter(q => q.status === 'pending').length,
     seats: r.state.seats.map((s, i) => ({ name: s.name, bot: s.bot, taken: !!r.taken[i], vacant: r.autoSeats?.[i] === 'vacant' })),
@@ -914,7 +994,8 @@ function joinRoom(room, b, ctx) {
   if (room.private) fail(404, '房间不存在');
   expireSeats(room);
   const st = room.state;
-  const browser = browserIdentity(ctx, true), acc = needLogin(b.session, '入座');
+  const browser = browserIdentity(ctx, true), acc = needPlayer(b.session, '入座');
+  if (room.flow?.masters.some(m => m.account === acc.id)) fail(409, '你在这个房间里已经是篡者了');
   const tokenSeat = b.token && Object.hasOwn(room.tokens, b.token) ? room.tokens[b.token] : undefined;
   let seat = tokenSeat != null ? tokenSeat : activeSeatOfAccount(room, acc.id);
   if (seat != null) {
@@ -981,6 +1062,20 @@ function cardSummary(c) {
   return { id: c.id, name: c.name, cls: c.servant.cls, trueName: c.servant.trueName, hasUsurper: !!c.usurper, usurperName: c.usurper ? str(c.usurper.name || c.usurper.title, 40) : '', at: c.at,
     abilities: c.servant.abilities.filter(a => a.type !== 'class').map(a => ({ name: a.name, type: a.type, body: a.body })), attrs: c.servant.attrs };
 }
+const MASTER_MAX = 60;
+function masterId(id) { if (!/^[a-z0-9]{6,24}$/.test(String(id))) fail(400, '篡者卡编号不对'); return String(id); }
+function cleanMaster(u) {
+  if (!u || typeof u !== 'object') fail(400, '篡者卡格式不对');
+  const obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  const nums = x => (Array.isArray(x) ? x : []).slice(0, 20).map(n => clampN(n, 0, 99));
+  const at = obj(u.attrs), ch = obj(u.choice);
+  return { title: str(u.title, 60), name: str(u.name, 60), arch: str(u.arch, 20),
+    attrs: Object.fromEntries(['str', 'end', 'mag', 'act'].map(k => [k, clampN(at[k], 0, 20)])), style: str(u.style, 10),
+    choice: Object.fromEntries(['lose', 'any'].filter(k => ch[k]).map(k => [k, str(ch[k], 20)])),
+    abil: Object.fromEntries(Object.entries(obj(u.abil)).filter(([k, t]) => /^[a-zA-Z]{2,12}\d{1,2}$/.test(k) && t).slice(0, 60).map(([k, t]) => [k, str(t, 6000)])),
+    artRoll: nums(u.artRoll), artPick: nums(u.artPick),
+    ...Object.fromEntries(['gender', 'hw', 'align', 'persona', 'story', 'wish'].filter(k => u[k]).map(k => [k, str(u[k], 4000)])) };
+}
 function myCard(acc, id) { const c = (acc.cards || {})[str(id, 60)]; if (!c) fail(404, '合集里没有这张卡'); return c; }
 
 function capCheck(map, limit) {
@@ -996,6 +1091,8 @@ setInterval(() => {
   for (const r of rooms.values()) if (r.private && now - (r.touched || 0) > LIMITS.privateIdleMs) deleteRoom(r);
   for (const g of games.values()) if (g.private && now - (g.touched || 0) > LIMITS.privateIdleMs) deleteGame(g);
 }, 3600e3).unref();
+
+const flow = require('./masterflow')({ fail, str, token, shortId, shuffled, cleanMaster, cleanUsurper, setPartner, bindUsurper, teamOpen, closeCredential, isOnline: seatOnline });
 
 // ---------------- 路由 ----------------
 function shuffled(list) {
@@ -1118,7 +1215,7 @@ const routes = {
   },
   'GET /api/library': (q, ctx) => { if (!gmIdentity(q.key)) { noteLoginFail(ctx.ip); fail(403, '请先登录 GM'); } return library; },
   'POST /api/library': (b) => {
-    if (!isGM(b.key)) fail(403, '需要GM密码');
+    if (gmIdentity(b.key)?.role !== 'admin') fail(403, '需要GM权限');
     if (!b.library || typeof b.library.cards !== 'object') fail(400, '素材库格式不对');
     library = { version: Math.max(+b.library.version || 0, seed.version || 0), packFiles: cleanPackFiles(b.library.packFiles), packs: Array.isArray(b.library.packs) ? b.library.packs.map(x => str(x, 40)).filter(Boolean).slice(0, 120) : [], cards: {} };
     for (const c of cleanCards(Object.values(b.library.cards))) library.cards[c.id] = c;
@@ -1127,11 +1224,11 @@ const routes = {
   },
 
   'POST /api/library/pack': (b) => {
-    if (!isGM(b.key)) fail(403, '需要GM密码');
+    if (gmIdentity(b.key)?.role !== 'admin') fail(403, '需要GM权限');
     return saveCardPack(b);
   },
   'POST /api/library/pack/delete': (b) => {
-    if (!isGM(b.key)) fail(403, '需要GM密码');
+    if (gmIdentity(b.key)?.role !== 'admin') fail(403, '需要GM权限');
     const packs = libraryPacks();
     if (!packs.has(b.pack)) fail(404, '卡包不存在');
     const next = clone(library);
@@ -1150,11 +1247,13 @@ const routes = {
     const name = cleanAccName(b.name);
     const pw = String(b.password == null ? '' : b.password);
     if (pw.length < 6 || pw.length > 72) fail(400, '密码要 6～72 位');
+    const gm = b.kind === 'gm'; // 建 GM 账号要主持人密钥，否则谁都能给自己开权限
+    if (gm) { checkLoginRate(ctx.ip); if (!isGM(b.gmKey)) { noteLoginFail(ctx.ip); fail(403, '主持人密钥不对，没有注册成功'); } }
     const id = accId(name);
     if (accounts.has(id)) fail(409, '这个账号名已经被注册了');
     if (accounts.size >= 5000) fail(503, '账号数量已满，请联系GM');
     const salt = crypto.randomBytes(16).toString('hex');
-    const acc = { id, name, salt, hash: pwHash(pw, salt).toString('hex'), createdAt: Date.now(), sessions: [], rooms: {}, games: {} };
+    const acc = { id, name, salt, hash: pwHash(pw, salt).toString('hex'), createdAt: Date.now(), sessions: [], rooms: {}, games: {}, ...(gm ? { gm: true } : {}) };
     accounts.set(id, acc);
     return { session: newSession(acc), account: accountView(acc) };
   },
@@ -1165,6 +1264,7 @@ const routes = {
     // 账号不存在时也算一次哈希，响应时间不暴露账号是否存在
     const got = pwHash(pw, acc ? acc.salt : 'x'.repeat(32));
     if (!acc || !crypto.timingSafeEqual(got, Buffer.from(acc.hash, 'hex'))) { noteLoginFail(ctx.ip); fail(403, '账号或密码不对'); }
+    if (b.kind === 'gm' && !acc.gm) fail(403, '这是普通账号，不能主持。请点上面的「登录」');
     return { session: newSession(acc), account: accountView(acc) };
   },
   'POST /api/account/logout': (b) => {
@@ -1213,6 +1313,22 @@ const routes = {
     const acc = needAccount(b.session); myCard(acc, b.id);
     delete acc.cards[str(b.id, 60)]; markDirty('account', acc.id);
     return { ok: true };
+  },
+  // --- 御主卡 --- 建卡的草稿原样存着，每台设备只交自己改过、删过的，回信是账号里最新的一叠
+  'POST /api/account/masters': (b) => {
+    const acc = needAccount(b.session), had = acc.masters || {}, left = [];
+    const save = (Array.isArray(b.save) ? b.save : []).slice(0, 200).map(c => ({ id: masterId(c && c.id), u: cleanMaster(c && c.u) }));
+    const remove = (Array.isArray(b.remove) ? b.remove : []).slice(0, 200).map(String).filter(id => Object.hasOwn(had, id));
+    if (save.length || remove.length) {
+      const next = { ...had };
+      for (const id of remove) delete next[id];
+      for (const { id, u } of save) {
+        if (!Object.hasOwn(next, id) && Object.keys(next).length >= MASTER_MAX) left.push(id);
+        else next[id] = { id, u, at: Date.now() };
+      }
+      acc.masters = next; markDirty('account', acc.id);
+    }
+    return { cards: Object.values(acc.masters || {}).map(({ id, u }) => ({ id, u })), left };
   },
   // 小对战：自己的一张卡对合集里选的几张（AI 操作），场上能力和地点大奖从素材库里随机
   'POST /api/quick/game': (b, ctx) => {
@@ -1263,12 +1379,23 @@ const routes = {
     (b.seats || []).forEach((s, i) => { if (st.seats[i] && s.style) st.seats[i].style = str(s.style, 20); });
     const id = shortId('R');
     const room = { id, name: str(b.name, 40) || ('房间 ' + id), private: false, owner: null, host: gm.name || null, state: st, taken: {}, tokens: {}, createdAt: Date.now() };
+    if (b.flow === true && !config.draftOnly) room.flow = flow.create();
     rooms.set(id, room); touchRoom(room);
     return { id };
   },
   'POST /api/room/join': (b, ctx) => {
     const room = rooms.get(b.room); if (!room) fail(404, '房间不存在');
     return joinRoom(room, b, ctx);
+  },
+  // 以篡者身份进房间：不占轮抓座位，交的卡由 GM 审
+  'POST /api/room/master': (b) => {
+    const acc = needPlayer(b.session, '入座');
+    const room = rooms.get(b.room); if (!room || room.private) fail(404, '房间不存在');
+    if (activeSeatOfAccount(room, acc.id) != null) fail(409, '你在这个房间里已经是从者了');
+    const m = flow.join(room, acc);
+    accRemember(acc, 'rooms', room.id, { token: m.token, seat: null });
+    touchRoom(room);
+    return { room: room.id, token: m.token };
   },
   'POST /api/room/join/status': (b) => {
     const room = rooms.get(b.room); if (!room) fail(410, '房间不存在或已被删除');
@@ -1302,7 +1429,7 @@ const routes = {
     const who = roomAuth(room, b);
     const r = roomAct(room, who, b.action);
     if (r.deleted) return { ok: true, deleted: true };
-    return { ok: true, view: roomView(room, who.seat, who.gm) };
+    return { ok: true, view: roomView(room, roomAuth(room, b)) };
   },
   // 观战的人给正在看的那一家这一抓打分（从夯到拉），玩家屏幕上会弹出大字
   'POST /api/room/rate': (b) => {
@@ -1312,7 +1439,7 @@ const routes = {
     if (room.state.config.rateWindow === false) fail(409, 'GM 关闭了观战评价');
     try { E.rateSeat(room.state, who.seat, str(b.tier, 8), who.acc.name); } catch (e) { fail(409, errMsg(e)); }
     touchRoom(room);
-    return { ok: true, view: roomView(room, who.seat, false, true) };
+    return { ok: true, view: roomView(room, who) };
   },
   'POST /api/draft/upload': (b, ctx) => {
     checkUploadRate(ctx.ip);
@@ -1336,7 +1463,7 @@ const routes = {
     return { exportedAt: new Date().toISOString(), count: saved.length + live.length, samples: saved.concat(live) };
   },
   'POST /api/room/draft-capture': (b) => {
-    if (!isGM(b.key)) fail(403, '只有 GM 可以下载轮抓样本');
+    if (gmIdentity(b.key)?.role !== 'admin') fail(403, '只有 GM 可以下载轮抓样本');
     if (typeof b.room !== 'string' || !/^[A-Z2-9]{6,7}$/.test(b.room)) fail(400, '房间号无效');
     const state = rooms.get(b.room)?.state;
     // 轮抓结束后用当时存下的那份（之后改座位不影响）；还在进行中就现算
@@ -1348,7 +1475,7 @@ const routes = {
   'GET /api/room/state': (q) => {
     const room = rooms.get(q.room); if (!room) fail(410, '房间不存在或已被删除');
     const who = roomAuth(room, q, true);
-    return roomView(room, who.seat, who.gm, who.watch);
+    return roomView(room, who);
   },
   'SSE /api/room/events': (q, ctx) => {
     const room = rooms.get(q.room); if (!room) fail(410, '房间不存在或已被删除');
@@ -1356,12 +1483,13 @@ const routes = {
     const meta = who.watch ? { watch: true, as: who.seat, acc: who.acc.id, name: who.acc.name } : null;
     subscribe('room:' + room.id, ctx.req, ctx.res, () => {
       if (!rooms.has(room.id)) return null;
-      if (!meta) return roomView(room, who.seat, who.gm, who.watch);
+      // 篡者抓到信物后就有了座位，每次推送都重新认
+      if (!meta) { try { return roomView(room, who.master ? roomAuth(room, q, true) : who); } catch (e) { return null; } }
       // 观战者的座位存在房间上：GM 解除/指定视角后，下一次推送就按新记录算，顺便刷新人名单里的「在看几号」
       let w2;
       try { w2 = roomAuth(room, q, true); } catch (e) { return null; }
       meta.as = w2.watch ? w2.seat : null;
-      return roomView(room, w2.seat, w2.gm, w2.watch);
+      return roomView(room, w2);
     }, q.token, meta);
   },
 
@@ -1420,8 +1548,9 @@ const routes = {
     if (roomMode(room) === 'draft') fail(409, '仅轮抓的房间不能创建对局');
     const d = room.state;
     if (!['building', 'done'].includes(d.phase)) fail(400, '这个房间还没完成建卡');
+    needModules(room);
     if (room.game && games.has(room.game) && !b.again) fail(409, '这个房间已经开了对局：' + room.game);
-    const { groups, pool, prizes } = Gm.groupsFromDraft(d, null, crypto.randomInt(1e6));
+    const { groups, pool, prizes } = Gm.groupsFromDraft(d, d.seats.map((_, i) => room.usurpers?.[i] || null), crypto.randomInt(1e6));
     const botSeats = d.seats.filter(s => s.kept).map(s => s.bot);
     const mapId = typeof b.mapId === 'string' && Object.hasOwn(Gm.MAPS, b.mapId) ? b.mapId : 'chains';
     const g = Gm.newGame({ id: shortId('G'), name: str(b.name, 40) || '时缝之战', mapId, groups, pool, prizes });
@@ -1430,7 +1559,7 @@ const routes = {
     const game = { id: g.id, name: g.name, private: false, owner: null, host: room.host || null, room: room.id, state: g, tokens: {}, players: {}, solo: null, createdAt: Date.now() };
     // 房间里入座的人自动分到自己抓的那一组（幻身和篡者都能操作；队友可以之后用「加入对局」接手其中一个角色）
     const keptSeats = d.seats.map((s, i) => i).filter(i => d.seats[i].kept);
-    room.gameSeats = {}; room.gameGroups = {}; room.usurperSent = {};
+    room.gameSeats = {}; room.gameGroups = {};
     room.game = game.id;
     games.set(game.id, game);
     keptSeats.forEach((seat, gi) => {
@@ -1447,10 +1576,10 @@ const routes = {
     if (game.state.phase === 'lobby') fail(409, '等待 GM 开始对局');
     const grp = game.state.groups.find(x => x.id === b.group); if (!grp) fail(400, '没有这个组');
     const role = b.role === 'u' ? 'u' : 's';
-    const acc = needLogin(b.session, '加入对局');
+    const acc = needPlayer(b.session, '加入对局');
     const name = acc.name;
     const t = token();
-    game.tokens[t] = { group: grp.id, roles: [role, role === 's' ? 'u' : 's'], name }; // 自己的角色在前；也能操作同组队友
+    game.tokens[t] = { group: grp.id, roles: [role, role === 's' ? 'u' : 's'], name }; // 自己的角色在前；队友掉线时能代为操作
     accRemember(acc, 'games', game.id, { token: t, group: grp.id, role });
     const list = (game.players[grp.id] = (game.players[grp.id] || []).filter(p => !(p.role === role && p.name === name)));
     list.push({ name, role });

@@ -110,7 +110,7 @@ function BattleSummary({ v, b }: { v: GameView; b: BattleView }) {
               <div className="decision-stats row" key={x.id ?? i}>
                 <b>{zh(x.name)}</b>
                 <span>{x.alive ? '留存' : '退场'}</span>
-                {showHp && x.s && <span>幻身生命 {x.s.hp}</span>}
+                {showHp && x.s && <span>从者生命 {x.s.hp}</span>}
                 {showHp && x.u && <span>御主生命 {x.u.hp}</span>}
               </div>
             )
@@ -137,7 +137,7 @@ export function PostBattleModal({ v, b }: { v: GameView; b: BattleView }) {
         <>
           <div className="decision-body stack">
             {summary}
-            <h3>替换幻身能力</h3>
+            <h3>替换从者能力</h3>
             <div className="decision-rewards cards">
               {post.offer.map((pid) => {
                 const o = v.offers[pid]

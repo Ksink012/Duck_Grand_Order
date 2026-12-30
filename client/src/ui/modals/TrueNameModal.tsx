@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { GameView, GroupView } from '../../protocol/types'
 import { useInteractionStore as ui } from '../../stores/interaction'
 import { colorLabel, findMyGroup } from '../common/uiHelpers'
-import { classes, zh } from '../common/labels'
+import { zh } from '../common/labels'
 import { Modal, send } from '../common/Controls'
 
 type Guess = { ok?: boolean; name?: string; wrong?: string[] }
@@ -32,7 +32,7 @@ function Foe({ o, tn, index }: { index: number; o: GroupView; tn?: Guess }) {
       transition={{ duration: reduce ? 0 : 0.22, delay: reduce ? 0 : Math.min(index, 6) * 0.045 }}
     >
       <div className="row">
-        <span className="badge">{classes[o.cls ?? ''] ?? o.cls ?? '职阶未知'}</span>
+        <span className="badge">{o.cls ?? '职阶未知'}</span>
         <b>{zh(o.name)}</b>
         <span className="spacer" />
         <small className="foe-life" data-alive={o.alive}>{o.alive ? '存活' : '已退场'}</small>
@@ -69,7 +69,7 @@ function Foe({ o, tn, index }: { index: number; o: GroupView; tn?: Guess }) {
         >
           <input
             aria-label={o.name + '的真名'}
-            placeholder="猜对方幻身的真名"
+            placeholder="猜对方从者的真名"
             maxLength={40}
             value={name}
             onChange={(e) => {
@@ -98,7 +98,7 @@ export function TrueNameModal({ v }: { v: GameView }) {
   const me = findMyGroup(v)!
   return (
     <Modal title="真名看破" side close={() => ui.getState().setTrueNameOpen(false)}>
-      <small>猜错可以再猜。猜中后能一直看到对方幻身的属性和战术牌分布。</small>
+      <small>猜错可以再猜。猜中后能一直看到对方从者的属性和战术牌分布。</small>
       {v.groups
         .filter((o) => o.id !== me.id)
         .map((o, index) => (

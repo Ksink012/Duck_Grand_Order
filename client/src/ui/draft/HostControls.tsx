@@ -19,28 +19,19 @@ async function post<T>(route: 'create' | 'act', body: Record<string, unknown>): 
 }
 
 export function HostControls({ room }: { room: RoomView }) {
-  if (!room.gm) return null
-  const canCreate = !room.config?.draftOnly && ['building', 'done'].includes(room.phase)
-  return (
-    <>
-      <RoomHostTools room={room} />
-      {(room.game || canCreate) && <GameControls key={room.room?.id ?? room.id} room={room} />}
-    </>
-  )
+  if (!room.gm || !(room.game || !room.config?.draftOnly)) return null
+  return <GameControls key={room.room?.id ?? room.id} room={room} />
 }
 
-export function RoomHostTools({ room }: { room: RoomView }) {
+export function LeftoverTools({ room }: { room: RoomView }) {
   const [busy, setBusy] = useState(false)
   const [mapping, setMapping] = useState<Record<string, number>>({})
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
-  const auto = ['drafting', 'wishes', 'keeping'].includes(room.phase)
-  const left: string[] = room.phase === 'leftover' ? room.leftover ?? [] : []
+  const left: string[] = room.leftover ?? []
   const matches = query ? left.filter(id => room.cards?.[id]?.name?.includes(query)) : left
   const pageSize = 20
   const seats = room.seats ?? []
-  const requests: { id: string; name: string }[] = room.joinRequests ?? []
-  if (!room.gm || (!requests.length && !left.length && !seats.some(s => s.taken))) return null
   async function act(action: Record<string, unknown>) {
     if (busy) return
     setBusy(true)
@@ -49,26 +40,6 @@ export function RoomHostTools({ room }: { room: RoomView }) {
   }
   return (
     <fieldset disabled={busy} className="stack">
-      {requests.map(q => (
-        <div className="row" key={q.id}>
-          {zh(q.name)}
-          <button onClick={() => act({ type: 'rejectJoin', request: q.id })}>拒绝入座</button>
-        </div>
-      ))}
-      {seats.some(s => s.taken) && !room.game && (
-        <details>
-          <summary>座位管理</summary>
-          {seats.map((s, seat) => s.taken && (
-            <div key={seat} className="row">
-              {seat + 1} 席 · {zh(s.name)}
-              {auto && <button onClick={() => act({ type: 'auto', seat })}>电脑代选本轮</button>}
-              <button onClick={() => {
-                if (window.confirm('确认将' + zh(s.name) + '移出座位？')) void act({ type: 'kick', seat })
-              }}>移出座位</button>
-            </div>
-          ))}
-        </details>
-      )}
       {!!left.length && (
         <>
           <h3>分配余牌 · {left.length} 张</h3>
@@ -156,7 +127,7 @@ function GameControls({ room }: { room: RoomView }) {
       return await run(async () => {
         const { mode, lastChainMode } = auth.getState()
         if (mode !== 'remote' || !room.gm || !key || !roomId || auth.getState().roomId !== roomId)
-          throw Error('请重新登录主持席')
+          throw Error('请先登录主持用的账号')
         const act = async (game: string, action: Record<string, unknown>) =>
           (await post<{ view: GameView }>('act', { key, game, action })).view
         if (action && gameId) {
@@ -179,13 +150,15 @@ function GameControls({ room }: { room: RoomView }) {
     }
   }
 
-  if (!key) return <small>请重新登录主持席</small>
+  const late = room.flow?.missing ?? []
+  if (!key) return <small>请先登录主持用的账号</small>
   if (!gameId) return (
     <div className="row">
       <label>地图 <select value={mapId} disabled={busy} onChange={e => setMapId(e.target.value)}>
         {Object.values(maps).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select></label>
-      <button className="primary" disabled={busy} onClick={() => request()}>创建联机对局</button>
+      <button className="primary" disabled={busy || !!late.length} onClick={() => request()}>创建联机对局</button>
+      {!!late.length && <span>还没定好模组：{zh(late.join('、'))}</span>}
     </div>
   )
   return (
@@ -195,8 +168,8 @@ function GameControls({ room }: { room: RoomView }) {
         {game && maps[game.mapId]?.name}
         {!room.gameStarted && game?.phase === 'lobby' && (
           <>
-            <span>已提交御主 · {room.usurperSent?.length ?? 0} 组</span>
-            <button className="primary" disabled={busy} onClick={() => request({ type: 'start' })}>
+            <span>已绑定御主 · {room.usurperSent?.length ?? 0} 组</span>
+            <button className="primary" disabled={busy || !!late.length} title={late.length ? '还没定好模组：' + zh(late.join('、')) : undefined} onClick={() => request({ type: 'start' })}>
               开始对战
             </button>
           </>
@@ -206,7 +179,7 @@ function GameControls({ room }: { room: RoomView }) {
         <button disabled={busy} onClick={() => run(() => remoteSession.enterGmGame(gameId))}>
           进入主持视角
         </button>
-        <button disabled={!game || busy} onClick={() => ui.getState().setGmDrawerOpen(true)}>主持席</button>
+        <button disabled={!game || busy} onClick={() => ui.getState().setGmDrawerOpen(true)}>主持台</button>
         {error ? <small role="alert">{error}，正在重试</small> : !game && <small>正在读取对局…</small>}
       </div>
       {game && open && <GmDrawer v={game} dispatch={request} />}

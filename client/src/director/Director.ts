@@ -94,7 +94,7 @@ export class Director {
       // Drop obsolete cues without waking whenIdle waiters ahead of the new batch.
       this.cancelPlayback(nextView)
       presentation.setState({
-        activeBanner: null, screenFlash: null, lastHitUnit: null, flyingCard: null, floatingNumbers: [],
+        activeBanner: null, screenFlash: null, lastHitUnit: null, flyingCard: null, reveal: null, floatingNumbers: [],
         unitHpOverride: {}, unitMpOverride: {}, chainAnimState: { phase: null, activeFrameId: null },
       })
     }
@@ -177,7 +177,7 @@ export class Director {
       if (this.current !== item) return
       const unlock = event.type === 'BATTLE_END' && --this.endings === 0
       presentation.setState({
-        activeBanner: null, screenFlash: null, flyingCard: null, floatingNumbers: [],
+        activeBanner: null, screenFlash: null, flyingCard: null, reveal: null, floatingNumbers: [],
         ...(unlock && this.latest ? { battleRecapUnlocked: true, displayView: this.display(this.latest) } : {}),
       })
       if (this.current === item) this.advance()
@@ -200,7 +200,7 @@ export class Director {
     this.waiters = new Set()
     presentation.setState({
       displayView: view, battleRecapUnlocked: unlocked, isAnimating: false,
-      unitHpOverride: {}, unitMpOverride: {}, activeBanner: null, flyingCard: null,
+      unitHpOverride: {}, unitMpOverride: {}, activeBanner: null, flyingCard: null, reveal: null,
       screenFlash: null, floatingNumbers: [], chainAnimState: { phase: null, activeFrameId: null },
     })
     waiting.forEach(resolve => resolve())

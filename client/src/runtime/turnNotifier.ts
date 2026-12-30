@@ -71,7 +71,7 @@ function gameAction(v: GameView): Action | null {
   const strike = v.strikes?.find(s => !s.over && s.pending && mine(v, targetOf(s.pending)))
   if (strike?.pending) return response('strike', strike.id, strike.pending)
   if (v.askHold) return null
-  const discard = roles.find(role => (me.pendingDiscard?.[role] ?? 0) > 0)
+  const discard = roles.find(role => role !== v.mate?.role && (me.pendingDiscard?.[role] ?? 0) > 0)
   if (discard) return action('discard', '弃牌', '请将手牌弃至上限。', discard)
 
   const b = findMyBattle(v)
@@ -106,6 +106,18 @@ function gameAction(v: GameView): Action | null {
 
 export function describePendingAction(v: GameView | null, room?: RoomView | null): Action | null {
   if (v) return gameAction(v)
+  if (room?.flow && !room.watch) {
+    const f = room.flow
+    const act = (kind: string, title: string, body: string, ...rest: unknown[]) => ({ key: JSON.stringify(['flow', room.id, kind, ...rest]), title, body })
+    if (room.gm) {
+      const wait = f.relics ? Object.entries(f.finals ?? {}).filter(([, x]) => x.st === 'write').map(([seat, x]) => seat + x.ask) : f.masters.filter((m) => m.st === 'sent').map((m) => m.id)
+      return wait.length && (!f.relics || f.done) ? act(f.relics ? 'write' : 'review', f.relics ? '写模组' : '御主一审', `有 ${wait.length} 位御主在等你。`, wait) : null
+    }
+    if (f.turn?.mine) return act('relic', '盲抓信物', '轮到你抓了。')
+    if (f.me?.st === 'back' && !f.relics) return act('back', '一审退回', 'GM 退回了你的御主卡。', f.me.note)
+    if (f.final?.st === 'pick' && (room.partner || !room.team?.partner)) return act('pick', '选模组', 'GM 把模组发来了。', f.final.modules.map((m) => m.id))
+    if (f.me) return null
+  }
   if (room?.phase !== 'drafting' || room.watch || room.gm) return null
   // LocalSession exposes the active seat and its selection instead of me/picked.
   const seat = 'me' in room ? room.me : room.seat

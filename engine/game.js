@@ -98,7 +98,7 @@
   const XNC = new WeakMap(); // g.xn：能力新建的地点；closed 的只画出来，不能走进去
   function mapOf(g, all) { const m = MAPS[g.mapId] || MAPS.chains, x = g.xn; if (!x || !x.length) return m; let z = XNC.get(x); if (!z || z.n !== x.length || z.m !== m) { z = { n: x.length, m, a: Object.assign({}, m, { nodes: m.nodes.concat(x.filter(y => !y.closed)) }), b: Object.assign({}, m, { nodes: m.nodes.concat(x) }) }; XNC.set(x, z); } return all ? z.b : z.a; }
   const cutsOf = g => (g.cutR && g.cutR.r === g.round ? (g.cuts || []).concat(g.cutR.l) : g.cuts || []); // cutR：只断开这一回合
-  const absorbFor = (g, grp) => { grp.souls = (grp.souls || 0) + 1; if (grp.absorbPick) grp.absorbMore = (grp.absorbMore || 0) + 1; else grp.absorbPick = { n: 3, free: hasAb(grp.units.s, '兽之权能') }; acuOpen(g, grp); };
+  const absorbFor = (g, grp) => { grp.souls = (grp.souls || 0) + 1; emitEvent(g, 'SPIRIT_ABSORB', { group: grp.id, unit: grp.units.s.ref, done: true, direct: true }, [grp.id]); if (grp.absorbPick) grp.absorbMore = (grp.absorbMore || 0) + 1; else grp.absorbPick = { n: 3, free: hasAb(grp.units.s, '兽之权能') }; acuOpen(g, grp); };
   const ARENA = '决斗场', MIX = '共通地点', XY = { 决斗场: [110, 150], 拉莱耶: [1030, 150] };
   const addNode = (g, id, closed) => { if (!(g.xn || []).some(n => n.id === id)) g.xn = (g.xn || []).concat({ id, layer: 9, ext: 1, closed: closed ? 1 : 0, x: (XY[id] || [1030, 330])[0], y: (XY[id] || [1030, 330])[1] }); };
   const zoneLoc = (g, grp) => (g.mix && g.mix.r === g.round && g.mix.l.includes(grp.loc) ? MIX : grp.loc); // 【乱象孽生】：几个地点算同一个
@@ -975,7 +975,7 @@
     const f = k.then && rawScript(ab) && rawScript(ab).then && rawScript(ab).then[k.then]; // 已经发动的照常结算完
     if (!f || src.dead) return;
     const pd = b && b.pending && (b.pending.resume || b.pending), p = k.data?.divinity ? {} : pd && k.pn && pd.n === k.pn ? pd : null;
-    runHook(g, src, ab, 'then', b, { pick, cs, data: k.data, t: k.t ? U(g, k.t) : null, from: k.from ? U(g, k.from) : null, by: U(g, k.unit), p, s: (p && p.sc) || {} }, f);
+    runHook(g, src, ab, 'then', b, { pick, cs, data: k.data, t: k.t ? U(g, k.t) : null, from: k.from ? U(g, k.from) : null, by: U(g, k.unit), p, s: (p && p.sc) || {}, shown: k.shown }, f);
     if (k.data?.divinity) resumeDamage(g, src, b, k.data, p.bluntFor === src.ref);
   }
   function choose(g, grp, a) {
@@ -1121,6 +1121,7 @@
         const k = { id: 'Q' + (g.askSeq = (g.askSeq || 0) + 1), unit: t.ref, src: u.ref, ab: a.id, name: o.name || a.name, veil: o.veil ? 1 : undefined, then, text: o.text || '', min: o.min == null ? 1 : o.min, skip: !!o.skip, dump: !!o.dump, b: o.inB || (hb ? hb.id : null), t: ref(c.t), from: ref(c.from), pn: c.p ? c.p.n : null };
         k.max = o.max == null ? k.min : o.max; if (o.ai !== undefined) k.ai = o.ai; if (o.data !== undefined) k.data = o.data; if (o.infos) k.infos = o.infos; if (o.form) k.form = o.form;
         if (o.hand) { k.hand = o.hand.ref; if (o.only) k.only = o.only; } else if (o.cards) k.cards = o.cards; else k.opts = o.opts;
+        if (c.shown) k.shown = c.shown;
         const all = askOpts(g, k);
         if (k.dump && k.hand === t.ref && !k.skip && !o.only && k.min === k.max && all.length > k.min) { const wb = liveBattle(g, grpOfUnit(g, t)); if (wb && wb.wild && wb.wild.r === wb.round && wb.wild.by !== t.ref) { log(g, `${unitLabel(g, t)} 的弃牌变为随机弃置`, wb.groups); askRun(g, k, shuffle(g, all.slice()).slice(0, k.min)); return true; } } // 【妖域】
         if (k.skip && (!all.length || all.length < k.min)) return false;
@@ -1161,7 +1162,15 @@
       attrTmp: (t, o, any) => { if (!t || t.dead || !t.attrs || (!any && t.role !== 'servant')) return; for (const [k, n] of Object.entries(o)) { const h = t.attrs[k] || 0; c.raise(k, n, false, t); const d = (t.attrs[k] || 0) - h; if (d) (g.attrBack ||= []).push({ u: t.ref, k, n: -d }); } },
       raise: (k, n = 1, over, t = u) => { if (n < 0 && flag(t, 'attrKeep')) { notes.push(`${who(t)}属性不会下降`); return; } const z = raiseAttrs(g, t, { [k]: n }, over); notes.push(...z); },
       attrs: (t = u) => (t.role === 'usurper' ? RULES.usurperAttrs : RULES.servantAttrs).attrs.map(y => ({ k: y.k, n: y.n, lv: (t.attrs || {})[y.k] || 0, max: y.v.length - 1 })), levels: RULES.servantAttrs.levels,
-      show: ids => { if (ids.length) log(g, `${unitLabel(g, u)}【${a.name}】展示手牌：${ids.map(id => g.cards[id].name).join('、')}`, b ? b.groups : aliveGroups(g).filter(y => y.loc === grp.loc).map(y => y.id)); },
+      show: ids => {
+        if (!ids.length) return;
+        const to = b ? b.groups : aliveGroups(g).filter(y => y.loc === grp.loc).map(y => y.id), cards = ids.map(id => cardSnap(g, id)), t = c.target;
+        log(g, `${unitLabel(g, u)}【${a.name}】展示手牌：${cards.map(y => y.name).join('、')}`, to);
+        emitEvent(g, 'SHOW_CARDS', { unit: u.ref, name: a.name, target: t && t !== u ? t.ref : undefined, cards }, to);
+        c.shown = cards;
+      },
+      // 展示之后怎么结算的，也播出来：给自己和 t（被展示的对象）看。没写的，自己组会看到结算文字
+      outcome: (t, note, ids = []) => { c.told = true; emitEvent(g, 'SHOW_RESULT', { unit: u.ref, name: a.name, target: t.ref, note, shown: c.shown, cards: ids.map(id => cardSnap(g, id)) }, [...new Set([grp.id, grpOfUnit(g, t).id])]); },
       status: (name, n, t = u) => { addStatus(g, t, name, n, grp.id); notes.push(`${who(t)}[${name}]${n > 0 ? '+' : ''}${n}`); },
       paint: (id, color) => { const y = g.cards[id]; if (!y) return; const old = y.name; y.color = color; y.name = BASE_NAME[color] || COLOR_NAME[color]; notes.push(`「${old}」变成「${y.name}」`); },
       forget: id => { const y = u.abilities.find(z => z.id === id); if (!y) return; onLose(g, u, y); u.abilities = u.abilities.filter(z => z !== y); notes.push(`失去【${y.name}】`); fireScript(g, u, 'abLost', b0, { ab: y }); },
@@ -1320,6 +1329,7 @@
     if (!f || (def && def.cd && a.cdLeft > 0 && hook !== 'then' && !noCd)) return undefined;
     const c = scriptCtx(g, u, a, hook, b, x); const r = f(c); if (c.notes.length && u.ref && !/^st:/.test(a.id)) abSeen(g, u, a.id);
     if (c.notes.length) log(g, `${unitLabel(g, u)}【${a.name}】：${c.notes.join('，')}`, [c.grp.id]);
+    if (c.shown && c.notes.length && !c.told) emitEvent(g, 'SHOW_RESULT', { unit: u.ref, name: a.name, note: c.notes.join('，'), shown: c.shown }, [c.grp.id]);
     if (g.stLate) { const l = g.stLate; delete g.stLate; for (const [w, t, st, dmg] of l) if (!U(g, t).dead) fireScript(g, U(g, w), 'stHurt', b, { t: U(g, t), st, dmg }); } // 状态结算完，再触发给出状态的人
     return r;
   }
@@ -1527,7 +1537,7 @@
     return g;
   }
   function seedSpirits(g, extra) {
-    g.spirits = {};
+    g.spirits = {}; g.spiritOf = {};
     const ids = mapOf(g).nodes.map(n => n.id);
     for (const loc of mapOf(g).initialSpirits || []) if (ids.includes(loc)) g.spirits[loc] = (g.spirits[loc] || 0) + 1;
     if (Array.isArray(extra)) {
@@ -3517,6 +3527,7 @@
     if (gone && killLoc && killLoc !== ARENA) {
       g.spirits = g.spirits || {};
       g.spirits[killLoc] = (g.spirits[killLoc] || 0) + 1;
+      g.spiritOf = g.spiritOf || {}; (g.spiritOf[killLoc] = g.spiritOf[killLoc] || []).push(grp.id); // 谁留下的：地图上画它的职阶
       log(g, `${killLoc} 留下了残灵`, 'all');
     }
     const noRw = !!killer && gflag(killer, 'noReward'); // 【祈愿//梦想】：没有击杀奖励和地点大奖
@@ -3569,6 +3580,12 @@
   }
   // ---------- 残灵吸收 ----------
   // 连续3个行动点（Beast【兽之权能】-1）；被宣战/进入战斗/被迫离开会打断，残留进度留在原地，可以被其他组接手（抢夺）
+  // 地点上的残灵变少之后，去掉多出来的归属（先留下的先被吸走）；地图开局自带的没有归属
+  function trimSpirits(g, loc, taken) {
+    const l = (g.spiritOf || {})[loc]; if (!l) return;
+    const n = (g.spirits || {})[loc] || 0;
+    l.splice(0, Math.max(taken || 0, l.length - n)); if (!l.length) delete g.spiritOf[loc];
+  }
   const absorbNeed = grp => flag(grp.units.s, 'absorb1') ? 1 : Math.max(1, 3 - (hasAb(grp.units.s, '兽之权能') ? 1 : 0));
   function absorbInterrupt(g, grp, why) {
     if (!(grp.absorb > 0)) return;
@@ -3596,10 +3613,12 @@
       }
     }
     grp.absorb = (grp.absorb || 0) + 1;
+    emitEvent(g, 'SPIRIT_ABSORB', { group: grp.id, unit: grp.units.s.ref, loc: grp.loc, n: grp.absorb, need, done: grp.absorb >= need }, [grp.id]);
     if (grp.absorb >= need) {
       grp.absorb = 0; if (g.absorbLeft) delete g.absorbLeft[grp.loc];
       g.spirits[grp.loc] = Math.max(0, (g.spirits[grp.loc] || 0) - 1);
       if (g.spirits[grp.loc] <= 0) delete g.spirits[grp.loc];
+      trimSpirits(g, grp.loc, 1);
       const free = hasAb(grp.units.s, '兽之权能');
       grp.absorbPick = { n: 3, free }; grp.souls = (grp.souls || 0) + 1;
       log(g, `残灵吸收完成！选择${free ? '3级属性提升（【兽之权能】可以任意分配）' : '三项不同的属性各上升1级'}`, [grp.id]);
@@ -4371,9 +4390,25 @@
     }
   }
 
+  // 最后没提交的组阵亡（或不再需要行动）时，没有人会再点提交：每次操作收尾时补查一次，免得行动点停住
+  function settleStep(g, alive0) {
+    if (g.phase !== 'action' || RESOLVING || g.wait || awaitingGM(g) || (g.asks || []).length || g.fieldQueue?.length) return false;
+    if (fieldStrikes(g).some(s => s.pending || s.chain?.frames.length)) return false;
+    const acting = actingGroups(g);
+    if (acting.length) { if (!acting.every(x => x.submitted)) return false; resolveStep(g); return true; }
+    if (aliveGroups(g).length >= alive0) return false; // 没人阵亡：GM 正在改行动点之类，不替他推进
+    nextStepOrPhase(g); return true;
+  }
+
   function act(g, who, a) {
     ERASED = g.cards; CUR_G = g;
-    if (who.gm) { refreshScaledStatusSkills(g); const r = gmAct(g, a); if (SC) { flushLeaves(g); curseSync(g); rmSync(g); askFlow(g); pumpAll(g); offSync(g); } return r; }
+    const alive0 = aliveGroups(g).length;
+    if (who.gm) {
+      refreshScaledStatusSkills(g); const r = gmAct(g, a);
+      const sync = () => { if (SC) { flushLeaves(g); curseSync(g); rmSync(g); askFlow(g); pumpAll(g); offSync(g); } };
+      sync(); if (a.type !== 'undo') while (settleStep(g, alive0)) sync();
+      return r;
+    }
     if (awaitingGM(g) && a.type !== 'note') throw new Error('等待 GM 完成当前结算');
     const grp = G(g, who.group);
     if (!grp) throw new Error('没有这个组');
@@ -4389,7 +4424,8 @@
     try {
       refreshScaledStatusSkills(g);
       playerAct(g, grp, a);
-      if (SC) { flushLeaves(g); curseSync(g); rmSync(g); askFlow(g); pumpAll(g); offSync(g); fireAll(g, 'tick'); stSync(g); }
+      const sync = () => { if (SC) { flushLeaves(g); curseSync(g); rmSync(g); askFlow(g); pumpAll(g); offSync(g); fireAll(g, 'tick'); stSync(g); } };
+      sync(); while (settleStep(g, alive0)) sync();
     } catch (e) {
       g.history = before.history = history;
       restoreState(g, before);
@@ -4654,8 +4690,9 @@
         log(g, ok ? `真名看破成功：${o.name} 的幻身是「${real}」` : `真名看破失败：${o.name} 不是「${guess}」`, [grp.id]);
         log(g, `${grp.name} 对 ${o.name} 进行真名看破：「${guess}」${ok ? '（正确）' : '（错误）'}`, 'gm');
         fx(g, { type: 'trueName', group: grp.id, target: o.id, ok }, [grp.id]);
+        // 不带对方地点：猜错也会发事件，带上就等于免费侦查
         emitEvent(g, 'TRUE_NAME', { group: grp.id, target: o.id, targetUnit: o.id + ':s',
-          targetName: o.name, loc: o.loc, ok, real: ok ? real : undefined, guess }, [grp.id]);
+          targetName: o.name, ok, real: ok ? real : undefined, guess }, [grp.id]);
         if (ok) fireGrpIn(g, o, 'named', liveBattle(g, o), { by: grp }); // 真名被猜中
         return;
       }
@@ -4706,6 +4743,7 @@
         const cur = g.spirits[loc] || 0;
         const next = a.count != null ? Math.max(0, Math.floor(+a.count)) : Math.max(0, cur + Math.floor(a.delta != null ? +a.delta : 1));
         if (next > 0) g.spirits[loc] = next; else delete g.spirits[loc];
+        trimSpirits(g, loc);
         log(g, `GM调整了 ${loc} 的残灵（现有 ${next}）`, 'all');
         return;
       }
@@ -4864,7 +4902,7 @@
       return v;
     }
     const me = G(g, gid);
-    const v = { chainMode, eventSeq, events: filterEvents(g, gid), v: g.v, id: g.id, name: g.name, mapId: g.mapId, xn: g.xn, phase: g.phase, round: g.round, step: g.step, maxSteps: g.maxSteps, me: gid, updatedAt: g.updatedAt, winner: g.winner || null, spirits: clone(g.spirits || {}),
+    const v = { chainMode, eventSeq, events: filterEvents(g, gid), v: g.v, id: g.id, name: g.name, mapId: g.mapId, xn: g.xn, phase: g.phase, round: g.round, step: g.step, maxSteps: g.maxSteps, me: gid, updatedAt: g.updatedAt, winner: g.winner || null, spirits: clone(g.spirits || {}), spiritOf: clone(g.spiritOf || {}),
       // 阿克夏之钥：所在地点公开；自己的输魔进度只给自己
       akasha: g.akasha.secret && !(G(g, gid) && (G(g, gid).loc === g.akasha.loc || G(g, gid).intel.some(z => z.r === g.round && z.loc === g.akasha.loc))) ? { loc: null, secret: true, carried: false, mine: false, need: 0, progress: 0 } : { loc: g.akasha.loc, carried: !!g.akasha.carrier, mine: g.akasha.carrier === gid, need: g.akasha.loc ? pourNeed(g, G(g, gid)) : 0, progress: (g.akasha.progress || {})[gid] || 0 } };
     v.gmPendingCount = g.gmPending?.length || 0;

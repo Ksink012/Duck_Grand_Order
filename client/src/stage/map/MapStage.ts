@@ -3,6 +3,7 @@ import type { GameView, MapDef, MapNode, StageAPI } from '../../protocol/types'
 import type { CoordinateBridge } from '../CoordinateBridge'
 import { brass, disposeTree, emblem, painted, plane, ring } from '../utils/graphics'
 import { mapArt } from './mapArt'
+import { SpiritMark } from './SpiritMark'
 import {
   bannerSize, drawBanner, drawFlow, drawFrame, drawLine, framePad, lineTile, themeFor, type MapTheme, type MarkKind,
 } from './mapThemes'
@@ -19,7 +20,7 @@ type Place = {
   flags: string
 }
 type Route = { body: Plate; flow: Plate }
-type Token = { group: T.Group; target: T.Vector3; key: string }
+type Token = { group: T.Group; target: T.Vector3; key: string; size: number }
 const scale = 0.01
 
 // 沿折线铺一条带子。tile 是贴图一个周期对应的底图像素
@@ -74,49 +75,6 @@ function token(cls: string | undefined, own: boolean) {
   return group
 }
 
-function spiritOrb(count: number, size: number) {
-  return plane(size, size, painted(160, 160, c => {
-    c.translate(80, 80)
-    const core = c.createRadialGradient(-6, -10, 6, 0, 0, 61)
-    core.addColorStop(0, '#ffffff')
-    core.addColorStop(0.42, '#bcfff2')
-    core.addColorStop(0.78, '#39bfba')
-    core.addColorStop(1, '#114046')
-    c.beginPath()
-    c.arc(0, 0, 61, 0, Math.PI * 2)
-    c.shadowColor = '#78ffea'
-    c.shadowBlur = 13
-    c.fillStyle = core
-    c.fill()
-    c.shadowBlur = 0
-    c.strokeStyle = '#181214'
-    c.lineWidth = 13
-    c.stroke()
-    c.strokeStyle = '#c6a04b'
-    c.lineWidth = 7
-    c.stroke()
-    if (count > 1) {
-      c.fillStyle = '#181214'
-      c.font = 'bold 86px Georgia, serif'
-      c.textAlign = 'center'
-      c.textBaseline = 'middle'
-      c.fillText(String(count), 0, 4, 92)
-    } else {
-      c.fillStyle = '#fff'
-      c.beginPath()
-      c.moveTo(0, -46)
-      c.lineTo(12, -7)
-      c.lineTo(36, 0)
-      c.lineTo(12, 7)
-      c.lineTo(0, 46)
-      c.lineTo(-12, 7)
-      c.lineTo(-36, 0)
-      c.lineTo(-12, -7)
-      c.fill()
-    }
-  }))
-}
-
 export class MapStage {
   readonly group = new T.Group()
   private readonly theme: MapTheme
@@ -126,7 +84,12 @@ export class MapStage {
   private readonly routes = new Map<string, Route>()
   private readonly textures = new Map<string, T.Texture>()
   private readonly banners = new Map<string, Plate>()
-  private readonly spirits = new Map<string, { mesh: Plate; baseY: number; count: number; phase: number }>()
+  private readonly spirits = new Map<string, SpiritMark>()
+  /** 被吸走的，散开再消失 */
+  private readonly leaving = new Set<SpiritMark>()
+  private own?: string
+  /** 灵基汇入时自己的棋子鼓一下：还有多久、鼓多久 */
+  private bump = { wait: 0, left: 0 }
   private readonly marker = emblem(undefined, 0.43, '/assets/class/Akasha-Key.png')
   private hover: string | null = null
   private selected: string | null = null
@@ -357,27 +320,31 @@ export class MapStage {
     }
     this.openChain = this.map.chains.find((c, i) => c.name === view?.openChain || String(i) === String(view?.openChain ?? ''))
       ?.segments ?? []
-    const spirits = view?.spirits ?? {}
+    this.own = view?.me ?? undefined
     for (const place of this.places) {
-      const { id, size: [w, h] } = place
+      const { id } = place
       place.flags = (highlights.move?.includes(id) ? 'm' : '') + (highlights.scout?.includes(id) ? 's' : '')
-      const count = spirits[id] ?? 0
-      const old = this.spirits.get(id)
-      if (old?.count === count) continue
-      if (old) {
-        disposeTree(old.mesh)
+      const count = view?.spirits?.[id] ?? 0
+      const owners = Array.from({ length: count }, (_, i) => {
+        const from = view?.spiritOf?.[id]?.[i]
+        const group = from && view?.groups.find(g => g.id === from)
+        return group ? group.cls ?? group.units?.s?.cls ?? 'Unknown' : null
+      })
+      const key = owners.join('/') + '×' + count
+      let mark = this.spirits.get(id)
+      if (mark && mark.key !== key) {
         this.spirits.delete(id)
+        this.leaving.add(mark)
+        mark.leave()
+        mark = undefined
       }
-      if (count > 0) {
-        const { x, y } = place.picture.position
-        const mesh = spiritOrb(count, Math.min(0.46, w * scale * 0.45))
-        // 下沿居中，避开左侧据点旗和右侧秘钥。
-        const baseY = y - h * scale / 2
-        const phase = x * 2 + y
-        mesh.position.set(x, baseY, 0.095)
-        this.spirits.set(id, { mesh, baseY, count, phase })
-        this.group.add(mesh)
+      if (count > 0 && !mark) {
+        mark = new SpiritMark(key, owners, this.spiritPos(id)!)
+        this.spirits.set(id, mark)
+        this.group.add(mark.group)
       }
+      const drinking = highlights.absorb?.loc === id && highlights.absorb.n > 0 ? highlights.absorb : null
+      mark?.setProgress(drinking?.n ?? 0, drinking?.need ?? 0)
     }
     this.setHovered(this.hover)
     const seen = new Set<string>()
@@ -394,7 +361,7 @@ export class MapStage {
         const group = token(cls, own)
         group.position.copy(item?.group.position ?? this.positions.get(id)!)
         if (item) disposeTree(item.group)
-        item = { group, key, target: new T.Vector3() }
+        item = { group, key, target: new T.Vector3(), size: 1 }
         this.tokens.set(g.id, item)
         this.group.add(group)
       }
@@ -407,6 +374,7 @@ export class MapStage {
       const [w, h] = this.places.find(p => p.id === id)!.size
       const size = Math.min(0.86, w * scale / (stack.length * 0.54))
       stack.forEach((item, i) => {
+        item.size = size
         item.group.scale.setScalar(size)
         item.target.copy(this.positions.get(id)!)
         item.target.x += w * scale / 2 - (0.04 + i * 0.54) * size
@@ -444,14 +412,37 @@ export class MapStage {
     }
     const flow = this.textures.get('flow')
     if (flow) flow.offset.x = -this.time * 0.75
-    for (const { mesh, baseY, phase } of this.spirits.values())
-      mesh.position.y = baseY + Math.sin(this.time * 3.1 + phase) * 0.025
+    for (const mark of this.spirits.values()) mark.update(dt, this.time)
+    for (const mark of this.leaving) if (!mark.update(dt, this.time)) {
+      mark.dispose()
+      this.leaving.delete(mark)
+    }
     for (const item of this.tokens.values()) item.group.position.lerp(item.target, a)
+    const own = this.own && this.tokens.get(this.own)
+    if (own && this.bump.wait > 0) this.bump.wait -= dt
+    else if (own && this.bump.left > 0) {
+      this.bump.left = Math.max(0, this.bump.left - dt)
+      own.group.scale.setScalar(own.size * (1 + 0.42 * Math.sin(Math.PI * this.bump.left / 0.5)))
+    }
   }
 
   pickNode(raycaster: T.Raycaster) {
     this.group.updateMatrixWorld(true)
     return raycaster.intersectObjects(this.places.map(p => p.hit), false)[0]?.object.name ?? null
+  }
+
+  /** 下沿居中，避开左侧据点旗和右侧秘钥 */
+  private spiritPos(id: string) {
+    const place = this.places.find(p => p.id === id)
+    return place && new T.Vector3(place.picture.position.x, place.picture.position.y - place.size[1] * scale / 2 - 0.13, 0.095)
+  }
+
+  /** 从这个地点的灵基到自己的棋子 */
+  absorbPath(id: string, arriveIn: number) {
+    const from = this.spiritPos(id), own = this.own && this.tokens.get(this.own)
+    if (!from || !own) return null
+    this.bump = { wait: arriveIn, left: 0.5 }
+    return { from, to: own.target.clone() }
   }
 
   getNodeWorldPos(nodeId: string) { return this.positions.get(nodeId)?.clone() ?? null }
@@ -467,6 +458,7 @@ export class MapStage {
     this.routes.clear()
     this.banners.clear()
     this.spirits.clear()
+    this.leaving.clear()
     for (const texture of this.textures.values()) texture.dispose()
     this.textures.clear()
     disposeTree(this.group)

@@ -13,7 +13,7 @@ export function classIconUrl(cls?: string | null): string {
 
 const colors = new Map(Object.entries({
   r: 0xd6453a, g: 0x45a06f, b: 0x4b89c8, gold: 0xc6a04b, white: 0xefe8dc,
-  black: 0x5c5260, rainbow: 0xd9b45a, none: 0xd8d0c2,
+  black: 0x5c5260, rainbow: 0xd9b45a, none: 0xd8d0c2, spirit: 0x4fe6cd,
 }))
 
 export function colorHex(color?: string | null): number {

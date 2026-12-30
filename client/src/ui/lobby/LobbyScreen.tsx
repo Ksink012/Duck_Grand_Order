@@ -1,103 +1,131 @@
 import { useEffect, useState } from 'react'
-import type { ChainMode, LobbyGameItem, SoloGameOptions, UnitRole } from '../../protocol/types'
+import type { ChainMode, LobbyGameItem, SoloGameOptions, StageAPI, UnitRole } from '../../protocol/types'
 import { getMaps, hasEngines, loadSeedLibrary } from '../../runtime/engineBridge'
 import { remoteSession as remote } from '../../runtime/RemoteSession'
 import { loadLobbyTab, saveLobbyTab } from '../../runtime/sessionPersistence'
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { phaseLabel } from '../common/uiHelpers'
-import { Modal, RoleSwitch, run } from '../common/Controls'
-import { UsurperBuilder } from '../draft/UsurperBuilder'
-import { blankUsurper, loadUsurper, saveUsurper, toEngine } from '../draft/usurper'
+import { RoleSwitch, run } from '../common/Controls'
+import { zh } from '../common/labels'
+import { MasterStudio } from '../draft/MasterStudio'
+import { masterName, useMasters } from '../draft/masters'
+import { toEngine } from '../draft/usurper'
 import { chainLabels } from '../hud/TopBar'
 import { RoomSettingsModal } from '../modals/RoomSettingsModal'
 import { AuthModal } from './AuthModal'
-import { DashboardScreen, Identity, ResumeList } from './DashboardScreen'
+import { AccountMenu } from './AccountMenu'
+import { DashboardScreen, ResumeList } from './DashboardScreen'
+import { LobbyCrest, useIntro } from './LobbyCrest'
 
-function GameJoin({ game }: { game: LobbyGameItem }) {
+function GameJoin({ game, host, enter }: { game: LobbyGameItem; host: boolean; enter: (task: () => unknown) => void }) {
   const [role, set] = useState<UnitRole>('s')
   const groups: { id: string; name: string }[] = game.groupList ?? []
   const [id, choose] = useState(groups[0]?.id)
   return (
-    <div className="row lobby-listing">
-      <strong>{game.name}</strong>
-      <small>{phaseLabel(game.phase)}</small>
-      <select aria-label="加入组别" value={id} onChange={(e) => choose(e.target.value)}>
-        {groups.map((g) => (
-          <option key={g.id} value={g.id}>
-            {g.name}
-          </option>
-        ))}
-      </select>
-      <RoleSwitch role={role} onChange={set} />
-      <button
-        disabled={!id || game.phase === 'lobby'}
-        onClick={() => run(() => remote.joinGame(game.id, id, role))}
-      >
-        加入对局
-      </button>
-      <button onClick={() => run(() => remote.watchGame(game.id))}>观战</button>
+    <div className="lobby-listing">
+      <span><b>{game.name}</b><small>{game.round && game.phase !== 'over' ? `第 ${game.round} 回合 · ${phaseLabel(game.phase)}阶段` : phaseLabel(game.phase)}</small></span>
+      {host && <button onClick={() => enter(() => remote.enterGmGame(game.id))}>主持</button>}
+      <button onClick={() => enter(() => remote.watchGame(game.id))}>观战</button>
+      {!host && game.phase !== 'over' && <div className="listing-join">
+        <select aria-label="加入组别" value={id} onChange={(e) => choose(e.target.value)}>
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {zh(g.name)}
+            </option>
+          ))}
+        </select>
+        <RoleSwitch role={role} onChange={set} />
+        <button
+          disabled={!id || game.phase === 'lobby'}
+          onClick={() => enter(() => remote.joinGame(game.id, id, role))}
+        >
+          加入
+        </button>
+      </div>}
     </div>
   )
 }
-function Online({ cloud }: { cloud: () => void }) {
+function Online({ cloud, login }: { cloud: () => void; login: () => void }) {
   const { account, gmKey, roomsList, gamesList, busy } = auth()
   const [roomModal, setRoomModal] = useState(false)
   const [id, setId] = useState('')
+  // 从者占座位轮抓；御主带卡进房间等审核
+  const [as, setAs] = useState<UnitRole>('s')
   const refresh = () => run(() => remote.refreshLists())
+  // 入座和观战都要登录：没登录就直接打开登录窗，不用等服务器报错
+  const enter = (task: () => unknown) => (account ? void run(task) : login())
+  // 正在申请入座的房间：要等主持人同意才会进去
+  const [asking, setAsking] = useState('')
+  function join(roomId: string, name = roomId) {
+    if (gmKey) return enter(() => remote.enterGmRoom(roomId))
+    if (!account) return login()
+    if (as === 'u') return void run(() => remote.joinMaster(roomId.toUpperCase()))
+    setAsking(name)
+    void run(() => remote.joinRoom(roomId)).finally(() => setAsking(''))
+  }
   useEffect(() => { void refresh() }, [])
   return (
     <>
       {busy && (
-        <button
-          onClick={() => {
-            remote.disconnect()
-            auth.getState().resetSession()
-          }}
-        >
-          取消连接
-        </button>
+        <div className="lobby-waiting" role="status">
+          <span>{asking ? <><b>已申请入座「{asking}」</b>主持人同意后自动进入</> : '正在连接…'}</span>
+          <button
+            onClick={() => {
+              remote.disconnect()
+              auth.getState().resetSession()
+            }}
+          >
+            {asking ? '撤回申请' : '取消'}
+          </button>
+        </div>
       )}
       <fieldset disabled={busy} className="stack lobby-rooms" aria-label="联机房间">
         <div className="row lobby-join">
           <input value={id} aria-label="房间号" placeholder="房间号" onChange={(e) => setId(e.target.value.trim())} />
-          <button className="primary" disabled={!id} onClick={() => run(() => remote.joinRoom(id))}>
-            加入房间
+          <button className="primary" disabled={!id} onClick={() => join(id)}>
+            {gmKey ? '主持房间' : '加入'}
           </button>
-          <button onClick={refresh}>刷新列表</button>
         </div>
-        <h3>轮抓房间</h3>
+        {!gmKey && <div className="setting" role="group" aria-label="入场身份">我当<RoleSwitch role={as} onChange={setAs} /></div>}
+        {!account && (
+          <button type="button" className="lobby-login" onClick={login}>入座和观战要先登录 · 去登录 / 注册</button>
+        )}
+        <div className="row lobby-section">
+          <h3>轮抓房间</h3>
+          <span className="spacer" />
+          <button onClick={refresh}>刷新</button>
+        </div>
         {roomsList.length ? (
           roomsList.map((r) => (
-            <div className="row lobby-listing" key={r.id}>
-              <b>{r.name}</b>
-              <small>
-                {phaseLabel(r.phase)} · {r.players}/{r.seats}
-              </small>
-              <span className="spacer" />
-              <button onClick={() => run(() => remote.joinRoom(r.id))}>加入</button>
-              <button onClick={() => run(() => remote.watchRoom(r.id))}>观战</button>
+            <div className="lobby-listing" key={r.id}>
+              <span><b>{r.name}</b><small>{phaseLabel(r.phase)} · 从者 {r.players}/{r.seats}{r.masters && ` · 御主 ${r.masters.n}/${r.seats}`}</small></span>
+              {gmKey && <button onClick={() => enter(() => remote.enterGmRoom(r.id))}>主持</button>}
+              {(as === 'u' ? r.masters?.open : r.phase === 'lobby') && !gmKey && <button onClick={() => join(r.id, r.name)}>加入</button>}
+              <button onClick={() => enter(() => remote.watchRoom(r.id))}>观战</button>
             </div>
           ))
         ) : (
           <small>暂无公开房间。输入房间号即可加入。</small>
         )}
-        <h3>进行中的对局</h3>
+        <div className="row lobby-section"><h3>进行中的对局</h3></div>
         {gamesList.length ? (
-          gamesList.map((g) => <GameJoin game={g} key={g.id} />)
+          gamesList.map((g) => <GameJoin game={g} host={!!gmKey} key={g.id} enter={enter} />)
         ) : (
-          <small>暂无公开对局。稍后点击「刷新列表」查看。</small>
+          <small>暂无公开对局</small>
         )}
         {account && <button className="lobby-draft" onClick={cloud}>云端单人轮抓</button>}
-        {gmKey && <button className="primary" onClick={() => setRoomModal(true)}>创建房间（含魔女模式 / 设置）</button>}
+        {gmKey && <button className="primary" onClick={() => setRoomModal(true)}>创建房间</button>}
       </fieldset>
       <RoomSettingsModal open={roomModal} onClose={() => setRoomModal(false)} />
     </>
   )
 }
 export function LobbyScreen({
+  stage,
   onDraft,
   onQuick,
 }: {
+  stage: StageAPI | null
   onDraft: (opts: SoloGameOptions) => void
   onQuick: (opts: SoloGameOptions) => void
 }) {
@@ -108,19 +136,19 @@ export function LobbyScreen({
   const [mode, control] = useState<NonNullable<SoloGameOptions['mode']>>('su')
   const [chainMode, chain] = useState(lastChainMode)
   const [online, setOnline] = useState(() => loadLobbyTab() === 'online')
-  const [usurper, setUsurper] = useState(loadUsurper)
-  const [building, build] = useState(false)
+  const { list: masters, active, select: selectMaster } = useMasters()
+  const [plain, setPlain] = useState(false)
+  const usurper = plain ? undefined : masters.find((c) => c.id === active)?.u
+  const [studio, setStudio] = useState(false)
   const [dashboard, setDashboard] = useState(false)
-  const [login, setLogin] = useState<'account' | 'host' | null>(null)
+  const [login, setLogin] = useState(false)
   useEffect(() => { void run(() => remote.fetchMe()) }, [])
+  const intro = useIntro(stage)
   const show = (next: boolean) => {
     setOnline(next)
     saveLobbyTab(next ? 'online' : 'solo')
   }
   const opts = { mapId, playerCount, mode, chainMode }
-  const usurperName = usurper
-    ? [usurper.name || usurper.title, usurper.arch].filter(Boolean).join(' · ')
-    : '默认御主 · 点这里建卡'
   const ready = hasEngines() && !!mapId
   async function createCloudDraft() {
     const library = await loadSeedLibrary()
@@ -132,10 +160,11 @@ export function LobbyScreen({
     })
   }
   const cloud = () => void run(createCloudDraft)
-  const authModal = login && <AuthModal host={login === 'host'} close={() => setLogin(null)} />
+  const authModal = login && <AuthModal close={() => setLogin(false)} />
+  if (studio) return <MasterStudio close={() => { setStudio(false); setPlain(false) }} />
   if (dashboard) return (
     <>
-      <DashboardScreen back={() => setDashboard(false)} login={(host) => setLogin(host ? 'host' : 'account')}
+      <DashboardScreen back={() => setDashboard(false)} login={() => setLogin(true)}
         cloud={cloud} local={() => { show(false); setDashboard(false) }}
         mapsChanged={() => {
           const latest = Object.values(getMaps())
@@ -145,31 +174,29 @@ export function LobbyScreen({
     </>
   )
   return (
-    <main className="lobby prep">
+    <main className="lobby prep" data-intro={intro.playing || undefined}>
       <div className="row lobby-tools">
         <small>{busy ? '正在连接…' : ready ? '本地引擎就绪' : '正在准备战场…'}</small>
         <span className="spacer" />
-        {account ? <Identity account={account} /> : <button onClick={() => setLogin('account')}>登录 / 注册</button>}
+        <button disabled={!ready} onClick={() => setStudio(true)}>御主建卡</button>
         <button onClick={() => setDashboard(true)}>{account ? '个人控制台' : '藏馆工作台'}</button>
-        {account && <button onClick={() => run(() => remote.logout())}>退出</button>}
+        {account ? <AccountMenu account={account} onSwitch={() => setLogin(true)} />
+          : <button onClick={() => setLogin(true)}>登录 / 注册</button>}
       </div>
-      <section className="lobby-crest">
-        <header className="brand">
-          <h1>时缝之战</h1>
-          <span>圣杯杀</span>
-        </header>
+      <LobbyCrest stage={stage} intro={intro}>
         {account && account.games.length + account.rooms.length > 0 && (
           <div className="resume-strip"><ResumeList account={account} /></div>
         )}
-      </section>
+      </LobbyCrest>
       <section className="lobby-panel lobby-dock panel stack" aria-labelledby="lobby-mode">
         <header className="row lobby-heading"><h2 id="lobby-mode">准备开战</h2></header>
         <div className="segments lobby-tabs" role="group" aria-label="开战方式">
           <button aria-pressed={!online} onClick={() => show(false)}>单人开战</button>
           <button aria-pressed={online} onClick={() => show(true)}>联机房间</button>
         </div>
+        <div className="lobby-body stack">
         {online ? (
-          <Online cloud={cloud} />
+          <Online cloud={cloud} login={() => setLogin(true)} />
         ) : (
           <>
             <label className="setting">
@@ -182,12 +209,12 @@ export function LobbyScreen({
                 ))}
               </select>
             </label>
-            <div className="setting" role="group" aria-label="人数">
-              人数
+            <div className="setting" role="group" aria-label="对手">
+              对手
               <div className="segments">
                 {[2, 3, 4, 5, 6].map((n) => (
-                  <button key={n} aria-label={`${n} 人`} onClick={() => count(n)} aria-pressed={n === playerCount}>
-                    {n}
+                  <button key={n} aria-label={`${n - 1} 组 AI 对手`} onClick={() => count(n)} aria-pressed={n === playerCount}>
+                    {n - 1} 组
                   </button>
                 ))}
               </div>
@@ -197,7 +224,7 @@ export function LobbyScreen({
               <div className="segments">
                 {(['su', 's', 'u'] as const).map((m, i) => (
                   <button key={m} onClick={() => control(m)} aria-pressed={m === mode}>
-                    {['双控', '仅幻身', '仅御主'][i]}
+                    {['双控', '仅从者', '仅御主'][i]}
                   </button>
                 ))}
               </div>
@@ -212,12 +239,16 @@ export function LobbyScreen({
                 ))}
               </div>
             </div>
-            <div className="setting">
+            <label className="setting">
               御主
-              <button disabled={!ready} title={usurperName} onClick={() => build(true)}>
-                {usurperName}
-              </button>
-            </div>
+              <select value={usurper ? active : ''} disabled={!ready} onChange={(e) => {
+                setPlain(!e.target.value)
+                if (e.target.value) selectMaster(e.target.value)
+              }}>
+                <option value="">默认御主</option>
+                {masters.map((c) => <option key={c.id} value={c.id}>{masterName(c.u)} · {c.u.arch}</option>)}
+              </select>
+            </label>
             <footer className="lobby-actions stack">
               <button
                 className="primary start"
@@ -230,25 +261,8 @@ export function LobbyScreen({
             </footer>
           </>
         )}
+        </div>
       </section>
-      {building && (
-        <Modal title="御主建卡" close={() => build(false)}>
-          <UsurperBuilder
-            u={usurper ?? blankUsurper()}
-            onChange={(next) => {
-              setUsurper(next)
-              saveUsurper(next)
-            }}
-          />
-          <div className="row">
-            <small>改动会自动存在这台设备上。</small>
-            <span className="spacer" />
-            <button className="primary" onClick={() => build(false)}>
-              好了
-            </button>
-          </div>
-        </Modal>
-      )}
       {authModal}
     </main>
   )

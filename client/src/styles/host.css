@@ -1,0 +1,151 @@
+/* 主持台：左边小组，中间战场，右边工具。战场是缩进去的，不是被盖住 */
+.host-field { display: contents; }
+:root[data-host] {
+  --host-top: 54px;
+  --host-left: 272px;
+  --host-right: 336px;
+  --host-bottom: 0px;
+  --host-edge: calc(var(--bar) + var(--safe-top) + var(--host-top));
+}
+:root[data-host] .stage {
+  inset: var(--host-edge) var(--host-right) var(--host-bottom) var(--host-left);
+}
+/* transform 让里面 fixed 的东西以战场为准 */
+:root[data-host] .host-field {
+  display: block;
+  position: fixed;
+  inset: var(--host-edge) var(--host-right) var(--host-bottom) var(--host-left);
+  z-index: var(--z-hud);
+  transform: translate(0);
+  pointer-events: none;
+  --bar-height: 0px;
+}
+:root[data-host] .host-field > :not(.battle-band) { pointer-events: auto; }
+:root[data-host] .fx { --bar-height: var(--host-edge); }
+:root[data-host] .event { left: calc(50% + (var(--host-left) - var(--host-right)) / 2); max-width: 40vw; }
+:root[data-host] .big-word { inset-inline: var(--host-left) var(--host-right); font-size: clamp(48px, 7vw, 110px); }
+:root[data-host] .card-reveal { inset: var(--host-edge) var(--host-right) var(--host-bottom) var(--host-left); }
+
+.host-head, .host-roster, .host-panel { position: fixed; z-index: calc(var(--z-hud) + 1); background: var(--ink); }
+.host-head {
+  inset: var(--bar-height) 0 auto;
+  height: var(--host-top);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.host-head p { min-width: 0; font: 600 18px/1.4 var(--display); color: var(--gold); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.host-head p i { font-style: normal; }
+.host-head p button { margin: 0 6px 0 0; padding: 2px 9px; font: inherit; color: var(--ink); background: var(--gold); border-color: var(--gold); }
+.host-head p button:hover:not(:disabled) { color: var(--ink); background: #ffe8af; }
+.host-head fieldset, .host-confirm { display: flex; flex: none; gap: 8px; }
+.host-head fieldset:disabled, .host-panel fieldset:disabled { opacity: 1; }
+
+.host-roster {
+  inset: var(--host-edge) auto 0 0;
+  width: var(--host-left);
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+.host-group {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 10px 12px 10px 11px;
+  text-align: left;
+  font-size: 13px;
+  background: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--fine);
+}
+.host-group[data-wait] { border-left-color: var(--gold); }
+button.host-group[aria-pressed='true']:not(.paper) { color: var(--text); background: #392c22; box-shadow: none; }
+.host-group[data-out] { opacity: .5; }
+.host-group-head, .host-group-foot { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.host-group-head img { width: 22px; height: 22px; object-fit: contain; }
+.host-group-head b { flex: none; font: 600 16px var(--display); color: var(--text); }
+.host-group-head .who { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #cfbaa0; }
+.host-group-head em { flex: none; font-style: normal; color: #cfbaa0; }
+.host-group[data-wait] em { padding: 0 7px; color: var(--ink); background: var(--gold); font-weight: 700; }
+.host-group-foot { justify-content: space-between; color: #cfbaa0; }
+.host-life { display: grid; grid-template-columns: 28px 1fr 48px 34px; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+.host-life > i { height: 6px; background: #3b2b29; }
+.host-life > i > i { display: block; height: 100%; background: #c9503f; transform-origin: left; transition: transform .25s ease-out; }
+.host-life > span:nth-child(3) { text-align: right; }
+.host-life .mana { color: #9dc3ec; }
+.host-life[data-dead] { color: var(--bronze); }
+
+.host-panel {
+  inset: var(--host-edge) 0 var(--host-bottom) auto;
+  width: var(--host-right);
+  overflow-y: auto;
+  padding: 14px;
+  border-left: 1px solid var(--line);
+}
+.host-panel > fieldset, .host-tools, .host-todos, .host-todo, .host-battle, .host-say { display: grid; gap: 12px; }
+.host-panel > fieldset > *, .host-tools > *, .host-drawer > * { min-width: 0; }
+.host-todo { gap: 9px; padding: 12px; border: 1px solid var(--brass); background: var(--deep); }
+.host-todo b, .host-battle b { font: 600 16px/1.35 var(--display); color: var(--gold); }
+.host-todo p { max-height: 9em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
+.host-tools { gap: 13px; }
+.host-tools :is(button, select, input, textarea), .host-todo :is(button, select) { min-height: 36px; }
+.host-tools textarea { width: 100%; resize: vertical; }
+.host-options { display: flex; flex-wrap: wrap; gap: 6px; max-height: 34dvh; overflow: auto; }
+.host-pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 7px; }
+.host-pair > * { padding-inline: 4px; white-space: nowrap; }
+.host-panel .host-todo .host-pair { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+.host-pair .hurt { color: #ff9d8c; }
+.host-pair .cure { color: #8fd8ae; }
+.host-field-row, .host-number { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 10px; }
+.host-field-row > span, .host-number > span { color: #cfbaa0; }
+.host-number input { width: 100%; }
+.host-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.host-numbers .host-number { grid-template-columns: minmax(0, 1fr) 62px; gap: 6px; }
+.host-numbers .host-number > span { font-size: 13px; }
+.host-unit { display: grid; gap: 2px; }
+.host-unit strong { font-size: 18px; }
+.host-unit span { color: #cfbaa0; font-variant-numeric: tabular-nums; }
+.host-amount { display: grid; grid-template-columns: 44px 1fr 44px; }
+.host-amount input { width: 100%; text-align: center; font-size: 18px; border-inline: 0; }
+.host-amount button { padding: 0; font-size: 18px; }
+.host-amount input::-webkit-inner-spin-button { display: none; }
+.host-tools details { border-top: 1px solid var(--fine); padding-top: 11px; }
+.host-tools details > :not(summary) { margin-top: 10px; width: 100%; }
+.host-tools summary { font-size: 14px; }
+.host-hand { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.host-hand li { display: grid; grid-template-columns: minmax(0, 1fr) 88px auto; gap: 6px; align-items: center; }
+.host-battle, .host-say { padding-top: 12px; border-top: 1px solid var(--fine); }
+.host-note { padding: 8px 10px; border-left: 3px solid var(--brass); background: var(--deep); overflow-wrap: anywhere; }
+.host-tools .host-confirm > :first-child { flex: 1; }
+.host-drawer .host-tabs { flex-wrap: wrap; gap: 6px; }
+.host-drawer .host-tabs button + button { margin-left: 0; }
+
+/* 主持人看双方血量：牌子不透明，不压暗 */
+.hosting .enemies { flex-wrap: wrap; justify-content: center; max-width: 98%; }
+.hosting .enemies button:disabled, .hosting .enemies button:disabled:has(.guard-tag) { opacity: 1; background: var(--deep); }
+.hosting .enemies small { color: #cfbaa0; }
+.hosting .enemies .unit span { display: inline-block; white-space: nowrap; }
+
+/* 攻击牌和连锁都贴着战场底边，一左一右，不挡棋子和血牌 */
+:root[data-host] .host-field .clash { inset: auto auto 14px 14px; translate: none; width: min(548px, calc(100% - 266px)); }
+:root[data-host] .host-field .chain { inset: auto 14px 14px auto; width: 224px; }
+/* 御主的血量左边已经有了，战场上只留从者，一行放得下 */
+:root[data-host] .enemies button[data-foe$=':u'] { display: none; }
+:root[data-host] .host-field .clash > small { display: none; }
+
+@media (max-width: 1180px) {
+  :root[data-host] { --host-left: 0px; --host-right: 312px; --host-strip: 126px; --host-edge: calc(var(--bar) + var(--safe-top) + var(--host-top) + var(--host-strip)); }
+  .host-roster { inset: calc(var(--bar-height) + var(--host-top)) 0 auto; width: auto; height: var(--host-strip); display: flex; overflow: auto hidden; border-right: 0; border-bottom: 1px solid var(--line); }
+  .host-group { flex: 0 0 236px; align-content: start; border-right: 1px solid var(--fine); }
+}
+@media (max-width: 760px) {
+  :root[data-host] { --host-top: 92px; --host-right: 0px; --host-bottom: 44dvh; }
+  .host-head { flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; }
+  .host-head fieldset { overflow-x: auto; }
+  .host-panel { inset: auto 0 0; width: auto; height: var(--host-bottom); border-left: 0; border-top: 1px solid var(--line); }
+  :root[data-host] .event { max-width: 92%; }
+}

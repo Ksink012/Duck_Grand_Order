@@ -39,6 +39,16 @@ export class CameraRig {
     this.mapBottom = bottom
   }
 
+  /** 顶栏、底栏之间可见地图区域的中心与半高（世界坐标，随缩放变化） */
+  mapView() {
+    const c = this.ortho
+    return {
+      halfHeight: Math.max(this.height * 0.5, this.height - this.mapTop - this.mapBottom) * c.top / (this.height * c.zoom),
+      x: this.center.x,
+      y: this.center.y + (this.mapBottom - this.mapTop) * c.top / (this.height * c.zoom),
+    }
+  }
+
   private layout() {
     const c = this.ortho
     const room = Math.max(this.height * 0.5, this.height - this.mapTop - this.mapBottom)
