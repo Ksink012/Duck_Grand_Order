@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ChainMode, LobbyGameItem, SoloGameOptions, StageAPI, UnitRole } from '../../protocol/types'
+import { drawSoloPool, type LibraryCard } from '../../runtime/cardPacks'
 import { getMaps, hasEngines, loadSeedLibrary } from '../../runtime/engineBridge'
 import { remoteSession as remote } from '../../runtime/RemoteSession'
 import { resumePausedLocal } from '../../runtime/sessionController'
@@ -154,10 +155,10 @@ export function LobbyScreen({
   const ready = hasEngines() && !!mapId
   async function createCloudDraft() {
     const library = await loadSeedLibrary()
-    const cards = Object.values(library.cards)
+    const { cards, packSize } = drawSoloPool(Object.values<LibraryCard>(library.cards), playerCount)
     await remote.createSoloDraft({
       cards,
-      config: { seats: playerCount, packSize: 16, leftover: 'discard', rateWindow: false, manualRounds: false },
+      config: { seats: playerCount, packSize, leftover: 'discard', rateWindow: false, manualRounds: false },
       seats: Array.from({ length: playerCount }, (_, i) => ({ name: i === 0 ? account?.name || '玩家' : 'AI ' + i, bot: i !== 0 })),
     })
   }

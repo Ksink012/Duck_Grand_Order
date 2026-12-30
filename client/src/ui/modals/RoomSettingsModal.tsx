@@ -1,22 +1,17 @@
 import '../../styles/room-form.css'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { LibraryData } from '../../protocol/types'
+import { drawPacks, packList, packOf, witchPack, type LibraryCard as Card } from '../../runtime/cardPacks'
 import { remoteSession } from '../../runtime/RemoteSession'
 import { useAuthoritativeStore } from '../../stores/authoritative'
 import { Modal, run } from '../common/Controls'
 
-const witchPack = '074-魔女杯·完整91池'
-
-// 这两包已经并进完整 91 池，再列一次会重复
-const mergedPacks = ['072-魔女杯·明池', '073-魔女杯·暗池']
 /** 每个房间都是 7 席 */
 const SEATS = 7
 const PICKS = 10
 const RANDOM_PACKS = 5
 
-type Card = LibraryData['cards'][string]
 type Preset = 'all' | 'random' | 'witch' | 'custom'
-const packOf = (c: Card) => c.pack || '魔法少女'
 const packName = (p: string) => p.replace(/^(\d+)-/, '$1 ')
 
 async function fetchCards(key: string): Promise<Card[]> {
@@ -33,11 +28,6 @@ function witchCards(cards: Card[]) {
   // Older libraries may only tag slots, or use the four-pack format.
   const tagged = cards.filter(c => c.witchSlot)
   return tagged.length ? tagged : cards
-}
-function drawPacks(all: string[]) {
-  const left = [...all], out: string[] = []
-  while (left.length && out.length < RANDOM_PACKS) out.push(...left.splice(Math.floor(Math.random() * left.length), 1))
-  return out.sort()
 }
 
 export function RoomSettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -96,7 +86,7 @@ function RoomForm({ onClose }: { onClose: () => void }) {
   const [rate, setRate] = useState<'on' | 'off'>('on')
   const [bots, setBots] = useState<boolean[]>(Array(SEATS).fill(false))
   const witch = preset === 'witch'
-  const allPacks = useMemo(() => [...new Set((cards ?? []).map(packOf))].filter((p) => !mergedPacks.includes(p)).sort(), [cards])
+  const allPacks = useMemo(() => packList(cards ?? []), [cards])
   const pool = useMemo(() => {
     if (!cards) return []
     if (witch) return witchCards(cards)
@@ -115,14 +105,14 @@ function RoomForm({ onClose }: { onClose: () => void }) {
     setFailed('')
     fetchCards(key).then((list) => {
       setCards(list)
-      setPicked([...new Set(list.map(packOf))].filter((p) => !mergedPacks.includes(p)).sort())
+      setPicked(packList(list))
     }).catch((e: unknown) => setFailed(e instanceof Error ? e.message : '读取服务器卡库失败'))
   }
   useEffect(() => { if (key) load() }, [key])
   function choose(next: Preset) {
     setPreset(next)
     if (next === 'all') setPicked(allPacks)
-    if (next === 'random') setPicked(drawPacks(allPacks))
+    if (next === 'random') setPicked(drawPacks(allPacks, (p) => p.length >= RANDOM_PACKS))
   }
   function edit(next: string[]) {
     setPreset(next.length === allPacks.length ? 'all' : 'custom')

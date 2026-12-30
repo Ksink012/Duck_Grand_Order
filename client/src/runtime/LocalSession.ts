@@ -3,6 +3,7 @@ import { director } from '../director/Director'
 import { useAuthoritativeStore as authority } from '../stores/authoritative'
 import { usePresentationStore } from '../stores/presentation'
 import { audioManager } from './AudioManager'
+import { drawSoloPool, type LibraryCard } from './cardPacks'
 import { getEngines, getMaps, hasEngines, loadSeedLibrary, type DraftState, type GameState } from './engineBridge'
 import { clearSavedSession, saveLocalDraft, saveLocalGame, type SavedLocalDraft, type SavedLocalGame } from './sessionPersistence'
 
@@ -65,8 +66,7 @@ export class LocalSession implements SessionAPI {
       if (generation !== this.generation) return
       const seats = opts.playerCount ?? 4
       if (!Number.isInteger(seats) || seats < 2 || seats > R.classes.length) throw new Error('参战组数无效')
-      const cards = Object.values<{ location?: string }>(library.cards)
-      const packSize = Math.min(16, Math.floor(cards.filter(c => !c.location).length / seats))
+      const { cards, packSize } = drawSoloPool(Object.values<LibraryCard>(library.cards), seats)
       this.mapId = opts.mapId ?? 'chains'
       const draft = E.newDraft({
         cards, config: { seats, packSize, leftover: 'discard', rateWindow: false, manualRounds: false },
