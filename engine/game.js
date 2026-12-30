@@ -242,7 +242,8 @@
     }
     if (a.name === '初萌之芽') sproutApply(g, u, a);
   }
-  const announceAb = (g, a) => { if (a) for (const y of aliveGroups(g)) for (const z of Object.values(y.units)) if (z.abilities.includes(a)) annMark(g, z, a); if (a) log(g, `公屏展示：【${a.name}】${String(a.body || '').replace(/\s*\n\s*/g, ' ')}`, 'all'); };
+  const pubAb = (g, a) => showAb(g, null, a, aliveGroups(g).filter(y => !Object.values(y.units).some(z => z.abilities.includes(a))).map(y => y.id), 'pub');
+  const announceAb = (g, a) => { if (a) pubAb(g, a); if (a) for (const y of aliveGroups(g)) for (const z of Object.values(y.units)) if (z.abilities.includes(a)) annMark(g, z, a); if (a) log(g, `公屏展示：【${a.name}】${String(a.body || '').replace(/\s*\n\s*/g, ' ')}`, 'all'); };
   // 失去能力：收回数值，并移除它的牌
   function lostHook(g, u, ab, now) {
     const d = rawScript(ab);
@@ -636,9 +637,16 @@
   const chMax = (u, s) => (s.charge.max || s.charge.need) * (flag(u, 'charge2') ? 2 : 1); // 充能上限
   const vuln = (g, t) => (t.vuln && t.vuln.r === g.round ? (flag(t, 'noMore') ? Math.min(0, t.vuln.n) : t.vuln.n) : 0); // 本回合受到的伤害+n
   const shCount = grp => grp.strongholds.length - (grp.shTemp || []).length - (grp.shFree || []).length; // 占据上限的据点数
+  // 一组在某地点的据点：all 几处（同一地点可以建不止一处）· temp 临时的 · keep 不能拆的 · cap 占上限的 · out 能拆的
+  const times = (l, x) => (l || []).reduce((n, y) => n + (y === x ? 1 : 0), 0);
+  const without = (l, x, n = Infinity) => l.filter(y => y !== x || n-- <= 0);
+  const shAt = (o, loc) => { const all = times(o.strongholds, loc), keep = Math.min(all, times(o.shKeep, loc)), temp = times(o.shTemp, loc); return { all, keep, temp, cap: Math.max(0, all - temp - Math.max(keep, times(o.shFree, loc))), out: all - keep }; };
+  const shName = (o, loc) => o.name + (times(o.strongholds, loc) > 1 ? `×${times(o.strongholds, loc)}` : ''), shSeen = (o, loc) => { const n = times(o.strongholds, loc); return Object.assign({ id: o.id, name: o.name }, n > 1 ? { n } : {}); };
   const metNow = (g, grp) => grp.metR === g.round;
   const fireGrp = (g, grp, hook, x) => { if (SC) for (const k of ['s', 'u']) if (g.phase !== 'over') fireScript(g, grp.units[k], hook, null, x); };
   const fireGrpIn = (g, grp, hook, b, x) => { for (const k of ['s', 'u']) if (g.phase !== 'over') fireScript(g, grp.units[k], hook, b, x); };
+  // 在场的组：正在打的那场里的所有组；不在战斗里就是同一地点的组
+  const onSite = (g, grp, b) => (b && b.groups && b.groups.includes(grp.id) ? b.groups.slice() : [...new Set([grp.id].concat(aliveGroups(g).filter(o => o.loc === grp.loc).map(o => o.id)))]);
   // 整组换了地点之后：记下本回合移动过几次，触发“移动后”的能力。逃离和战术撤离不算移动次数
   function noteMove(g, grp, from, how) {
     emitEvent(g, 'MOVE', { group: grp.id, from, to: grp.loc, how }, [grp.id]);
@@ -659,23 +667,39 @@
     }
   }
   // 战斗轮结束的时点整组离开战斗
-  function leaveBattle(g, grp, b, to) {
-    log(g, `${grp.name} 战术撤离了`, b.groups.filter(id => id !== grp.id));
+  // 看到某组往哪走了：记在看到的组身上，回到地图还能查
+  function trail(g, gids, grp, from, to, how) { for (const id of gids) if (id !== grp.id && G(g, id)) (G(g, id).trail ||= []).push({ r: g.round, id: grp.id, name: grp.name, from, to, how }); }
+  // 战斗打到一半离开。其他组能得知方向；气息遮断、写明不告知去向的（quiet）除外
+  function leaveBattle(g, grp, b, to, quiet, how) {
+    const rest = b.groups.filter(id => id !== grp.id), shy = quiet || gflag(grp, 'hide');
+    log(g, `${grp.name} 战术撤离${shy ? '了' : `，往 ${to} 方向`}`, rest); if (!shy) trail(g, rest, grp, grp.loc, to, '撤离');
+    (b.leavers ||= []).push(Object.assign({ id: grp.id, name: grp.name, how: how || '使用能力撤离战场', round: b.round }, shy ? {} : { to }));
     b.order = b.order.filter(id => id !== grp.id); b.groups = b.groups.filter(id => id !== grp.id); b.cur = Math.max(0, Math.min(b.cur, b.order.length - 1));
     const from = grp.loc; grp.engaged = false; grp.battle = null; grp.absorb = 0; grp.loc = to; akashaSync(g);
     fx(g, { type: 'move', group: grp.id, from, to }, [grp.id]); log(g, `战术撤离：${from} → ${to}`, [grp.id]); noteMove(g, grp, from, 'retreat');
   }
+  // 拆掉别组在某地点的据点（owners：只拆这些组的）。返回拆掉的 [组, 几处]
   function razeAt(g, grp, loc, owners) {
-    const hit = aliveGroups(g).filter(o => o !== grp && o.strongholds.includes(loc) && !(o.shKeep || []).includes(loc) && (!owners || owners.includes(o.id)));
-    hit.forEach(o => { delete grp.known[o.id + '@' + loc]; dropSh(o, loc); log(g, `你在 ${loc} 的据点被拆除了`, [o.id]); });
-    hit.forEach(o => fireGrp(g, o, 'razed', { loc, by: grp }));
-    if (hit.length) fireGrp(g, grp, 'razes', { loc, n: hit.length, owners: hit });
+    const hit = aliveGroups(g).filter(o => o !== grp && shAt(o, loc).out > 0 && (!owners || owners.includes(o.id))).map(o => [o, dropSh(o, loc)]);
+    hit.forEach(([o, n]) => { if (!o.strongholds.includes(loc)) delete grp.known[o.id + '@' + loc]; log(g, `你在 ${loc} 的${n > 1 ? `${n}处` : ''}据点被拆除了`, [o.id]); });
+    hit.forEach(([o, n]) => razed(g, o, loc, n, grp));
+    if (hit.length) fireGrp(g, grp, 'razes', { loc, n: shSum(hit), owners: hit.map(z => z[0]) });
     return hit;
   }
+  const shSum = hit => hit.reduce((n, z) => n + z[1], 0);
+  // 据点没了：每处触发一次（remain = 这个地点还剩几处；by = 谁拆的，自己拆的是 null）
+  function razed(g, o, loc, n, by) { for (let i = 0; i < n; i++) fireGrp(g, o, 'razed', { loc, by, remain: times(o.strongholds, loc) }); }
   const scoutOut = (g, y) => y.scoutR === g.round && (y.scoutN || 1) >= (gflag(y, 'scout2') ? 2 : 1), scoutAdd = (g, y) => { y.scoutN = y.scoutR === g.round ? (y.scoutN || 1) + 1 : 1; y.scoutR = g.round; }; // 【巨目】每回合允许几次侦查
   const shM = grp => (grp.shMax == null ? 2 : Math.max(0, grp.shMax));
   const shCap = grp => (gflag(grp, 'sh2') ? Math.min(2, shM(grp)) : shM(grp)); // 据点上限；sh2：至多两处
-  function dropSh(o, loc) { if ((o.shKeep || []).includes(loc)) return; o.strongholds = o.strongholds.filter(x => x !== loc); if (o.shTemp) o.shTemp = o.shTemp.filter(x => x !== loc); if (o.shFree) o.shFree = o.shFree.filter(x => x !== loc); }
+  // 去掉某地点的据点，返回去掉了几处。one：只去掉一处（'temp' 临时的 / 'cap' 占上限的），不写就是这个地点能拆的全部
+  function dropSh(o, loc, one) {
+    const z = shAt(o, loc), n = one ? Math.min(1, z[one]) : z.out; if (!n) return 0;
+    o.strongholds = without(o.strongholds, loc, n);
+    if (o.shTemp && one !== 'cap') o.shTemp = without(o.shTemp, loc, one ? 1 : undefined);
+    if (o.shFree && !one) o.shFree = without(o.shFree, loc, Math.max(0, times(o.shFree, loc) - z.keep));
+    return n;
+  }
   // 还有人没选完：整局先停在这里，选完由 askFlow 接着走
   function holdG(g, what) { if (g.phase === 'over') return true; if (!(g.asks || []).length && !fieldStrikes(g).some(s => s.pending) && !g.fieldQueue?.length) return false; g.wait = what; return true; }
   // 使用这一段能力要几个行动点
@@ -812,12 +836,12 @@
   // HP因技能降到0以下：先看有没有能力救回来，再进入正常的濒死流程（篡者可以用秘钥）
   function fatalSave(g, t, b, x) {
     if (t.quiet || (x && x.mute)) return false;
-    if (x && x.from && !x.loss && x.from !== t && flag(x.from, 'sureKill')) { log(g, `【专业门徒】：${unitLabel(g, x.from)} 造成的致命伤害只能用秘钥防止`); return false; }
+    if (x && x.from && !x.loss && x.from !== t && flag(x.from, 'sureKill')) { log(g, `【专业门徒】：${unitLabel(g, x.from)} 造成的致命伤害只能用秘钥防止`, onSite(g, grpOfUnit(g, t), b)); return false; }
     const grp = grpOfUnit(g, t); const y = Object.assign({ first: true }, x);
     let hp = fireScript(g, t, 'fatal', b, y);
     if (hp === undefined) hp = fireScript(g, grp.units[t.role === 'servant' ? 'u' : 's'], 'mateFatal', b, y);
     if (hp === undefined) return false;
-    t.hp = Math.min(t.hpMax, hp); log(g, `${unitLabel(g, t)} 没有倒下，HP ${t.hp}/${t.hpMax}`, b && b.groups ? b.groups : [grp.id]);
+    t.hp = Math.min(t.hpMax, hp); { const s = `${unitLabel(g, t)} 没有倒下`; log(g, `${s}，HP ${t.hp}/${t.hpMax}`, b && b.groups ? b.groups : [grp.id], { own: [grp.id], pub: s }); }
     fireScript(g, t, 'saved', b, {});
     return true;
   }
@@ -826,9 +850,9 @@
     if (t.quiet) { killUnit(g, t, b); return; }
     if (fatalSave(g, t, b, Object.assign({ before }, x))) return;
     const grp = grpOfUnit(g, t), d = { type: 'death', unit: t.ref, prevHp: before, resume: null };
-    const cur = fieldB(b) && !b.over ? b : null;
-    emitEvent(g, 'UNIT_DYING', { unit: t.ref }, cur ? cur.groups : [grp.id]);
-    log(g, `${unitLabel(g, t)} 濒死！`, cur ? cur.groups : [grp.id]);
+    const cur = fieldB(b) && !b.over && b.groups.includes(grp.id) ? b : null, seen = cur ? cur.groups : onSite(g, grp, b); // 不在这场战斗里的，单独挂出来等他们自己决定
+    emitEvent(g, 'UNIT_DYING', { unit: t.ref }, seen);
+    log(g, `${unitLabel(g, t)} 濒死！`, seen);
     if (cur) (cur.dying ||= []).push(d); else fieldDeath(g, d);
   }
   function fieldDeath(g, d) { fieldStrikes(g).push({ id: 'S' + (g.strikeSeq = (g.strikeSeq || 0) + 1), field: true, srcGroup: '', groups: [d.unit.split(':')[0]], pending: d, damaged: false }); }
@@ -1041,15 +1065,27 @@
     }
     if (g.fieldQueue?.length) pumpField(g);
     if (g.phase === 'over' || (g.asks || []).length || fieldStrikes(g).some(s => s.pending) || g.fieldQueue?.length) return;
-    if (g.wait) { const w = g.wait; delete g.wait; if (w === 'step') detectEncounters(g); else if (w === 'eve') { if (g.phase === 'preparation') startBattles(g); } else nextStepOrPhase(g); }
-    else if (g.phase === 'encounter') { const l = aliveGroups(g).filter(x => x.encounter); if (l.length && l.every(x => x.encounter.decided)) resolveEncounters(g); }
+    if (g.wait) { const w = g.wait; delete g.wait; if (w === 'step') detectEncounters(g); else if (w === 'open') openAction(g); else if (w === 'eve') { if (g.phase === 'preparation') startBattles(g); } else nextStepOrPhase(g); }
+    else afterOut(g);
+  }
+  // 要等的那一组可能刚退场了：每个阶段都再看一眼，不用等的就往下走
+  function afterOut(g) {
+    if (['answer', 'preparation', 'battle'].includes(g.phase) && awaitingGM(g)) return;
+    if (g.phase === 'encounter') { if (aliveGroups(g).every(x => !x.encounter || x.encounter.decided)) resolveEncounters(g); }
+    else if (g.phase === 'answer') {
+      for (const x of g.decls) if (x.status === 'await') { x.from = x.from.filter(id => G(g, id).alive); if (!x.from.length || !G(g, x.to).alive) x.status = 'gone'; }
+      for (const p of g.pursuits || []) if (!G(g, p.from).alive) p.status = 'done';
+      maybeEndAnswer(g);
+    } else if (g.phase === 'preparation') { if (aliveGroups(g).every(x => x.ready)) startBattles(g); }
+    else if (g.phase === 'battle') checkBattlePhaseOver(g);
     else maybeLeavePrep(g);
   }
   function askView(g, k) {
     const [lo, hi] = askLimit(g, k), o = { id: k.id, unit: k.unit, name: k.name, text: k.text, skip: k.skip, min: lo, max: hi };
     const ab = (U(g, k.src) || { abilities: [] }).abilities.find(y => y.id === k.ab); o.body = ab && k.then !== '#acu' && !k.veil ? ab.body : ''; // 奇穴的正文写在每个选项里
+    { const [mine, his] = [k.unit, k.src].map(r => r.split(':')[0]); if (o.body && mine !== his) o.from = g.battles.some(b => b.id === k.b && b.groups.includes(mine) && b.groups.includes(his)) ? k.src : ''; } // 别组的能力要我选；不在同一场战斗就不说是谁的
     if (k.infos) o.infos = k.infos; if (k.form) o.form = k.form;
-    if (k.opts) o.opts = k.opts; else o.cards = askOpts(g, k).map(id => Object.assign({}, g.cards[id]));
+    if (k.opts) o.opts = k.opts; else o.cards = askOpts(g, k).map(id => Object.assign({}, g.cards[id], { id }));
     return o;
   }
   function scriptCtx(g, u, a, hook, b0, x) {
@@ -1095,9 +1131,9 @@
       // 获得一项职阶能力 / 失去符合条件的能力
       learn: (name, body, o) => { const n0 = grp.apMax, t = (o && o.to) || u; const na = addAbility(g, t, Object.assign({ name, body, type: 'class' }, o)); shuffle(g, t.deck); if (g.phase === 'prep' && grp.apMax > n0) grp.ap += grp.apMax - n0; notes.push(`获得【${name}】`); return na; },
       unlearn: f => u.abilities.filter(f).forEach(y => { dropAb(g, u, y); notes.push(`失去【${y.name}】`); }),
-      exits: () => noLeave(g, grp) ? [] : [...new Set(adjMoves(g, grp.loc, grp).map(m => m.to).concat(chainMoves(g, grp.loc, grp)))], leave: to => { if (!b || b.over || !b.groups.includes(grp.id) || noLeave(g, grp)) return false; if (b.order[b.cur] === grp.id && !b.wait && !b.tailQ && !b.pending && ['use', 'then'].includes(hook)) c.pullOut(to); else leaveBattle(g, grp, b, to); return !grp.engaged; },
+      exits: () => noLeave(g, grp) ? [] : [...new Set(adjMoves(g, grp.loc, grp).map(m => m.to).concat(chainMoves(g, grp.loc, grp)))], leave: (to, quiet) => { if (!b || b.over || !b.groups.includes(grp.id) || noLeave(g, grp)) return false; if (b.order[b.cur] === grp.id && !b.wait && !b.tailQ && !b.pending && ['use', 'then'].includes(hook)) c.pullOut(to, quiet); else leaveBattle(g, grp, b, to, quiet); return !grp.engaged; },
       // 自己行动到一半时整组离开战斗，轮到下一组
-      pullOut: to => { if (!b || noLeave(g, grp)) return; const i = b.order.indexOf(grp.id), last = i === b.order.length - 1; (b.leavers ||= []).push({ id: grp.id, name: grp.name, how: '使用能力撤离战场', round: b.round }); leaveBattle(g, grp, b, to); if (b.groups.filter(id => G(g, id).alive).length < 2) finishBattle(g, b, `${grp.name} 撤离了战场`); else if (last) { b.cur = b.order.length - 1; endTurn(g, b); } else { b.cur = i; beginTurn(g, b); } },
+      pullOut: (to, quiet) => { if (!b || noLeave(g, grp)) return; const i = b.order.indexOf(grp.id), last = i === b.order.length - 1; leaveBattle(g, grp, b, to, quiet); if (b.groups.filter(id => G(g, id).alive).length < 2) finishBattle(g, b, `${grp.name} 撤离了战场`); else if (last) { b.cur = b.order.length - 1; endTurn(g, b); } else { b.cur = i; beginTurn(g, b); } },
       bleach: (ids, t) => { ids.forEach(id => { const y = g.cards[id]; if (y.colorBeforeSkill == null) y.colorBeforeSkill = y.color; y.color = 'none'; y.rv = 1; }); if (ids.length) notes.push(`${who(t)}${ids.length}张手牌被揭示并视为无色牌`); },
       load: (name, n) => { const k = loadAmmo(g, u, name, n, b0); notes.push(`装填后${name} ${k}${AMMO[name].once ? '' : '/' + ammoCap(u, name)}`); return k; }, ammoLeft: () => ammoLeft(u), hasAb: n => hasAb(u, n),
       shoot: (name, n) => { for (let i = 0; i < n; i++) spendAmmo(g, u, name); }, ammoOut: (name, left) => ammoOut(g, u, name, left), roundOf: t => trkRound(g, t), absorb: () => { absorbFor(g, grp); notes.push('完成残灵吸收，选择属性提升'); },
@@ -1127,6 +1163,7 @@
         if (k.skip && (!all.length || all.length < k.min)) return false;
         if (!k.skip && !k.form && all.length <= k.min) { askRun(g, k, all); return true; } // 没得选，直接执行
         if (o.keep) k.keep = { id: a.id, name: a.name, type: a.type, body: a.body, fx: a.fx, sv: {} }; // keep：能力被换掉了也照样问完
+        { const y = grpOfUnit(g, t); if (y !== grp && !k.veil) showAb(g, hb && hb.groups.includes(y.id) ? u : null, a, [y.id], 'use', hb); }
         enqueueAsk(g, k); return true;
       },
       yes: (then, text, ai, o) => c.ask(then, Object.assign({ opts: [['y', text]], skip: true, ai: ai ? ['y'] : [] }, o)),
@@ -1156,7 +1193,7 @@
       dodge: why => { if (c.p) { c.p.dodge = c.p.idx; notes.push(why || '响应了这次攻击'); if (/反制/.test(why || '')) fireAll(g, 'countered', { w: u, ab: a, p: c.p }); } },
       // 当前地点的角色：foe 只要其他组，role 只要幻身(s)/篡者(u)
       here: (o = {}) => aliveGroups(g).filter(y => y.loc === grp.loc && (!o.foe || y !== grp)).flatMap(y => ['s', 'u'].filter(k => !o.role || o.role === k).map(k => y.units[k])).filter(y => !y.dead),
-      label: t => unitLabel(g, t), tell: s => log(g, `${unitLabel(g, u)}【${a.name}】：${s}`, [grp.id]), all: s => { annMark(g, u, a); log(g, s); }, say: (y, s) => log(g, s, [y.id]),
+      label: t => unitLabel(g, t), tell: s => log(g, `${unitLabel(g, u)}【${a.name}】：${s}`, [grp.id]), all: s => { annMark(g, u, a); log(g, s); }, open: (s, more = []) => log(g, s, [...new Set(onSite(g, grp, b).concat(more.map(y => (y.units ? y : grpOfUnit(g, y)).id)))]), say: (y, s) => log(g, s, [y.id]),
       copy: (id, o) => { const n = mkCard(g, Object.assign(clone(g.cards[id]), { gen: true }, o)); u.hand.push(n); notes.push(`${g.cards[n].name}的复制加入手牌`); },
       // [临时]的属性升降：回合结束复原（t 是幻身才有属性）
       attrTmp: (t, o, any) => { if (!t || t.dead || !t.attrs || (!any && t.role !== 'servant')) return; for (const [k, n] of Object.entries(o)) { const h = t.attrs[k] || 0; c.raise(k, n, false, t); const d = (t.attrs[k] || 0) - h; if (d) (g.attrBack ||= []).push({ u: t.ref, k, n: -d }); } },
@@ -1214,7 +1251,7 @@
       reveal: l => l.forEach(y => { y.revealed = g.round; log(g, `【${a.name}】公开：${y.name} 在 ${shadowAt(g, y) || y.loc}`); }),
       vuln: (n, t) => { t.vuln = { r: g.round, n: vuln(g, t) + n }; notes.push(`${who(t)}本回合受到的伤害+${n}`); },
       // 现在能去哪：way=按规则移动一次（相邻次数、锁链、据点、地点牌）adj=相邻 free=相邻但无视通行方向 sh=自己的据点 all=任意地点
-      ways: kind => { if (grp.engaged) return []; const o = { way: () => pursueWays(g, grp), adj: () => adjMoves(g, grp.loc, grp), free: () => freeMoves(g, grp.loc).map(to => ({ to })), sh: () => grp.strongholds.map(to => ({ to })), all: () => mapOf(g).nodes.map(y => ({ to: y.id })) }[kind]();
+      ways: kind => { if (grp.engaged) return []; const o = { way: () => pursueWays(g, grp), adj: () => adjMoves(g, grp.loc, grp), free: () => freeMoves(g, grp.loc).map(to => ({ to })), sh: () => [...new Set(grp.strongholds)].map(to => ({ to })), all: () => mapOf(g).nodes.map(y => ({ to: y.id })) }[kind]();
         return o.filter(w => w.to !== grp.loc).map(w => [`${kind === 'way' ? w.mode : kind}|${w.to}|${w.card || ''}|${kind === 'way' ? 1 : ''}`, w.to + (w.card ? '（用地点牌）' : '')]); },
       go: v => { const [mode, to, card, count] = String(v).split('|'); if (grp.engaged || !to || to === grp.loc) return; if (card) { if (!locOwner(g, grp, card) || frozenOn(g, g.cards[card])) return; if (!gflag(grp, 'ghost')) locUse(g, grp, card); }
         if (mode === 'adj' && count) { grp.adjUsed = (grp.adjUsed || 0) + 1; grp.adjMoved = grp.adjUsed >= (grp.adjMax != null ? grp.adjMax : 1); }
@@ -1231,14 +1268,15 @@
       provoke: () => c.foes.forEach(y => { const e = y.encounter; if (!e || y.engaged) return; e.forced = [...new Set((e.forced || []).concat(grp.id))]; e.targets = [...new Set(e.targets.concat(grp.id))]; if (e.others.every(z => e.targets.includes(z))) e.decided = true; log(g, `【${a.name}】视为你们对 ${grp.name} 宣战`, [y.id]); notes.push(`${y.name} 视为对你们宣战`); }),
       scoutable: () => scoutTargets(g, grp.loc, grp.scoutRange, grp).main,
       scout: loc => { { const z = loc !== grp.loc && scoutPin(g, grp) ? '不能侦查其他地点' : smogAt(g, grp, loc); if (z) { notes.push(`侦查 ${loc}：${z}`); return { foes: [], sh: [] }; } } if (gflag(grp, 'eyeScout')) { fireGrp(g, grp, 'eyeScout'); return { foes: [], sh: [] }; } if (gflag(grp, 'oneScout')) { if (scoutOut(g, grp)) { notes.push('这次侦查被【巨目】反制'); return { foes: [], sh: [] }; } scoutAdd(g, grp); } const seen = aliveGroups(g).filter(y => y !== grp && (shadowAt(g, y) || y.loc) === loc && !gflag(y, 'hide')), foes = seen.filter(y => y.loc === loc), sh = aliveGroups(g).filter(y => y !== grp && y.strongholds.includes(loc)), face = new Map(seen.map(y => [y, maskOf(g, grp, y)]));
-        grp.intel.push({ r: g.round, s: g.step, loc, units: seen.map(y => face.get(y)).map(y => ({ id: y.id, name: y.name, action: '' })), entered: [], strongholds: sh.map(y => ({ id: y.id, name: y.name })) }); sh.forEach(y => { grp.known[y.id + '@' + loc] = true; });
-        fx(g, { type: 'scout', group: grp.id, loc, found: seen.length }, [grp.id]); notes.push(`侦查 ${loc}：${seen.map(y => face.get(y).name).join('，') || '没有人'}；${sh.length ? '据点：' + sh.map(y => y.name).join('，') : '没有别人的据点'}`);
-        fireGrp(g, grp, 'scouted', { loc, foes, sh, saw: false, byScript: true }); sh.forEach(y => fireGrp(g, y, 'shSpied', { by: grp, loc })); foes.forEach(y => fireGrp(g, y, 'spied', { by: grp, loc })); return { foes, sh }; },
-      raze: loc => { const h = razeAt(g, grp, loc); if (h.length) notes.push(`拆除了 ${loc} 的 ${h.length} 个据点`); return h.length; },
-      unbuild: loc => { if (!grp.strongholds.includes(loc) || (grp.shKeep || []).includes(loc)) return; dropSh(grp, loc); notes.push(`${loc} 的据点被摧毁`); fireGrp(g, grp, 'razed', { loc, by: null }); },
-      // 建据点。已满时返回 false，要先选一处摧毁（drop）；temp=临时据点，不占上限，回合结束消失
-      build: (o = {}, drop) => { const loc = o.loc || grp.loc; if (grp.strongholds.includes(loc)) return true; if ((g.hell || []).includes(loc)) { notes.push(`${loc} 有[雷虐炼狱]，无法建立据点`); return false; } if (!o.temp && !o.free && !drop && shCount(grp) >= shCap(grp)) return false;
-        if (drop) c.unbuild(drop); grp.strongholds.push(loc); if (o.temp) (grp.shTemp ||= []).push(loc); if (o.free) (grp.shFree ||= []).push(loc); notes.push(`在 ${loc} 建立了${o.temp ? '临时' : ''}据点`); fireGrp(g, grp, 'built', { loc }); return true; },
+        grp.intel.push({ r: g.round, s: g.step, loc, units: seen.map(y => face.get(y)).map(y => ({ id: y.id, name: y.name, action: '' })), entered: [], strongholds: sh.map(y => shSeen(y, loc)) }); sh.forEach(y => { grp.known[y.id + '@' + loc] = true; });
+        fx(g, { type: 'scout', group: grp.id, loc, found: seen.length }, [grp.id]); notes.push(`侦查 ${loc}：${seen.map(y => face.get(y).name).join('，') || '没有人'}；${sh.length ? '据点：' + sh.map(y => shName(y, loc)).join('，') : '没有别人的据点'}`);
+        fireGrp(g, grp, 'scouted', { loc, foes, seen: foes, sh, saw: false, byScript: true }); sh.forEach(y => fireGrp(g, y, 'shSpied', { by: grp, loc })); foes.forEach(y => fireGrp(g, y, 'spied', { by: grp, loc })); return { foes, sh }; },
+      raze: loc => { const n = shSum(razeAt(g, grp, loc)); if (n) notes.push(`拆除了 ${loc} 的 ${n} 个据点`); return n; },
+      unbuild: (loc, one) => { const n = dropSh(grp, loc, one); if (n) { notes.push(`${loc} 的${n > 1 ? `${n}处` : ''}据点被摧毁`); razed(g, grp, loc, n, null); } return n; },
+      homes: () => [...new Set(grp.strongholds)].filter(l => shAt(grp, l).cap > 0), // 据点满了时可以腾出来的
+      // 建据点。已满时返回 false，要先选一处摧毁（drop）；temp=临时据点，不占上限，回合结束消失；again=这里已经有自己的据点也再建一处
+      build: (o = {}, drop) => { const loc = o.loc || grp.loc; if (grp.strongholds.includes(loc) && !o.again) return true; if ((g.hell || []).includes(loc)) { notes.push(`${loc} 有[雷虐炼狱]，无法建立据点`); return false; } if (!o.temp && !o.free && !drop && shCount(grp) >= shCap(grp)) return false;
+        if (drop && shCount(grp) >= shCap(grp) && !c.unbuild(drop, 'cap')) return false; grp.strongholds.push(loc); if (o.temp) (grp.shTemp ||= []).push(loc); if (o.free) (grp.shFree ||= []).push(loc); notes.push(`在 ${loc} 建立了${o.temp ? '临时' : ''}据点`); fireGrp(g, grp, 'built', { loc }); return true; },
       shCount: () => shCount(grp),
       die: (t = u, by = null) => { t.lastHitBy = by; killUnit(g, t, b0); },
       charge: (n, y = a) => { if (n > 0 && ((y.sv && y.sv.noCh === g.round) || (y !== a && (rawScript(y) || {}).ownCh))) return; const s = y.fx && y.fx.segs.find(z => z.charge), m = s ? c.chMax(y) : 99, k = Math.max(0, Math.min(m, (y.charge || 0) + n)) - (y.charge || 0); if (k) { y.charge = (y.charge || 0) + k; notes.push(`充能${k > 0 ? '+' : ''}${k}（${y.charge}/${m}）`); } },
@@ -1328,7 +1366,7 @@
     const def = scriptOf(a); const f = fn || (def && def[hook]);
     if (!f || (def && def.cd && a.cdLeft > 0 && hook !== 'then' && !noCd)) return undefined;
     const c = scriptCtx(g, u, a, hook, b, x); const r = f(c); if (c.notes.length && u.ref && !/^st:/.test(a.id)) abSeen(g, u, a.id);
-    if (c.notes.length) log(g, `${unitLabel(g, u)}【${a.name}】：${c.notes.join('，')}`, [c.grp.id]);
+    if (c.notes.length) { const z = b && b.groups ? b : liveBattle(g, c.grp), to = hook === 'use' || !u.ref || !z || z.field || shyAb(a) ? [] : showAb(g, u, a, z.groups, 'on', z); log(g, `${unitLabel(g, u)}【${a.name}】：${c.notes.join('，')}`, [c.grp.id].concat(to), to.length ? { own: [c.grp.id], pub: `${unitLabel(g, u)} 触发【${a.name}】` } : null); }
     if (c.shown && c.notes.length && !c.told) emitEvent(g, 'SHOW_RESULT', { unit: u.ref, name: a.name, note: c.notes.join('，'), shown: c.shown }, [c.grp.id]);
     if (g.stLate) { const l = g.stLate; delete g.stLate; for (const [w, t, st, dmg] of l) if (!U(g, t).dead) fireScript(g, U(g, w), 'stHurt', b, { t: U(g, t), st, dmg }); } // 状态结算完，再触发给出状态的人
     return r;
@@ -1514,7 +1552,7 @@
   const locOwner = (g, grp, id) => [grp.units.u, grp.units.s].find(x => !x.dead && x.hand.includes(id) && (x === grp.units.u || (g.cards[id] || {}).anyLoc === true)) || null; // 谁手里的地点牌
   const locUse = (g, grp, id) => { const w = locOwner(g, grp, id); if (w) { const k = (g.cards[id] || {}).anyLoc; discardCard(w, id); fireGrp(g, grp, 'locOut', { id, w }); if (k) fireGrp(g, grp, 'locSpent', { id, w }); } return w; };
   function useStyle(us) { us.styleCount = (us.styleCount || 0) + 1; us.styleUsed = us.styleCount >= (us.styleMax || 1); }
-  function mkCard(g, c) { const id = 'k' + (g.nextId++); g.cards[id] = Object.assign({ id }, c); return id; }
+  function mkCard(g, c) { const id = 'k' + (g.nextId++); g.cards[id] = Object.assign({}, c, { id }); return id; } // 复制别的牌时 c 里带着原来那张的编号，要换成自己的
 
   /**
    * @param opt {name, mapId, seed, groups:[{name, start, servant:{...}, usurper:{...}}], pool:[ability defs]}
@@ -1600,8 +1638,10 @@
   const cardSnap = (g, id) => { const c = g.cards[id]; return c ? { id, name: c.name, color: c.color, kind: c.kind, loc: c.loc } : null; };
 
   // ---------- 日志 ----------
-  function log(g, text, vis) {
+  // hide = { own: [组…], pub }：全文只给 own 里的组（和 GM），看得到这条的其他人看到的是 pub（别组剩多少HP、不在场的人是谁杀的）
+  function log(g, text, vis, hide) {
     const entry = { t: Date.now(), r: g.round, ph: g.phase, s: g.step, text, vis: vis || 'all' };
+    if (hide && hide.pub !== text) Object.assign(entry, hide);
     if (!g.solo && !g.headless && vis === 'gm' && /^GM请结算[：:]/.test(text) && (['preparation','battle'].includes(g.phase) || g.strikes?.length)) {
       entry.settlementId = 'gm-' + (g.settlementSeq = (g.settlementSeq || 0) + 1);
       (g.gmPending ||= []).push(entry);
@@ -1698,6 +1738,19 @@
   function cardOccupy(g, id, u) { const c = g.cards[id]; if (c && c.freeR >= g.round) return 0; /* 到第几回合为止不计入手牌上限 */ if (c && c.err && flag(u, 'errFree')) return 0; if (c && SC && u.ref && isSpecial(c)) { const y = grpOfUnit(g, u), m = y && y.units[u.role === 'servant' ? 'u' : 's']; if (m && flag(m, 'mateSpFree')) return 0; } if (c && SC && u.abilities.some(a => { const d = rawScript(a); return d && d.freeCards && d.freeCards.includes(c.name) && !isOff(a); })) return 0; if (c && c.occ == null && c.color === 'black' && !shieldOn(g, c) && flag(u, 'blackOne')) return 1; return c && c.occ != null ? c.occ : shieldOn(g, c) ? 0 : c && (c.color === 'black' || (MIX2[c.color] || []).includes('black')) ? 3 : 1; } // 黑色额外占2手牌上限
   function handSize(g, u) { let n = Math.floor(u.hand.reduce((t, id) => t + cardOccupy(g, id, u), 0)); if (SC && flag(u, 'pairHalf')) { const m = {}; u.hand.forEach(id => { const c = g.cards[id]; if (c && isSpecial(c) && cardOccupy(g, id, u) === 1) m[c.name] = (m[c.name] || 0) + 1; }); for (const k of Object.values(m)) n -= Math.floor(k / 2); } /* pairHalf：同名特殊牌每2张只占1 */ return SC && flag(u, 'noneHalf') ? n - Math.floor(u.hand.filter(id => g.cards[id].color === 'none' && cardOccupy(g, id, u) === 1).length / 2) : n; } // noneHalf：无色牌每2张只占1
   const handOver = (g, u) => (u.hand.length <= 10 && flag(u, 'hand10') ? 0 : handSize(g, u) - u.handLimit);
+  // 弃到手牌上限：need 一张只占1的话要弃几张、pick 弃得最少的一种弃法、ok 哪些牌能选。[冻结]的弃不了，不占上限的弃了没用；能弃的全弃了还超过，就到此为止。must：能力写明必须弃几张
+  function dumpPlan(g, u, must) {
+    const all = u.hand, free = all.filter(id => !frozenOn(g, g.cards[id])), over = handOver(g, u), w = id => cardOccupy(g, id, u); must = Math.min(must || 0, free.length);
+    const l = over > 0 ? free.filter(id => w(id) > 0).sort((x, y) => w(y) - w(x)) : [];
+    const fits = n => { u.hand = all.filter(id => !l.slice(0, n).includes(id)); try { return handOver(g, u) <= 0; } finally { u.hand = all; } };
+    const least = n => { n = Math.max(0, Math.min(n, l.length)); while (n < l.length && !fits(n)) n++; return n; };
+    const pick = l.slice(0, least(1)); for (const id of free) { if (pick.length >= must) break; if (!pick.includes(id)) pick.push(id); }
+    return { need: Math.max(must, least(over)), pick, ok: must ? free : l, over: Math.max(0, over), must };
+  }
+  // 按现在的手牌算要弃几张。only：只更新已经在等的（准备阶段里做选择又抽又弃，张数会变）
+  function dumpSync(g, grp, only) {
+    for (const k of ['s', 'u']) { if (only && !grp.pendingDiscard[k]) continue; const u = grp.units[k], n = u.dead ? 0 : dumpPlan(g, u, (grp.mustDiscard || {})[k]).need; if (n) grp.pendingDiscard[k] = n; else delete grp.pendingDiscard[k]; }
+  }
   // 【烟雨行】奇穴：正好差1点MP时，用2层[酒气]顶上
   // 额外MP上限（平时等于MP上限）：能力写 xCap（数或函数）、mateXCap、xMul；xUp 每次多获得几点；xFull 满了改为回复4HP
   const xDefs = u => (SC ? u.abilities.map(a => [scriptOf(a), a]).filter(z => z[0]) : []);
@@ -1773,7 +1826,7 @@
     for (const grp of aliveGroups(g)) {
       grp.ap = Math.max(0, grp.apMax); grp.adjUsed = 0; grp.adjMoved = (grp.adjMax != null ? grp.adjMax : 1) <= 0; grp.engaged = false; grp.battle = null; grp.ready = false;
       grp.submitted = null; grp.lastAction = null; grp.encounter = null; grp.answer = null; grp.co = {}; grp.apLeft = 0; delete grp.rush;
-      (grp.shTemp || []).slice().forEach(l => { dropSh(grp, l); log(g, `${l} 的临时据点消失了`, [grp.id]); });
+      (grp.shTemp || []).slice().forEach(l => { dropSh(grp, l, 'temp'); log(g, `${l} 的临时据点消失了`, [grp.id]); });
       for (const k of ['s', 'u']) {
         const u = grp.units[k]; if (u.dead) continue;
         u.abilities.forEach(a => { if (a.cdLeft > 0 && !(a.name === '誓之所祈乃三重高墙' && u.statuses?.['伤害免疫']?.n > 0)) a.cdLeft--; });
@@ -1806,14 +1859,11 @@
         else if (flag(u, 'mpToCard')) { const k = u.mp < u.mpMax ? u.mpMax - u.mp : g.round > 1 ? 1 + xUp(u) : 0; if (k) fireScript(g, u, 'mpIn', null, { n: k }); }
         else if (u.mp >= u.mpMax && g.round > 1 && flag(u, 'xToBonus')) xBonus(g, u); else if (u.mp >= u.mpMax && g.round > 1) { const cap = xCap(g, u); if (u.extraMp >= cap) xOver(g, u); u.extraMp = Math.min(cap, u.extraMp + 1 + xUp(u)); } else u.mp = u.mpMax;
         if (u.role === 'usurper' && grp.prepMp) gainX(g, u, grp.prepMp); // 地脉守护者：准备阶段+1额外MP
-        const over = handOver(g, u);
-        if (over > 0) grp.pendingDiscard[k] = over; else delete grp.pendingDiscard[k];
         log(g, `${u.role === 'servant' ? '幻身' : '篡者'}抽了${got}张，MP ${u.mp}${u.extraMp ? '+' + u.extraMp : ''}`, [grp.id]);
       }
       fireTrig(g, grp, 'roundStart');
       for (const k of ['s', 'u']) fireScript(g, grp.units[k], 'prep', null);
-      for (const k of ['s', 'u']) { const u = grp.units[k]; if (u.dead) continue; const over = Math.min(u.hand.length, Math.max(handOver(g, u), (grp.mustDiscard || {})[k] || 0)); if (over > 0) grp.pendingDiscard[k] = over; else delete grp.pendingDiscard[k]; }
-      delete grp.mustDiscard;
+      dumpSync(g, grp);
     }
     g.battles = g.battles.filter(b => !b.over);
     g.decls = [];
@@ -1821,13 +1871,23 @@
   }
   function maybeLeavePrep(g) {
     if (g.phase !== 'prep') return;
+    aliveGroups(g).forEach(grp => dumpSync(g, grp, true));
     if (aliveGroups(g).some(grp => Object.keys(grp.pendingDiscard).length) || (g.asks || []).length) return;
+    aliveGroups(g).forEach(grp => { delete grp.mustDiscard; });
     if (g.prepEnd !== g.round) { g.prepEnd = g.round; fireAll(g, 'prepEnd'); if ((g.asks || []).length || g.phase !== 'prep') return; }
     g.phase = 'action'; g.step = 1; offSync(g);
     log(g, `行动阶段 · 第1行动点`);
     fireAll(g, 'actionBegin');
-    if (g.phase === 'action' && g.late && g.late.length && !(g.asks || []).length) { const l = g.late; g.late = null; g.step = 0; detectEncounters(g, l); return; } // 准备阶段结束时移动过
-    if (g.phase === 'action' && !actingGroups(g).length && !holdG(g, 'next')) nextStepOrPhase(g);
+    openAction(g);
+  }
+  // 行动阶段一开始就在同一地点的组（上回合打完都没撤离、落点相同、准备阶段移动过来的）：先判定一次遭遇，可以当场宣战，然后才是第1行动点
+  function openAction(g) {
+    if (g.phase !== 'action') return;
+    const l = aliveGroups(g).filter(x => !gflag(x, 'ghost')), meet = l.some(x => !x.engaged && l.some(o => o !== x && zoneLoc(g, o) === zoneLoc(g, x)));
+    if (meet && holdG(g, 'open')) return; // 有人还在做选择，等选完再判定；没有谁碰上的话不用等，其他组照常交行动
+    g.late = null;
+    if (meet) { g.step = 0; detectEncounters(g); return; }
+    if (!actingGroups(g).length && !holdG(g, 'next')) nextStepOrPhase(g);
   }
   function actingGroups(g) { return aliveGroups(g).filter(x => x.ap > 0 && !x.engaged); }
 
@@ -1878,25 +1938,27 @@
         const c = g.cards[a.card];
         if (!(locOk(c, loc) || (isLoc(c) && gflag(grp, 'locBuild'))) || usurper.dead || !locOwner(g, grp, a.card)) throw new Error('需要打出当前所在地点的地点牌'); // locBuild：任意一张地点牌都行
         if (frozenOn(g, c)) throw new Error('[冻结]的牌不能使用');
-        if (grp.strongholds.includes(loc)) throw new Error('这里已经有你的据点了');
         if (c.noBuild) throw new Error('这张牌不能用来建立据点'); if ((g.hell || []).includes(loc)) throw new Error('这里有[雷虐炼狱]，无法建立据点');
-        if (shCount(grp) >= shCap(grp) && !grp.strongholds.includes(a.remove)) throw new Error(`据点已满（${shCap(grp)}个），要选一个拆掉`);
-        if ((grp.shKeep || []).includes(a.remove)) throw new Error('这个据点不能拆掉');
+        if (shCount(grp) >= shCap(grp)) {
+          if (!grp.strongholds.includes(a.remove)) throw new Error(`据点已满（${shCap(grp)}个），要选一个拆掉`);
+          if (!shAt(grp, a.remove).cap) throw new Error((grp.shKeep || []).includes(a.remove) ? '这个据点不能拆掉' : '这个据点不占上限，拆掉它也腾不出位置');
+        }
         return `在 ${loc} 建立据点`;
       }
       case 'destroy': {
-        if (!a.targets || !a.targets.length) return `拆除 ${loc} 的所有据点`;
-        // 拆除已知据点：只能拆侦查到过的（在它所在地）
-        const ts = a.targets.filter(id => id !== grp.id);
+        if (!a.targets || !a.targets.length) return `拆除 ${loc} 的所有据点${shAt(grp, loc).out ? '（包括自己的）' : ''}`;
+        // 指定拆谁的：自己的，或侦查到过的（在它所在地）
+        const ts = a.targets.filter(id => id !== grp.id), own = a.targets.includes(grp.id);
         if (ts.some(id => !grp.known[id + '@' + loc])) throw new Error('只能拆除侦查到过的据点');
-        return `拆除 ${loc} 的已知据点（${ts.map(id => (G(g, id) || {}).name).join('，')}）`;
+        if (own && !shAt(grp, loc).out) throw new Error(grp.strongholds.includes(loc) ? '你们在这里的据点不能拆掉' : '这里没有你们的据点');
+        return own && !ts.length ? `拆除自己在 ${loc} 的据点` : `拆除 ${loc} 的已知据点（${(own ? ['自己'] : []).concat(ts.map(id => (G(g, id) || {}).name)).join('，')}）`;
       }
       case 'ability': {
         const u = grp.units[a.unit || 's']; const ab = u && u.abilities.find(x => x.id === a.abilityId);
         if (!ab) throw new Error('没有这项能力'); if (isOff(ab)) throw new Error(`【${ab.name}】现在失效，不能使用`);
         if (ab.cdLeft > 0) throw new Error(`【${ab.name}】还在CD（剩${ab.cdLeft}回合）`);
         if (scriptOf(ab)?.pick === 'foe' && a.target) checkMaster(g, u, U(g, a.target), scriptOf(ab));
-        { checkCosts(a); const s = abilitySegment(ab, a); prePay(g, u, ab, s, { ...a }, null, stylePayment(grp, u, a)); const n = apNeed(u, ab, a.seg, xOf(g, u, ab, s, a), a); if (grp.ap < n) throw new Error(`【${ab.name}】需要${n}个行动点，你们只剩${grp.ap}个`); if (s && s.charge && (ab.charge || 0) < s.charge.need) throw new Error(`充能不足（${ab.charge || 0}/${s.charge.need}）`); const d = scriptOf(ab), no = !d || d.at === 'action' ? '' : d.can ? d.can(scriptCtx(g, u, ab, 'can', null, { o: Object.assign({ cards: [] }, a) })) : timingNo(g, s, null); if (no && /^只能在/.test(no)) throw new Error(`【${ab.name}】${no}`); } // 时机不对的当场拒绝，不白扣行动点
+        { checkCosts(a); const s = abilitySegment(ab, a); prePay(g, u, ab, s, { ...a }, null, stylePayment(grp, u, a)); const n = apNeed(u, ab, a.seg, xOf(g, u, ab, s, a), a); if (grp.ap < n) throw new Error(`【${ab.name}】需要${n}个行动点，你们只剩${grp.ap}个`); if (s && s.charge && (ab.charge || 0) < s.charge.need) throw new Error(`充能不足（${ab.charge || 0}/${s.charge.need}）`); const d = scriptOf(ab), atAct = d?.at === 'action', no = !d ? '' : d.can ? d.can(scriptCtx(g, u, ab, 'can', null, { o: Object.assign({ cards: [] }, a) })) : atAct ? '' : timingNo(g, s, null); if (no && (atAct ? /^逃离后/ : /^(只能在|逃离后)/).test(no)) throw new Error(`【${ab.name}】${no}`); } // 时机不对、逃离后不能用牌的当场拒绝，不白扣行动点
         return `使用【${ab.name}】${a.note ? '：' + a.note : ''}`;
       }
       case 'absorb': if (grp.units.s.dead) throw new Error('幻身已退场，不能吸收残灵'); if (grp.units.s.electronic) throw new Error('电子体无法吸收残灵'); if (!((g.spirits || {})[grp.loc] > 0)) throw new Error('当前地点没有残灵可以吸收'); return '吸收残灵';
@@ -1964,13 +2026,14 @@
     for (const grp of list.filter(x => x.submitted.kind === 'build')) {
       const a = grp.submitted; const u = grp.units.u;
       if (!locOwner(g, grp, a.card)) { log(g, '建立据点失败：地点牌已不在手里', [grp.id]); continue; }
-      if (shCount(grp) >= shCap(grp) && (!grp.strongholds.includes(a.remove) || (grp.shKeep || []).includes(a.remove))) { log(g, '建立据点失败：没有可拆除的据点', [grp.id]); continue; }
+      const full = shCount(grp) >= shCap(grp); if (full && !shAt(grp, a.remove).cap) { log(g, '建立据点失败：没有可拆除的据点', [grp.id]); continue; }
       const thread = g.cards[a.card] && g.cards[a.card].thread;
       locUse(g, grp, a.card);
-      if (shCount(grp) >= shCap(grp)) { dropSh(grp, a.remove); fireGrp(g, grp, 'razed', { loc: a.remove, by: null }); }
+      if (full) razed(g, grp, a.remove, dropSh(grp, a.remove, 'cap'), null);
       grp.strongholds.push(grp.loc);
       if (thread) gainX(g, u, 1); // 伽蓝的丝线：以此建立据点时获得1额外MP
-      log(g, `在 ${grp.loc} 建立了据点${a.remove ? `（拆掉了 ${a.remove} 的据点）` : ''}${thread ? '；【伽蓝的丝线】篡者获得1额外MP' : ''}`, [grp.id]);
+      const n = times(grp.strongholds, grp.loc);
+      log(g, `在 ${grp.loc} 建立了${n > 1 ? `第${n}处` : ''}据点${full ? `（拆掉了 ${a.remove} 的据点）` : ''}${thread ? '；【伽蓝的丝线】篡者获得1额外MP' : ''}`, [grp.id]);
       fireGrp(g, grp, 'built', { loc: grp.loc, byCard: true });
     }
     // 5) 其他移动
@@ -1991,8 +2054,10 @@
     for (const grp of list.filter(x => x.submitted.kind === 'destroy')) {
       const want = grp.submitted.targets && grp.submitted.targets.length ? grp.submitted.targets : null;
       if (want) want.filter(id => { const o = G(g, id); return !o || !o.alive || !o.strongholds.includes(grp.loc); }).forEach(id => { log(g, `拆除失败：${(G(g, id) || {}).name} 在 ${grp.loc} 的据点已经不在了`, [grp.id]); delete grp.known[id + '@' + grp.loc]; });
-      const hit = razeAt(g, grp, grp.loc, want); fireAll(g, 'wreck', { loc: grp.loc, by: grp });
-      log(g, hit.length ? `拆除了 ${grp.loc} 的 ${hit.length} 个据点（${hit.map(o => o.name).join('，')}）` : `${grp.loc} 没有可拆除的据点`, [grp.id]);
+      const at = grp.loc, hit = razeAt(g, grp, at, want), mine = !want || want.includes(grp.id) ? dropSh(grp, at) : 0;
+      if (mine) { hit.push([{ name: '自己' }, mine]); razed(g, grp, at, mine, null); }
+      fireAll(g, 'wreck', { loc: at, by: grp });
+      log(g, hit.length ? `拆除了 ${at} 的 ${shSum(hit)} 个据点（${hit.map(([o, n]) => o.name + (n > 1 ? ` ${n}处` : '')).join('，')}）` : `${at} 没有可拆除的据点`, [grp.id]);
     }
     // 7) 吸收残灵 / 阿克夏之钥 / 放弃
     for (const grp of list.filter(x => x.submitted.kind === 'absorb')) absorbStep(g, grp);
@@ -2045,13 +2110,14 @@
         const parts = [], face = new Map(units.concat(entered).map(o => [o, maskOf(g, grp, o)]));
         parts.push(units.length ? units.map(o => `${face.get(o).name}（${actOf[o.id] || '无行动'}${left.includes(o) ? (o.alive ? '，已离开' : '，已退场') : ''}）`).join('，') : '原本没有人');
         if (entered.length) parts.push('进入：' + entered.map(o => face.get(o).name).join('，'));
-        const intel = { r: g.round, s: g.step, loc, units: units.map(o => ({ id: face.get(o).id, name: face.get(o).name, action: actOf[o.id] || '', left: left.includes(o) || undefined })), entered: entered.map(o => ({ id: face.get(o).id, name: face.get(o).name })), strongholds: sh.map(o => ({ id: o.id, name: o.name })) };
+        const intel = { r: g.round, s: g.step, loc, units: units.map(o => ({ id: face.get(o).id, name: face.get(o).name, action: actOf[o.id] || '', left: left.includes(o) || undefined })), entered: entered.map(o => ({ id: face.get(o).id, name: face.get(o).name })), strongholds: sh.map(o => shSeen(o, loc)) };
         grp.intel.push(intel);
         sh.forEach(o => { grp.known[o.id + '@' + loc] = true; });
         fx(g, { type: 'scout', group: grp.id, loc, found: units.length + entered.length }, [grp.id]);
-        log(g, `侦查 ${loc}：${parts.join('；')}${sh.length ? `；据点：${sh.map(o => o.name).join('，')}` : '；没有别人的据点'}`, [grp.id]);
+        log(g, `侦查 ${loc}：${parts.join('；')}${sh.length ? `；据点：${sh.map(o => shName(o, loc)).join('，')}` : '；没有别人的据点'}`, [grp.id]);
         offSync(g);
-        fireGrp(g, grp, 'scouted', { loc, foes: units.filter(o => o.alive && !left.includes(o)).concat(entered).filter(real), sh, saw: left.length + entered.length > 0 }); aliveGroups(g).filter(y => y !== grp && y.strongholds.includes(loc)).forEach(y => fireGrp(g, y, 'shSpied', { by: grp, loc })); units.filter(o => o.alive && !left.includes(o)).concat(entered).filter(real).forEach(o => fireGrp(g, o, 'spied', { by: grp, loc }));
+        const foes = units.filter(o => o.alive && !left.includes(o)).concat(entered).filter(real), seen = foes.concat(left.filter(o => o.alive && before[o.id] === loc)); // seen：离开了的也侦查到了
+        fireGrp(g, grp, 'scouted', { loc, foes, seen, sh, saw: left.length + entered.length > 0 }); aliveGroups(g).filter(y => y !== grp && y.strongholds.includes(loc)).forEach(y => fireGrp(g, y, 'shSpied', { by: grp, loc })); seen.forEach(o => fireGrp(g, o, 'spied', { by: grp, loc }));
       }
     }
     for (const grp of list) { if (grp.submitted.kind !== 'absorb') grp.absorb = 0; grp.lastAction = grp.submitted; grp.lastAction.used = grp.submitted.kind === 'ability' && !grp.submitted.failed ? Math.min(grp.ap, grp.submitted.apNeed || 1) : 1; grp.ap -= grp.lastAction.used; }
@@ -2117,6 +2183,7 @@
         if (o.engaged || !o.alive || gflag(o, 'noWar') || gflag(grp, 'noWar')) continue;
         const involved = decls.some(d => (d.from === grp.id && d.to.includes(oid)) || (d.from === oid && d.to.includes(grp.id)));
         if (involved) { delete grp.co[oid]; continue; }
+        if (!g.step) continue; // 第1行动点之前的那次遭遇，不算“连续两个行动点没宣战”
         grp.co[oid] = (grp.co[oid] || 0) + 1;
         if (grp.co[oid] >= 2 && grp.id < oid) forced.push([grp.id, oid, grp.loc]);
       }
@@ -2191,13 +2258,13 @@
         x.status = 'fight'; joinBattle(g, x.loc, [grp.id].concat(x.from), x.from);
         log(g, `${grp.name} 的逃离被 ${stopper.name} 反制了，${x.loc} 将进入战斗`, [grp.id].concat(x.from)); maybeEndAnswer(g); return;
       }
-      const from = grp.loc;
+      const from = grp.loc, saw = [...new Set(onSite(g, grp).concat(x.from))];
       grp.loc = a.to; grp.fledRound = g.round; grp.noCardsUntil = g.round + 1; grp.ap = 0; akashaSync(g);
       x.status = 'fled';
-      const shy = gflag(grp, 'hide'), seen = shy ? [grp.id] : x.from.concat([grp.id]); if (shy) log(g, `${grp.name} 逃离了！（没有公开弃置的地点牌）`, x.from);
+      const shy = gflag(grp, 'hide'), seen = shy ? [grp.id] : saw; if (shy) log(g, `${grp.name} 逃离了！（没有公开弃置的地点牌）`, saw.filter(id => id !== grp.id));
       fx(g, { type: 'move', group: grp.id, from: x.loc, to: a.to, flee: true }, seen);
-      if (!shy) log(g, `${grp.name} 逃离时弃置了 ${locs.length} 张地点牌${names ? `（${names}）` : ''}`);
-      log(g, `${grp.name} 逃往 ${a.to}`, seen); noteMove(g, grp, from, 'flee');
+      if (!shy) log(g, `${grp.name} 逃离时弃置了 ${locs.length} 张地点牌${names ? `（${names}）` : ''}`, saw);
+      log(g, `${grp.name} 逃往 ${a.to}`, seen); if (!shy) trail(g, saw, grp, from, a.to, '逃离'); noteMove(g, grp, from, 'flee');
       log(g, `${grp.name} 从 ${from} 逃往 ${a.to}`, 'gm');
       // 追击：宣战方篡者仍有移动方式时，可以立刻移动一次，并对新地点的组宣战（对方不能再逃）
       for (const did of x.from) {
@@ -2447,7 +2514,7 @@
           u: { hp: y.units.u.hp, hpMax: y.units.u.hpMax, dead: !!y.units.u.dead },
         };
       }).filter(Boolean),
-      leavers: (b.leavers || []).map(x => ({ id: x.id, name: x.name, how: x.how, round: x.round })),
+      leavers: (b.leavers || []).map(x => Object.assign({ id: x.id, name: x.name, how: x.how, round: x.round }, x.to ? { to: x.to } : {})), // to：看得到方向的才有
     };
     emitEvent(g, 'BATTLE_END', { battle: b.id, why: fullWhy, endRound: b.endRound, summary: b.summary }, b.groups);
     fx(g, { type: 'battleEnd', loc: b.loc, why: fullWhy }, b.groups);
@@ -2989,6 +3056,7 @@
     if (a.source === 'style') { useStyle(u); fireGrpIn(g, grp, 'styleUse', b, { how: 'atk', who: u }); }
     ammo.forEach(name => spendAmmo(g, u, name));
     emitEvent(g, 'ATTACK_DECLARE', { battle: b.id, from: u.ref, name: src, color, targets }, b.groups);
+    if (usedAb && !fake) showAb(g, u, usedAb, b.groups, 'use', b);
     const data = { a, color, fromRainbow, src, atk, finalShot, seal, claw, fist, shot, tiro, auto, cfx, sc, cardId, snapC, ordinary };
     if (inBattle && chainEnabled(g)) {
       declareFrame(g, b, grp, u, a.source === 'style' ? 'style' : 'attack', src, color, targets, data);
@@ -3306,7 +3374,7 @@
     p.results.push({ t: tref, hit: true, dmg: r.hp });
     if (damage && !prevented) soulPress(g, b, tu);
     fx(g, { type: 'hit', unit: tref, dmg: r.hp, absorbed: r.absorbed, reduced: r.reduced, hp: tu.hp, hpMax: tu.hpMax, dmgType: dtype }, b.groups);
-    log(g, `${unitLabel(g, tu)} ${why}，受到${DMG_TYPES[dtype].n} ${r.hp}${stNote.length ? `（${stNote.join('，')}）` : ''}${r.absorbed ? `（AC吸收${r.absorbed}）` : ''}${r.reduced ? `（减伤${r.reduced}）` : ''}，HP ${tu.hp}/${tu.hpMax}`, b.groups);
+    { const s = `${unitLabel(g, tu)} ${why}，受到${DMG_TYPES[dtype].n} ${r.hp}${stNote.length ? `（${stNote.join('，')}）` : ''}${r.absorbed ? `（AC吸收${r.absorbed}）` : ''}${r.reduced ? `（减伤${r.reduced}）` : ''}`; log(g, `${s}，HP ${tu.hp}/${tu.hpMax}`, b.groups, { own: [grpOfUnit(g, tu).id], pub: s }); }
     // 命中后的效果（牌面上的“命中后令目标获得N层…”）
     if (p.onHit && p.onHit.length && tu.hp > 0) {
       p.onHit.forEach(e => { if (e.k === 'status') { const got = addStatus(g, tu, e.name, e.n, p.srcGroup); log(g, `${unitLabel(g, tu)} 获得${got}层[${e.name}]（${stText(tu)}）`, b.groups); } });
@@ -3350,7 +3418,7 @@
       tu.electronic = true;
       tu.hp = Math.min(8, tu.hpMax);
       tu.dmg -= 2;
-      log(g, `【电子之躯】${unitLabel(g, tu)}防止死亡，HP回复至${tu.hp}`, b.groups);
+      { const s = `【电子之躯】${unitLabel(g, tu)}防止死亡`; log(g, `${s}，HP回复至${tu.hp}`, b.groups, { own: [grpOfUnit(g, tu).id], pub: s }); }
     }
     // 致命一击等秘钥①决定后再累计，避免回滚时覆盖其他攻击的记录。
     const credit = (damage || (colored && roundDamage)) && r.hp > 0 ? { from: p.from, n: r.hp, damage, colored: colored && roundDamage, deferred: deferHit && dtype } : null;
@@ -3424,7 +3492,7 @@
     type = r.type || type;
     if (!r.prevented) soulPress(g, b, who);
     groupDamage(g, from, who, r.hp);
-    log(g, `${unitLabel(g, who)} 替${unitLabel(g, orig)}承受了${r.hp}点${(DMG_TYPES[type] || DMG_TYPES.normal).n}${r.absorbed ? `（AC吸收${r.absorbed}）` : ''}${r.reduced ? `（减伤${r.reduced}）` : ''}，HP ${who.hp}/${who.hpMax}`, b ? b.groups : [grp.id]);
+    { const s = `${unitLabel(g, who)} 替${unitLabel(g, orig)}承受了${r.hp}点${(DMG_TYPES[type] || DMG_TYPES.normal).n}${r.absorbed ? `（AC吸收${r.absorbed}）` : ''}${r.reduced ? `（减伤${r.reduced}）` : ''}`; log(g, `${s}，HP ${who.hp}/${who.hpMax}`, b ? b.groups : [grp.id], { own: [grpOfUnit(g, who).id], pub: s }); }
     if (r.hp > 0) { fireScript(g, who, 'drop', b, { n: r.hp, kind: 'dmg' }); if (who.hp > 0) fireScript(g, who, 'hurt', b, { t: who, from, dmg: r.hp, dtype: type, cover: true }); }
     dropCheck(g, who, before, b, { from });
   }
@@ -3432,6 +3500,24 @@
   // 公屏有能力被展示：annR 记在角色和整局上，announced 通知所有人
   function annMark(g, u, a) { u.annR = g.round; g.annR = Math.max(1, g.round); if (a && a.id && !/^st:/.test(a.id)) fireAll(g, 'announced', { ab: a, w: u }); }
   const abSeen = (g, u, id) => { if (!u.abR || u.abR.r !== g.round) u.abR = { r: g.round, l: [] }; if (!u.abR.l.includes(id)) u.abR.l.push(id); }; // 本回合使用 / 触发过的能力
+  // 别组展示过的能力：名字和正文对在场的其他组公开（规则书：使用、触发时必须展示），记在看到的那一组身上，之后随时能查。返回这一轮里头一次看到的组
+  // how：use 使用 · on 触发 · pub 公屏展示（不写是谁的，u 传 null）
+  const hidAb = ab => /无法获悉本/.test(ab.body || '') || !!(scriptOf(ab) || {}).quietUse; // 正文写明别组不能得知的，什么时候都不展示
+  const shyAb = ab => hidAb(ab) || /不公示|不展示来源|秘密|暗中/.test(ab.body || ''); // 正文写明要保密的，触发时不展示
+  const pubUse = ab => /公屏(?:宣告)?使用|公屏(?:宣告|宣言|解放|释放|进行|选择|选定|创造|揭示并使用)|并于公屏展示本/.test(ab.body || ''); // 使用时要向所有人公开的（只在开局、触发时展示的不算）
+  function showAb(g, u, ab, gids, how, b) {
+    if (!ab || !ab.id || /^st:/.test(ab.id) || hidAb(ab)) return [];
+    const own = u && grpOfUnit(g, u).id, w = u ? u.ref : '', k = [g.round, b ? b.id : '', b && b.started ? b.round + '/' + b.cur : g.phase].join('/'), fresh = [];
+    for (const id of new Set(gids)) {
+      const me = id !== own && G(g, id); if (!me) continue;
+      const l = (me.saw ||= []); let y = l.find(z => z.id === ab.id && z.u === w);
+      if (y && y.k === k && how !== 'use') continue; // 同一轮里触发很多次只算一次
+      if (!y) l.push(y = { id: ab.id, u: w, n: 0 });
+      Object.assign(y, { name: ab.name, type: ab.type, body: ab.body, n: y.n + 1, r: g.round, how, k, q: (g.sawSeq = (g.sawSeq || 0) + 1) });
+      fresh.push(id);
+    }
+    return fresh;
+  }
   const isPrime = n => { if (n < 2 || n % 1) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
   // 在保底伤害、保留 HP 等修正之后记录，避免把后续触发的治疗计入伤害。
   function damageEvent(g, t, r) {
@@ -3502,6 +3588,10 @@
     }
     advancePending(g, b);
   }
+  // 战斗打完之后才退场的组：撤离和替换不用再选，不然其他组会一直等
+  function closePost(g, grp) {
+    for (const b of g.battles) { const p = b.over && b.post[grp.id]; if (!p) continue; if (p.retreat === null) p.retreat = ''; if (p.replaced === null) { releaseOffer(g, grp, p.offer); p.replaced = 'skip'; } }
+  }
   function killUnit(g, u, b) {
     const other = grpOfUnit(g, u).units[u.role === 'servant' ? 'u' : 's'], lone = !other.dead && (flag(u, 'lone') || flag(other, 'lone') || (u.role === 'usurper' ? flag(other, 'solo') : flag(u, 'heir'))), gone = u.role === 'servant' ? !u.dead : !lone && !other.dead; // lone：另一方不随之退场；gone：这次有一名幻身退场
     if (u.dying) return; // 正在结算“死亡时”，别的能力又要他死：只死一次
@@ -3514,12 +3604,12 @@
     const killerId = u.lastHitBy; u.outBy = other.outBy = (killerId && u.lastRef) || ''; // 因谁造成的伤害退场（随之退场的也算）
     const killer = killerId && G(g, killerId);
     fx(g, { type: 'death', unit: u.ref, name: unitLabel(g, u) });
-    log(g, `${unitLabel(g, u)} 死亡${killer ? `，击杀者：${killer.name}` : ''}`, 'all');
+    log(g, `${unitLabel(g, u)} 死亡${killer ? `，击杀者：${killer.name}` : ''}`, 'all', { own: onSite(g, grp, b).concat(killer ? killer.id : []), pub: `${unitLabel(g, u)} 死亡` });
     // 一方死亡，所在组另一方立即退场（特殊能力由GM处理）
     if (lone) log(g, `${unitLabel(g, other)} 没有随之退场，如常行动`, 'all');
-    else if (!other.dead) { other.dead = true; emitEvent(g, 'UNIT_DEFEATED', { unit: other.ref }); log(g, `${unitLabel(g, other)} 随之退场`, 'all'); }
+    else if (!other.dead) { other.dead = true; emitEvent(g, 'UNIT_DEFEATED', { unit: other.ref, with: u.ref }); log(g, `${unitLabel(g, other)} 随之退场`, 'all'); }
     if (gone) { g.servantGone = (g.servantGone || 0) + 1; sproutDecay(g); } // 幻身离场计数（初萌之芽）
-    if (!lone) { grp.alive = false; grp.engaged = false; }
+    if (!lone) { grp.alive = false; grp.engaged = false; closePost(g, grp); }
     // 地点大奖：持有者死亡后回到对应地点的奖池
     if (gone) (g.prizes || []).filter(z => z.holder === grp.id).forEach(z => { z.holder = null; log(g, `地点大奖【${z.name}】回到了 ${z.location} 的奖池`, 'all'); });
     // 在大奖所在地点击杀：战斗中的击杀 → 这场战斗后的替换多出大奖选项；战斗外的击杀 → 回合结束时（本回合没进战斗的话）多一次只能选大奖的替换
@@ -3536,11 +3626,11 @@
       else killer.prizeLate = { loc: killLoc, r: g.round };
     }
     if (gone && killer && killer.id !== grp.id) { ['s', 'u'].forEach(k => { emit(g, killer.units[k], 'kill'); fireScript(g, killer.units[k], 'kill', b, { t: u }); });
-      killer.kills++; if (noRw) log(g, `击杀了 ${grp.name}，能力写明你们不能获得击杀奖励`, [killer.id]); else { killer.replacements++;
+      killer.kills++; emitEvent(g, 'KILL', { group: killer.id, victim: grp.name, reward: !noRw }, [killer.id]); if (noRw) log(g, `击杀了 ${grp.name} 的幻身，能力写明你们不能获得击杀奖励`, [killer.id]); else { killer.replacements++;
       (killer.reward = killer.reward || []).push({ victim: grp.name, r: g.round }); for (const k of ['lone', 'moreReward']) if (gflag(killer, k)) killer.reward.push({ victim: grp.name, r: g.round, extra: true }); // 【单独显现】【狩猎的掠夺公主】：额外选一项
       fx(g, { type: 'killReward', group: killer.id, victim: grp.name }, [killer.id]);
-      log(g, `击杀了 ${grp.name}！领取击杀奖励：一名角色回满MP并补满手牌，再选一项额外奖励`, [killer.id]);
-      log(g, `${killer.name} 击杀了 ${grp.name}，等待领取击杀奖励`, 'gm'); }
+      log(g, `击杀了 ${grp.name} 的幻身！现在就能领取击杀奖励：一名角色回满MP并补满手牌，再选一项额外奖励`, [killer.id]);
+      log(g, `${killer.name} 击杀了 ${grp.name} 的幻身，等待领取击杀奖励`, 'gm'); }
       // 圣堂代行者：所在组击杀一名幻身后获得1枚秘钥
       const ku = killer.units.u;
       if (!ku.dead && !ku.noKeys && (ku.killKey || ku.arch === '圣堂代行者')) { ku.keys++; fireGrp(g, killer, 'keysIn', { n: 1 }); fx(g, { type: 'keyGain', unit: ku.ref, keys: ku.keys }, [killer.id]); log(g, `【圣堂代行者】击杀后获得1枚秘钥（现有 ${ku.keys}）`, [killer.id]); }
@@ -3552,7 +3642,7 @@
       w.killN = (w.killN || 0) + 1; const lr = u.lastRef; u.lastRef = w.ref; ['s', 'u'].forEach(k => { emit(g, y.units[k], 'kill'); fireScript(g, y.units[k], 'kill', b, { t: u }); }); u.lastRef = lr;
       y.kills++; y.replacements++; (y.reward = y.reward || []).push({ victim: grp.name, r: g.round });
       for (const k of ['lone', 'moreReward']) if (gflag(y, k)) y.reward.push({ victim: grp.name, r: g.round, extra: true });
-      fx(g, { type: 'killReward', group: y.id, victim: grp.name }, [y.id]); log(g, `${grp.name} 因HP流失死亡，也算你们击杀的！领取击杀奖励`, [y.id]);
+      fx(g, { type: 'killReward', group: y.id, victim: grp.name }, [y.id]); emitEvent(g, 'KILL', { group: y.id, victim: grp.name, reward: true }, [y.id]); log(g, `${grp.name} 因HP流失死亡，也算你们击杀的！现在就能领取击杀奖励`, [y.id]);
     }
     akashaSync(g); fireAll(g, 'anyDeath', { t: u });
     if (SC && lone && u.role === 'servant' && u.dead) forceHook(g, u, 'undead', b, {});
@@ -3844,6 +3934,7 @@
     const cost = [xv != null ? `X=${xv}` : '', o.mp ? `${o.mp}MP` : '', o.extraMp ? `${o.extraMp}额外MP` : '', o.hp ? `${o.hp}HP` : '', o.hpMax ? `${o.hpMax}HP上限` : '', (o.cards || []).length ? `${o.cards.length}张牌` : '', o.keys ? `${o.keys}秘钥` : '', seg && seg.charge ? `${seg.charge.need}充能` : '', styleTxt].filter(Boolean).join('+');
     const vis = (scriptOf(ab) || {}).quietUse ? [grp.id] : grp.battle ? (g.battles.find(x => x.id === grp.battle) || {}).groups : [grp.id]; // quietUse：使用时不公示
     fx(g, { type: 'ability', unit: u.ref, name: ab.name }, vis || [grp.id]);
+    showAb(g, u, ab, vis || [], 'use', g.battles.find(x => x.id === grp.battle)); if (pubUse(ab)) pubAb(g, ab);
     log(g, `${unitLabel(g, u)} 使用【${ab.name}】${seg && seg.form ? '·' + seg.form : ''}${lvTag}${cost ? '（消耗 ' + cost + '）' : ''}${o.note ? '：' + o.note : ''}`, vis || [grp.id]);
     const data = { o, xv, ch0, styleCols, styleTxt, pickedRef: picked?.ref, load, weaving, potion, intrusion, interference };
     if (defer) return data;
@@ -4043,11 +4134,11 @@
     if (b) {
       const idx = b.order.indexOf(grp.id); const wasCur = idx === b.cur;
       if (idx >= 0) { b.order.splice(idx, 1); if (idx < b.cur) b.cur--; }
-      (b.leavers ||= []).push({ id: grp.id, name: grp.name, how: '消耗秘钥强制撤退', round: b.round });
+      (b.leavers ||= []).push({ id: grp.id, name: grp.name, how: '消耗秘钥强制撤退', round: b.round }); // 规则书只写了战术撤离会被看到方向，强制撤退不公开去向
       b.groups = b.groups.filter(id => id !== grp.id);
       grp.engaged = false; grp.battle = null;
       grp.loc = to;
-      log(g, `${grp.name} 使用秘钥强制撤退，离开了战斗`, b.groups.concat([grp.id]));
+      log(g, `${grp.name} 使用秘钥强制撤退，离开了战斗`, b.groups.concat([grp.id]), { own: [grp.id], pub: `${grp.name} 使用秘钥强制撤退，离开了战斗（去向不明）` });
       const live = b.groups.filter(id => G(g, id).alive);
       if (live.length < 2) finishBattle(g, b, `${grp.name} 消耗秘钥强制撤退`);
       else if (wasCur) { if (b.cur >= b.order.length) { b.cur = b.order.length - 1; endTurn(g, b); } else beginTurn(g, b); }
@@ -4243,7 +4334,8 @@
     const ph = g.phase;
     for (const k of (g.asks || []).slice()) { // 技能要AI做的选择
       const [gid, role] = k.unit.split(':'), grp = G(g, gid); if (!isBot(grp, role)) continue;
-      if (!tryAct(g, grp, role, { type: 'choose', id: k.id, pick: askDefault(g, k) })) g.asks = g.asks.filter(z => z !== k);
+      // 选不下去就不选，还不行就放弃这个选择，把停住的战斗接着往下推。出错时整局会退回出手前，g.asks 里已经不是 k 这个对象，要按编号删，不然会一直重试
+      if (!tryAct(g, grp, role, { type: 'choose', id: k.id, pick: askDefault(g, k) }, k.skip ? { type: 'choose', id: k.id, pick: [] } : null)) { g.asks = g.asks.filter(z => z.id !== k.id); askFlow(g); }
       return { gid, role, type: 'choose', battle: k.b };
     }
     // 残灵吸收完成：把最低的三项属性各升一级
@@ -4281,7 +4373,12 @@
       }
     }
     for (const grp of aliveGroups(g)) {
-      if (ph === 'prep') for (const k of ['s', 'u']) { const n = grp.pendingDiscard[k]; if (n && isBot(grp, k)) { const u = grp.units[k]; return tryAct(g, grp, k, { type: 'discardDown', unit: k, cards: u.hand.filter(id => !frozenOn(g, g.cards[id])).slice(-n) }) && { gid: grp.id, role: k, type: 'discard' }; } }
+      if (ph === 'prep' && !askOf(g, grp.id)) for (const k of ['s', 'u']) {
+        const n = grp.pendingDiscard[k]; if (!n || !isBot(grp, k)) continue;
+        const u = grp.units[k], d = cards => ({ type: 'discardDown', unit: k, cards });
+        if (!tryAct(g, grp, k, d(u.hand.filter(id => !frozenOn(g, g.cards[id])).slice(-n)), d(dumpPlan(g, u, (grp.mustDiscard || {})[k]).pick))) { delete grp.pendingDiscard[k]; maybeLeavePrep(g); } // 兜底：弃不掉就算了，不能停在这里
+        return { gid: grp.id, role: k, type: 'discard' };
+      }
       if (!groupBot(grp)) continue;
       if (askOf(g, grp.id)) continue;
       if ((grp.reward || []).length && ph !== 'over') {
@@ -4453,15 +4550,16 @@
         return passChain(g, battle, grp.id);
       case 'chainNegate': return negateFrame(battle, a.frameId);
       case 'discardDown': {
-        const k = a.unit; const need = grp.pendingDiscard[k];
+        const k = a.unit, need = grp.pendingDiscard[k], ids = a.cards || [];
         if (!need) throw new Error('不需要弃牌');
-        const u = grp.units[k];
-        if ((a.cards || []).length !== need) throw new Error(`需要弃 ${need} 张`);
-        if (a.cards.some(id => frozenOn(g, g.cards[id]))) throw new Error('[冻结]的牌不能弃置');
-        const cs = a.cards.map(id => Object.assign({}, g.cards[id])); a.cards.forEach(id => discardCard(u, id));
-        if (handOver(g, u) > 0) throw new Error('仍超过手牌上限，请弃置占用手牌上限的牌');
-        delete grp.pendingDiscard[k]; afterDump(g, u, a.cards, cs, null, null);
-        log(g, `弃置到手牌上限（${need}张）`, [grp.id]);
+        const u = grp.units[k], must = (grp.mustDiscard || {})[k] || 0;
+        if (ids.length > need || ids.length < Math.min(must, need)) throw new Error(`需要弃 ${need} 张`);
+        if (ids.some(id => frozenOn(g, g.cards[id]))) throw new Error('[冻结]的牌不能弃置');
+        const cs = ids.map(id => Object.assign({}, g.cards[id])); ids.forEach(id => discardCard(u, id));
+        // 一张占几格的牌，弃到不超过就行，不用凑够张数；剩下的都弃不了（或不占上限）也算完
+        if (handOver(g, u) > 0 && u.hand.some(id => !frozenOn(g, g.cards[id]) && cardOccupy(g, id, u) > 0)) throw new Error(ids.length < need ? `需要弃 ${need} 张` : '仍超过手牌上限，请弃置占用手牌上限的牌');
+        delete grp.pendingDiscard[k]; if (grp.mustDiscard) delete grp.mustDiscard[k]; afterDump(g, u, ids, cs, null, null);
+        log(g, `弃置到手牌上限（${ids.length}张）`, [grp.id]);
         maybeLeavePrep(g);
         return;
       }
@@ -4622,9 +4720,9 @@
             if (noLeave(g, grp)) throw new Error('能力写明战斗阶段你们不能离开当前地点'); if (fearStop(g, grp)) throw new Error(FEAR(g, grp));
             if (!adjMoves(g, grp.loc, grp).some(m => m.to === a.to) && !chainMoves(g, grp.loc, grp).includes(a.to)) throw new Error('战术撤离只能去相邻地点');
             { const shy = gflag(grp, 'hide'); if (shy) log(g, `${grp.name} 战术撤离了`, b.groups.filter(id => id !== grp.id)); log(g, `${grp.name} 战术撤离，往 ${a.to} 方向`, shy ? [grp.id] : b.groups); }
-            { const l0 = grp.loc; grp.loc = a.to; akashaSync(g); noteMove(g, grp, l0, 'retreat'); }
+            { const l0 = grp.loc; if (!gflag(grp, 'hide')) trail(g, b.groups, grp, l0, a.to, '撤离'); grp.loc = a.to; akashaSync(g); noteMove(g, grp, l0, 'retreat'); }
           }
-          p.retreat = a.to || '';
+          p.retreat = a.to || ''; if (!a.to) log(g, `${grp.name} 留在 ${grp.loc}，没有撤离`, b.groups);
         } else {
           if (a.pick != null) {
             const opt = p.offer.includes(a.pick) ? offerItem(g, a.pick) : null;
@@ -4890,6 +4988,7 @@
   function battleView(b, gid) {
     const v = clone({ ...b, chain: undefined });
     if (b.chain) v.chain = Chain.snapshot(b.chain, gid);
+    if (gid != null && v.summary && v.summary.groups) v.summary.groups.forEach(y => { if (y.id !== gid) for (const k of ['s', 'u']) if (y[k]) y[k] = { dead: y[k].dead }; }); // 别组剩多少HP保密
     return v;
   }
   function viewFor(g, gid, role) {
@@ -4918,10 +5017,12 @@
       if (o.id === gid) {
         const c = clone(o);
         // 据点：上限、占了几个、能不能据点移动、是不是任意地点牌都能建
-        c.sh = { cap: shCap(o), used: shCount(o), back: !gflag(o, 'noShMove'), any: !!gflag(o, 'locBuild') };
+        c.sh = { cap: shCap(o), used: shCount(o), back: !gflag(o, 'noShMove'), any: !!gflag(o, 'locBuild'), swap: [...new Set(o.strongholds)].filter(l => shAt(o, l).cap > 0), here: shAt(o, o.loc).out };
         // 同组的幻身和篡者互相看得到手牌（牌堆顺序不给，只给数量）
         if (role === 's' || role === 'u') {
           c.locHand = c.units.u.hand.filter(id => g.cards[id].kind === 'loc');
+          // 要弃牌时：w 能选的牌各占几格，pick 弃得最少的一种弃法
+          if (g.phase === 'prep') for (const k in o.pendingDiscard) { const d = dumpPlan(g, o.units[k], (o.mustDiscard || {})[k]); (c.drop ||= {})[k] = { over: d.over, must: d.must, pick: d.pick, w: Object.fromEntries(d.ok.map(id => [id, cardOccupy(g, id, o.units[k])])) }; }
           for (const k of ['s', 'u']) { const mu = c.units[k]; mu.deckCount = mu.deck.length; mu.handCount = mu.hand.length; mu.discardCount = mu.discard.length; mu.deck = mu.deck.slice().sort();
             mu.abilities.forEach((y, i) => { const ab = o.units[k].abilities[i], d = scriptOf(ab); if (d && d.x && !o.units[k].dead) y.xNow = d.x(scriptCtx(g, o.units[k], ab, 'x', liveBattle(g, o), {})); }); }
         }
@@ -4953,10 +5054,10 @@
     }
     v.strikes = (g.strikes || []).filter(s => s.groups.includes(gid)).map(s => clone(s)); // 战斗外的攻击（自己发起的或打到自己的）
     v.battles.concat(v.strikes).forEach(b => [b.pending, b.held].forEach(p => { const k = p && p.mask; if (!k) return; delete p.mask; if (p.srcGroup === gid) { p.maskOwn = k.base === '？' ? '对方看不到伤害' : `对方看到的伤害是${k.base}`; return; } p.base = k.base; p.bonus = k.bonus || 0; p.rawBonus = p.bonus; delete p.sc; })); // mask：对方看到的伤害是假的或看不到
-    v.cards = {}; vis.forEach(id => { const y = g.cards[id], st = cardSt(g, y); v.cards[id] = st ? Object.assign({}, y, { st }) : y; });
+    v.cards = {}; vis.forEach(id => { const y = g.cards[id], st = cardSt(g, y); v.cards[id] = st || y.id !== id ? Object.assign({}, y, { id }, st && { st }) : y; });
     v.decls = g.decls.filter(x => x.to === gid || x.from.includes(gid));
-    v.log = g.log.filter(l => l.vis === 'all' || (Array.isArray(l.vis) && l.vis.includes(gid))).slice(-300);
-    v.fx = (g.fx || []).filter(e => e.vis === 'all' || (Array.isArray(e.vis) && e.vis.includes(gid)));
+    v.log = g.log.filter(l => l.vis === 'all' || (Array.isArray(l.vis) && l.vis.includes(gid))).slice(-300).map(l => { if (l.pub == null) return l; const { pub, own, ...z } = l; return own.includes(gid) ? z : Object.assign(z, { text: pub }); });
+    v.fx = (g.fx || []).filter(e => e.vis === 'all' || (Array.isArray(e.vis) && e.vis.includes(gid))).map(e => { if (e.type !== 'hit' || e.unit.split(':')[0] === gid) return e; const { hp, hpMax, ...z } = e; return z; });
     v.fxSeq = g.fxSeq || 0;
     // 能力替换的两个候选
     v.offers = {};

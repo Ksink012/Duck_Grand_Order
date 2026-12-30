@@ -53,6 +53,7 @@ export type BattleEventType =
   | 'ATTACK_MISS'
   | 'UNIT_DYING'
   | 'UNIT_DEFEATED'
+  | 'KILL'
   | 'KEY_USED'
   | 'ASK_OPEN'
   | 'BATTLE_END'
@@ -158,6 +159,34 @@ export interface UnitView {
   [key: string]: any;
 }
 
+/** 别的组在我面前展示过的能力，记在我方身上。u 是谁的（空：公屏展示，不知道是谁的） */
+export interface SeenAbility {
+  id: string;
+  u: string;
+  name: string;
+  type?: string;
+  body: string;
+  /** 展示过几次、最近一次在第几回合 */
+  n: number;
+  r: number;
+  /** 使用 · 触发 · 公屏展示 */
+  how: 'use' | 'on' | 'pub';
+  /** 最近一次的时点：回合/战斗/战斗轮/行动顺位 */
+  k: string;
+  /** 越大越新 */
+  q: number;
+}
+
+/** 看到别的组往哪走了 */
+export interface Trail {
+  r: number;
+  id: string;
+  name: string;
+  from: string;
+  to: string;
+  how: string;
+}
+
 export interface GroupView {
   id: string;
   name: string;
@@ -173,13 +202,18 @@ export interface GroupView {
   submitted?: Record<string, any> | null;
   encounter?: { others: string[]; forced?: string[]; decided?: boolean; targets?: string[] } | null;
   pendingDiscard?: Record<string, number>;
+  /** 要弃牌时：over 超出几格 · must 至少弃几张 · w 能选的牌各占几格 · pick 弃得最少的一种弃法 */
+  drop?: Record<string, { over: number; must: number; pick: string[]; w: Record<string, number> }>;
   intel?: Array<{ r: number; s: number; loc: string; text?: string; [key: string]: any }>;
   prizeOffer?: { loc: string; offer: string[] } | null;
   locHand?: string[];
   strongholds?: string[];
   /** 侦查到的别组据点，键是「组id@地点」 */
   known?: Record<string, boolean>;
-  sh?: { cap: number; used: number; back: boolean; any: boolean };
+  /** swap：满了时能腾出来的据点 · here：当前地点有几处自己的据点能拆 */
+  sh?: { cap: number; used: number; back: boolean; any: boolean; swap?: string[]; here?: number };
+  saw?: SeenAbility[];
+  trail?: Trail[];
   art?: string[];
   reveal?: Record<string, any>;
   revealed?: Array<{ id: string; name: string; kind: string; color: string; owner: string }>;
@@ -217,15 +251,19 @@ export interface PendingAttackView {
 }
 
 export interface BattlePostView {
-  retreat: string | null;
+  /** null 还没决定 · 空字符串 留在原地 · 没有这一项 去向不明 */
+  retreat?: string | null;
   replaced: string | number | null;
   offer: string[];
   [key: string]: any;
 }
 
 export interface BattleLeaver {
-  group: string;
+  id?: string;
+  group?: string;
   name?: string;
+  /** 看得到往哪走才有 */
+  to?: string;
   why?: string;
   [key: string]: any;
 }
@@ -278,6 +316,10 @@ export interface AskView {
   b?: string;
   options?: Array<{ id?: string; value?: any; label: string; desc?: string; cardId?: string; [key: string]: any }>;
   cards?: string[];
+  /** 能力正文 */
+  body?: string;
+  /** 别的组的能力要我选时才有：是谁的（空：不能说是谁的） */
+  from?: string;
   [key: string]: any;
 }
 

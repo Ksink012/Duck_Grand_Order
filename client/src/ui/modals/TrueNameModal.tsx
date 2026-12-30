@@ -1,9 +1,11 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { useState } from 'react'
-import type { GameView, GroupView } from '../../protocol/types'
+import type { GameView, GroupView, SeenAbility } from '../../protocol/types'
 import { useInteractionStore as ui } from '../../stores/interaction'
 import { colorLabel, findMyGroup } from '../common/uiHelpers'
 import { zh } from '../common/labels'
+import { seenAbilities } from '../common/abilityBook'
+import { SeenList } from '../battle/FoeAbilities'
 import { Modal, send } from '../common/Controls'
 
 type Guess = { ok?: boolean; name?: string; wrong?: string[] }
@@ -13,7 +15,7 @@ type Reveal = {
   attrs: Array<{ k: string; n: string; d: string; lv: string; v: number }>
   tactic: Record<'r' | 'g' | 'b', number>
 }
-function Foe({ o, tn, index }: { index: number; o: GroupView; tn?: Guess }) {
+function Foe({ o, tn, index, shown }: { index: number; o: GroupView; tn?: Guess; shown: SeenAbility[] }) {
   const reduce = useReducedMotion()
   const [name, setName] = useState('')
   const [sure, setSure] = useState(false)
@@ -91,18 +93,26 @@ function Foe({ o, tn, index }: { index: number; o: GroupView; tn?: Guess }) {
       {!!o.revealed?.length && (
         <div className="foe-chips">已展示{o.revealed.map((c, i) => <span key={i}>{zh(c.name)}</span>)}</div>
       )}
+      {!!shown.length && (
+        <details className="foe-shown">
+          <summary>展示过的能力 · {shown.length}</summary>
+          <SeenList list={shown} />
+        </details>
+      )}
     </motion.article>
   )
 }
 export function TrueNameModal({ v }: { v: GameView }) {
   const me = findMyGroup(v)!
+  const seen = seenAbilities(v)
   return (
     <Modal title="真名看破" side close={() => ui.getState().setTrueNameOpen(false)}>
       <small>猜错可以再猜。猜中后能一直看到对方从者的属性和战术牌分布。</small>
       {v.groups
         .filter((o) => o.id !== me.id)
         .map((o, index) => (
-          <Foe index={index} key={o.id} o={o} tn={(me.tn as Record<string, Guess> | undefined)?.[o.id]} />
+          <Foe index={index} key={o.id} o={o} tn={(me.tn as Record<string, Guess> | undefined)?.[o.id]}
+            shown={seen.filter((x) => x.u.split(':')[0] === o.id)} />
         ))}
     </Modal>
   )

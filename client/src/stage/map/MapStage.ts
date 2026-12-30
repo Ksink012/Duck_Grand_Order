@@ -265,9 +265,10 @@ export class MapStage {
 
   private syncBanners({ own, foe }: NonNullable<Highlights['strongholds']>) {
     const seen = new Set<string>()
-    const add = (id: string, mine: boolean) => {
+    // 同一地点不止一处，就并排多挂几面
+    const add = (id: string, mine: boolean, nth: number) => {
       const place = this.places.find(p => p.id === id)
-      const key = (mine ? 'own/' : 'foe/') + id
+      const key = (mine ? 'own/' : 'foe/') + nth + '/' + id
       if (!place || seen.has(key)) return
       seen.add(key)
       if (this.banners.has(key)) return
@@ -281,13 +282,13 @@ export class MapStage {
       // 自己的挂左上角，别组的挂左下角；地名写在图里的地图往外挪，别压住字
       const out = this.theme.inset ? 0.42 : 0.1
       banner.position.copy(place.picture.position).add(new T.Vector3(
-        (-w / 2 + bannerSize.w * size * (this.theme.inset ? 0.42 : 0)) * scale,
+        (-w / 2 + bannerSize.w * size * ((this.theme.inset ? 0.42 : 0) + nth * 0.86)) * scale,
         (mine ? 1 : -1) * (h / 2 - bannerSize.h * size * out) * scale, 0.085))
       this.banners.set(key, banner)
       this.group.add(banner)
     }
-    own.forEach(id => add(id, true))
-    foe.forEach(id => add(id, false))
+    own.forEach((id, i) => add(id, true, own.slice(0, i).filter(x => x === id).length))
+    foe.forEach((id, i) => add(id, false, foe.slice(0, i).filter(x => x === id).length))
     for (const [key, banner] of this.banners) if (!seen.has(key)) {
       this.group.remove(banner)
       banner.geometry.dispose()

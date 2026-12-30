@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { zh } from '../common/labels'
 import type { AskView, CardView, GameView } from '../../protocol/types'
 import { toggle, unitName } from '../common/uiHelpers'
+import { RuleText } from '../common/RuleText'
 import { Modal, Cards, send } from '../common/Controls'
 export function AskModal({ v, ask: a }: { v: GameView; ask: AskView }) {
   const [picked, set] = useState<string[]>([])
@@ -36,12 +37,18 @@ export function AskModal({ v, ask: a }: { v: GameView; ask: AskView }) {
       <div>
         {unitName(v, a.unit)} · {zh(a.text || a.desc)}
       </div>
-      {(a.orig || a.body) && (
+      {/* 对手的能力要我选：正文直接摆出来，不用再点开 */}
+      {(a.orig || a.body) && (a.from !== undefined ? (
+        <div className="ask-source">
+          <b>{a.from ? unitName(v, a.from) + ' 的能力' : '别的组的能力'}</b>
+          <p className="rule-text"><RuleText text={a.orig || a.body} /></p>
+        </div>
+      ) : (
         <details>
           <summary>查看技能原文</summary>
-          <p>{zh(a.orig || a.body)}</p>
+          <p className="rule-text"><RuleText text={a.orig || a.body} /></p>
         </details>
-      )}
+      ))}
       {form ? (
         form.map((f, i) => (
           <label key={i}>

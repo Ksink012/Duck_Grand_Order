@@ -394,7 +394,7 @@ const T = {
   '梦见': () => { const x = A('梦见'), top = x.es.deck.slice(0, 3); x.prep(); x.use(); x.ans(x.es.ref); eq(Gm.viewFor(x.g, 'g0', 's').asks[0].cards.length, 3); x.ans([top[1]]); assert.ok(x.es.discard.includes(top[1]) && !x.es.deck.includes(top[1])); assert.ok(x.g.cards[top[0]].rv && x.g.cards[top[2]].rv); },
   '转任盾位': () => { const x = A('转任盾位'); x.use(); x.ans(x.u.ref); eq(x.u.ac, 16); eq(x.s.ac, 0); assert.throws(() => x.use(), /每局只能/); },
   '因果纺织': () => { const x = A('因果纺织'); x.give(x.s, 'b'); x.s.extraMp = 4; x.hit('r'); x.none(); x.s.extraMp = 2; x.s.mp = 5; x.s.hand = []; x.b.actionsLeft = 5; x.atk('b', { by: 'u' }); x.ans('y'); x.take(); eq(x.s.hand.length, 4); eq(x.s.extraMp, 0); eq(x.ab(x.s).cdLeft, 4); },
-  '阿尔托塔斯连续体': () => { const f = (p, r) => { const x = A('阿尔托塔斯连续体'); if (r) x.A.battleRound = 0; x.endRound(); if (r) return x.none(); eq(x.g.phase, 'prep'); x.ans(p); eq(x.g.phase, 'action'); return [x.s.hp, x.s.extraMp].join(); }; eq(f('h'), '34,0'); eq(f('m'), '30,1'); f('h', 1); },
+  '阿尔托塔斯连续体': () => { const f = (p, r) => { const x = A('阿尔托塔斯连续体'); if (r) x.A.battleRound = 0; x.B.loc = '胃袋'; x.endRound(); if (r) return x.none(); eq(x.g.phase, 'prep'); x.ans(p); eq(x.g.phase, 'action'); return [x.s.hp, x.s.extraMp].join(); }; eq(f('h'), '34,0'); eq(f('m'), '30,1'); f('h', 1); },
   '晦暗苏生': () => { const x = A('晦暗苏生'); x.s.statuses = { 蝎毒: { n: 2, exp: [] } }; x.nextTurn(); x.none(); eq(x.s.statuses.蝎毒.n, 1); eq(x.s.hp, 28); x.s.statuses = { 蝎毒: { n: 2, exp: [] }, 灼烧: { n: 1, exp: [] } }; const r = x.b.round; x.nextTurn(); eq(x.b.round, r, '没选完不进下一轮'); x.ans('蝎毒'); eq(x.b.round, r + 1); eq(x.s.statuses.蝎毒.n, 1); eq(x.s.hp, 26); },
   '心流强度论': () => { const x = A(['心流强度论', { name: '甲' }]); assert.ok(x.ab(x.s).cdLeft > 0); x.ab(x.s).cdLeft = 0; x.use(); x.ans(x.ab(x.s, 1).id); eq(x.s.abilities.length, 1); eq(x.s.dmg, 7); eq(x.s.mp, 1); },
   '晨之云雀': () => { const x = A(['晨之云雀', '重振旗鼓']), b = x.ab(x.s, 1); assert.throws(() => x.use({ mp: 2 }), /没有处于CD/); b.cdLeft = 3; x.use({ mp: 2 }); eq(b.cdLeft, 1); b.cdLeft = 0; x.use({ abilityId: b.id, mp: 1 }); eq(b.cdLeft, 5); b.cdLeft = 0; x.use({ abilityId: b.id, mp: 1 }); eq(b.cdLeft, 4); },
@@ -549,14 +549,14 @@ const T = {
   '“幸福”的巧克力派': () => { const x = A('“幸福”的巧克力派'); x.s.hp = 10; x.free({ seg: x.seg() }); eq(x.s.hp, 22); eq(x.s.hand.length, 3); assert.ok(x.s.hand.every(id => x.g.cards[id].color === 'rainbow' && x.g.cards[id].shieldR === x.g.round));
     assert.throws(() => x.free({ seg: x.seg() }), /限一次/); const l = x.s.hand.slice(); x.endRound(); assert.ok(l.every(id => x.g.cards[id].color === 'r')); },
   '草帽下的一吻': () => { const x = A('草帽下的一吻'); x.u.hp = 5; x.free({ seg: x.seg() }); eq(x.u.hp, 35); eq(x.u.hand.length, 7); assert.ok(x.u.hand.every(id => x.g.cards[id].color === 'rainbow' && x.g.cards[id].shieldR === x.g.round)); eq(x.s.hand.length, 0); },
-  '“我所奢求的明日”': () => { const x = A('“我所奢求的明日”'); x.es.hp = 35; x.eu.hp = 20; x.u.hp = 25; x.free({ seg: x.seg(), mp: 1 }); eq(x.es.hp, 31); eq(x.s.hp, 30); assert.ok(x.g.log.some(l => l.vis === 'all' && l.text.includes('35') && l.text.includes('20')));
-    const y = A('“我所奢求的明日”'); y.s.hp = 38; y.free({ seg: y.seg(), mp: 1 }); eq(y.s.hp, 34); assert.ok(y.g.log.some(l => l.vis === 'all' && l.text.includes('HP最多的角色造成了'))); },
+  '“我所奢求的明日”': () => { const x = A('“我所奢求的明日”'); x.es.hp = 35; x.eu.hp = 20; x.u.hp = 25; x.free({ seg: x.seg(), mp: 1 }); eq(x.es.hp, 31); eq(x.s.hp, 30); assert.ok(x.g.log.some(l => String(l.vis) === 'g0,g1' && l.text.includes('35') && l.text.includes('20')));
+    const y = A('“我所奢求的明日”'); y.s.hp = 38; y.free({ seg: y.seg(), mp: 1 }); eq(y.s.hp, 34); assert.ok(y.g.log.some(l => String(l.vis) === 'g0,g1' && l.text.includes('HP最多的角色造成了'))); },
   '应战准备': () => { const x = A('应战准备'), sh = () => x.s.hand.filter(id => x.g.cards[id].shieldR === x.g.round).length; x.prep(); eq(sh(), 0); x.endRound(); x.prep(); eq(sh(), 3); x.endRound(); x.endRound(); x.prep(); eq(sh(), 0); },
   '永冻症': () => { const x = A('永冻症'); const id = x.give(x.es, 'r'); x.hit('b'); assert.ok(!x.g.cards[id].shieldR); x.prep(); x.again(); x.hit('b'); eq(x.g.cards[id].shieldR, x.g.round); x.hit('r'); assert.ok(!x.g.cards[id].frozenR); x.hit('b'); eq(x.g.cards[id].frozenR, x.g.round);
     x.atk('r'); assert.throws(() => Gm.act(x.g, { group: 'g1', role: 's' }, { type: 'respond', unit: 's', cards: [id], declared: ['r'] }), /冻结/); },
   '召唤寒潮': () => { const x = A('召唤寒潮'), l = [x.es, x.eu, x.u].map(t => x.give(t, 'r')); x.nextTurn(); assert.ok(l.every(id => !x.g.cards[id].shieldR)); x.g.akasha.loc = x.A.loc; x.nextTurn(); assert.ok(l.every(id => x.g.cards[id].shieldR === x.g.round));
     x.nextTurn(); assert.ok(l.every(id => x.g.cards[id].frozenR === x.g.round)); eq(x.s.hand.length, 0); },
-  '流光照万古': () => { const x = A('流光照万古'), lc = l => x.give(x.eu, 'r', 'loc', { loc: l }), a = lc('医院'), b = lc('时雨台'), mine = x.give(x.u, 'r', 'loc', { loc: '医院' }); x.g.asks = []; x.eu.handLimit = x.u.handLimit = 5; x.endRound(); eq(x.g.phase, 'action'); x.ans(['医院', '胃袋', '海底']);
+  '流光照万古': () => { const x = A('流光照万古'), lc = l => x.give(x.eu, 'r', 'loc', { loc: l }), a = lc('医院'), b = lc('时雨台'), mine = x.give(x.u, 'r', 'loc', { loc: '医院' }); x.g.asks = []; x.eu.handLimit = x.u.handLimit = 5; x.B.loc = '胃袋'; x.endRound(); eq(x.g.phase, 'action'); x.ans(['医院', '胃袋', '海底']);
     eq(x.g.cards[a].frozenR, x.g.round); eq(x.g.cards[a].tempR, x.g.round); assert.ok(!x.g.cards[b].frozenR && !x.g.cards[mine].frozenR); eq(x.ab(x.s).cdLeft, 3); eq(Gm.viewFor(x.g, 'g1', 'u').cards[a].st.join(), '临时,冻结');
     assert.throws(() => Gm.act(x.g, { group: 'g1', role: 'u' }, { type: 'submit', action: { kind: 'move', mode: 'card', card: a, to: '医院' } }), /冻结/); x.endRound(); assert.ok(x.eu.discard.includes(a) && x.eu.hand.includes(b)); },
   '折朽': () => { const x = A('折朽'); x.s.hand = [1, 2, 3, 4].map(i => x.mk('r', 'token', { name: '牌' + i })); x.fight(); eq(x.s.hand.length, 6); const nw = x.s.hand.slice(4); assert.ok(nw.every(id => { const y = x.g.cards[id]; return y.temp && y.erase && y.shield; }));
@@ -2296,6 +2296,120 @@ console.log(`✓ ${Object.keys(T).length} 条技能行为用例全部通过`);
   const hand = [];
   for (const c of Object.values(seed.cards)) { const r = AN.analyze(c.name, c.body); if (r.script || r.stat.gm) continue; const auto = p => p.evt || p.trig || p.empty || (!p.when && !p.gm.length && p.fx.length && p.fx.every(e => e.k === 'stat')); if (r.segs.some(s => s.passive && s.parts.some(p => !auto(p))) || r.statuses.some(z => !z.auto)) hand.push(c.name); }
   assert.deepStrictEqual(hand, [], '这些能力读懂了，但要手动点触发'); console.log('✓ 没有脚本的能力也都会自己触发');
+}
+{ // 逃离后的限制期间不能用牌：要付牌的选择不能弹出来，弹了付不掉又关不掉，整场就停在那里
+  const loc = (x, t, l, color = 'none') => x.give(t, color, 'loc', { loc: l, name: l }), id = 'fufk7n';
+  // 对方逃离过：不问要不要付牌，直接按付不出来算
+  const tomb = () => { const x = A('空棺之槌'); loc(x, x.u, x.A.loc); x.give(x.es, 'r'); x.give(x.es, 'g'); return x; };
+  { const x = tomb(); x.use({}); eq(x.g.asks.length, 1); const y = tomb(); y.B.noCardsUntil = y.g.round; y.use({}); y.none(); eq(y.es.hp, 26); eq(y.es.hand.length, 2); eq(y.hit('r'), 6); }
+  { const go = f => { const x = A('王之财宝（Gate of Babylon）'); x.give(x.es, 'none'); x.give(x.es, 'none'); if (f) x.B.noCardsUntil = x.g.round; x.use({ x: 1, mp: 1 }); x.atk('r'); return x; }; eq(go().g.asks.length, 1); const y = go(1); y.none(); eq(y.b.pending, null); eq(y.es.hp, 26); eq(y.es.hand.length, 2); }
+  { const go = f => { const x = A('嘉禾盈仓'); x.go(); x.give(x.s, 'r'); x.give(x.s, 'g'); if (f) x.A.noCardsUntil = x.g.round; x.use({}); x.ans(x.s.ref); return x; }; eq(go().g.asks.length, 1); go(1).none(); }
+  // 自己组逃离过：用的时候就说明原因，不进冷却，也不留下关不掉的选择
+  const own = (n, ready, o = {}, f = A) => { const go = z => { const x = f(n); x.s.mp = x.u.mp = 8; x.ab(x.s).cdLeft = 0; ready(x); if (z) x.A.noCardsUntil = x.g.round; return x; }, run = x => (f === F ? x.useAp(o) : x.use(o)), a = go(), b = go(1), h = b.u.hand.length; run(a); assert.throws(() => run(b), /逃离后的限制期间/, n); eq(b.ab(b.s).cdLeft, 0, n); eq(b.A.ap, go().A.ap, n); b.none(); eq(b.u.hand.length, h, n); };
+  const cards = n => x => { for (let i = 0; i < n; i++) x.give(x.u, 'r'); }, locs = x => { for (const l of [x.A.loc, x.C.loc, NODES.find(n => n !== x.A.loc && n !== x.C.loc)]) loc(x, x.u, l); };
+  own('天生的冷血者', cards(3)); own('好用的松鼠', cards(4)); own('“没错，我就在电车上”', cards(3)); own('空棺之槌', locs); own('血霭遮月', locs, { hp: 3 }); own('业已无法抵达的理想乡', locs, { mp: 3 }); own('囚笼之果', locs, { mp: 1 }, F);
+  { const go = f => { const x = F('瞒天过海的设局者'); locs(x); if (f) x.A.noCardsUntil = x.g.round; return x; }, sw = x => x.step({ kind: 'ability', unit: 's', abilityId: x.ab(x.s).id, seg: 2 }), x = go(), y = go(1); sw(x); eq(x.g.asks.length, 1); assert.throws(() => sw(y), /逃离后的限制期间/); y.none(); }
+  { const go = f => { const x = F('跨越空间的死神'); x.give(x.u, 'r'); if (f) x.A.noCardsUntil = x.g.round; x.step({ kind: 'scout', target: '胃袋' }); return x; }; eq(go().g.asks.length, 1); go(1).none(); }
+  { // 万一还有选不下去的：电脑要放弃这个选择，不能一直重试
+    const def = SC.get('空棺之槌#' + id), keep = def.then.b; def.then.b = () => { throw new Error('付不了'); };
+    try { const x = tomb(); x.g.headless = false; x.B.bot = { s: true, u: true }; for (const c of ['r', 'g', 'b']) x.give(x.es, c); x.use({}); let n = 0; while ((x.g.asks || []).length && n++ < 9) Gm.botAct(x.g); assert.ok(n < 9, '电脑一直在重试'); x.endTurn(); eq(x.b.cur, 1); } finally { def.then.b = keep; }
+  }
+  console.log('✓ 逃离后的限制期间：不会弹出付不掉的选择；电脑选不下去会放弃，不会卡住整场');
+}
+{ // 试玩反馈（据点、战报、对手的能力、撤离方向、击杀奖励、射击、打完宣战）
+  const view = (x, id = 'g0', role = 's') => Gm.viewFor(x.g, id, role), has = (x, id, re) => view(x, id).log.some(l => re.test(l.text));
+  const card = (x, loc = x.A.loc) => x.give(x.u, 'none', 'loc', { loc, name: loc });
+  { // 同一地点能建两处；满了要先拆一处，同一地点的也能拆；别组侦查看得到几处，一次全拆
+    const x = F([]), loc = x.A.loc, [a, b, c] = [card(x), card(x), card(x)];
+    x.step({ kind: 'build', card: a }); x.step({ kind: 'build', card: b }); eq(x.A.strongholds.join(), [loc, loc].join()); assert.ok(has(x, 'g0', /第2处据点/));
+    const sh = view(x).groups[0].sh; eq([sh.used, sh.cap, sh.here, sh.swap.join()].join('|'), `2|2|2|${loc}`);
+    assert.throws(() => x.step({ kind: 'build', card: c }), /据点已满/); x.step({ kind: 'build', card: c, remove: loc }); eq(x.A.strongholds.length, 2);
+    const y = F([]), at = y.B.loc; y.B.strongholds = [at, at]; y.B.loc = '循环走廊'; y.step({ kind: 'scout', target: at }); eq(view(y).groups[0].intel.at(-1).strongholds[0].n, 2);
+    y.A.loc = at; y.step({ kind: 'destroy' }); eq(y.B.strongholds.length, 0); assert.ok(has(y, 'g1', /2处据点被拆除/));
+  }
+  { // 拆据点：自己的也能拆；也可以只拆指定的那几家
+    const go = targets => { const x = F([]), l = x.A.loc; x.A.strongholds = [l]; x.B.strongholds = [l]; x.A.known['g1@' + l] = true; x.step({ kind: 'destroy', targets }); return [x.A.strongholds.length, x.B.strongholds.length].join(); };
+    eq(go(), '0,0'); eq(go(['g1']), '1,0'); eq(go(['g0']), '0,1'); eq(go(['g0', 'g1']), '0,0');
+    const x = F([]); assert.throws(() => x.step({ kind: 'destroy', targets: ['g0'] }), /这里没有你们的据点/); x.A.strongholds = [x.A.loc]; x.step({ kind: 'destroy' }); eq(x.A.strongholds.length, 0); assert.ok(has(x, 'g0', /拆除了 .+ 的 1 个据点（自己）/));
+  }
+  { // 战报：别组剩多少HP不写；别的地点发生的事不写；谁杀的只有在场的人知道
+    const x = A([]); x.hit('r'); assert.ok(has(x, 'g1', /HP 2\d\/40/)); assert.ok(has(x, 'g0', /受到/)); assert.ok(!has(x, 'g0', /HP \d+\/\d+/)); assert.ok(!has(x, 'g2', /受到/)); assert.ok(!JSON.stringify(view(x).fx).includes('hpMax":40,"unit":"g1') && view(x).fx.filter(e => e.type === 'hit').every(e => e.hp === undefined));
+    KO(x); assert.ok(has(x, 'g1', /击杀者：A/)); assert.ok(has(x, 'g2', /死亡/) && !has(x, 'g2', /击杀者/));
+  }
+  { // 对手的能力：用过、触发过的，同场的人随时能查正文；不在场的、写明保密的不行
+    const x = A('空棺之槌'); card(x); x.use({}); const s = view(x, 'g1').groups[1].saw; eq(s.length, 1); eq(s[0].name, '空棺之槌'); eq(s[0].u, x.s.ref); eq(s[0].how, 'use'); assert.ok(s[0].body.length > 20);
+    assert.ok(!view(x, 'g2').groups[2].saw); assert.ok(!view(x).groups[0].saw); assert.ok(!('saw' in view(x, 'g1').groups[0]) && !('saw' in view(x, 'g2').groups[1]), '别组看过什么不外传');
+  }
+  { // 撤离：战斗打完、打到一半走，同场的人都看得到方向；气息遮断和秘钥强制撤退不说
+    const go = f => { const x = A([]); f && f(x); x.over(); const to = Gm.adjMoves(x.g, x.B.loc, x.B)[0].to, from = x.B.loc; Gm.act(x.g, { group: 'g1', role: 's' }, { type: 'retreat', to }); return [x, from, to]; };
+    const [x, from, to] = go(); eq(view(x).battles[0].post.g1.retreat, to); eq(JSON.stringify(view(x).groups[0].trail), JSON.stringify([{ r: x.g.round, id: 'g1', name: 'B', from, to, how: '撤离' }])); assert.ok(!view(x, 'g2').groups[2].trail);
+    assert.ok(has(x, 'g0', new RegExp(`B.*${to}`)));
+    const z = A([]); z.b.round = 3; z.eu.keys = 1; Gm.act(z.g, { group: 'g1', role: 'u' }, { type: 'useKey', use: 'move', to: view(z, 'g1', 'u').keyDests[0] }); assert.ok(has(z, 'g0', /去向不明/)); assert.ok(!view(z).groups[0].trail); assert.ok(!('to' in z.b.summary.leavers[0]));
+  }
+  { // 逃离：弃掉的地点牌和去向是公开的，但只有当前地点的组知道
+    const x = F([]), D = x.g.groups[3]; x.B.loc = D.loc = x.A.loc; for (const l of ['旋转木马', '深渊']) x.give(x.eu, 'none', 'loc', { loc: l, name: l });
+    x.step(PASS, PASS); x.dec(0, ['g1']); x.dec(1, []); x.dec(3, []); eq(x.g.phase, 'answer'); Gm.act(x.g, { group: 'g1', role: 's' }, { type: 'answer', choice: 'flee', to: '旋转木马' }); eq(x.B.loc, '旋转木马');
+    for (const id of ['g0', 'g3']) { assert.ok(has(x, id, /B 逃离时弃置了 2 张地点牌（旋转木马、深渊）/)); assert.ok(has(x, id, /B 逃往 旋转木马/)); eq(view(x, id).groups[+id[1]].trail[0].how, '逃离'); }
+    assert.ok(!has(x, 'g2', /逃离|逃往/)); assert.ok(!view(x, 'g2').groups[2].trail);
+  }
+  { // 只杀从者就有击杀奖励，马上能领；别的组不知道
+    const x = A([]); KO(x); eq(x.eu.dead, true); eq(x.A.kills, 1); assert.ok(x.A.reward); assert.ok(has(x, 'g0', /现在就能领取击杀奖励/));
+    const ev = id => view(x, id).events.filter(e => e.type === 'KILL').length; eq(ev('g0'), 1); eq(ev('g1'), 0); eq(ev('g2'), 0);
+  }
+  { // 射击：目标在同一个行动点里走开了也射得到
+    const x = F('远距射击'); x.give(x.s, 'g'); x.step({ kind: 'scout', target: '胃袋' }, mv('循环走廊')); eq(x.B.loc, '循环走廊'); eq(x.g.asks.length, 1); const hp = x.es.hp; x.ans(1); x.takeAp(); assert.ok(x.es.hp < hp, '射中了');
+  }
+  { // 打完都不走：下回合一开始就算遭遇，可以直接宣战
+    const next = (ab, go) => { // 打完，都不走（go：B 撤到一个没人的地方），进入下一回合
+      const x = A(ab); while ((x.g.asks || []).length) x.ans([]); x.over(); const to = go ? Gm.adjMoves(x.g, x.B.loc, x.B).map(m => m.to).find(l => !x.g.groups.some(y => y.loc === l)) : ''; for (const id of ['g0', 'g1']) { Gm.act(x.g, { group: id, role: 's' }, { type: 'retreat', to: id === 'g1' ? to : '' }); if (x.b.post[id].replaced === null) Gm.act(x.g, { group: id, role: 's' }, { type: 'replace', pick: null }); }
+      Gm.act(x.g, { gm: true }, { type: 'advance' }); x.g.groups.forEach(y => { for (const k in y.pendingDiscard) { const u = y.units[k]; Gm.act(x.g, { group: y.id, role: k }, { type: 'discardDown', unit: k, cards: u.hand.slice(0, y.pendingDiscard[k]) }); } }); return x;
+    };
+    const x = next([]); assert.ok(has(x, 'g0', /B 留在/));
+    eq(x.g.phase, 'encounter'); eq(x.g.step, 0); assert.ok(x.A.encounter && x.B.encounter); x.dec(0, ['g1']); x.dec(1, []); eq(x.g.phase, 'answer'); eq(x.g.decls[0].to + x.g.decls[0].from, 'g1g0');
+    // 行动阶段开始时有人还在做选择：碰上了的等选完再判定；没碰上的不耽误其他组交行动
+    const pass = y => Gm.act(y.g, { group: 'g1', role: 's' }, { type: 'submit', action: PASS });
+    const y = next('千里眼'); eq(y.g.phase, 'action'); eq(y.g.asks.length, 1); assert.throws(() => pass(y), /等其他组做完选择/); y.ans([]); eq(y.g.phase, 'encounter'); eq(y.g.step, 0);
+    const z = next('千里眼', 1); assert.notEqual(z.B.loc, z.A.loc); eq(z.g.phase, 'action'); eq(z.g.asks.length, 1); pass(z); assert.ok(z.B.submitted); z.ans([]); eq(z.g.phase, 'action'); eq(z.g.step, 1);
+  }
+  console.log('✓ 试玩反馈：同地两处据点、拆自己的据点、战报只写看得到的、对手能力可查、撤离方向、只杀从者有奖励、射移动中的目标、打完不走能宣战');
+}
+// 不能停在那里等一件做不到的事
+{
+  const view = (x, id = 'g0', role = 's') => Gm.viewFor(x.g, id, role), has = (x, id, re) => view(x, id).log.some(l => re.test(l.text));
+  { // 弃到手牌上限：不占上限的不算数，冻结的弃不了；电脑弃不掉也不会停住；一张占3格的黑牌弃一张就够
+    const go = (f, bot, ab = []) => { const x = A(ab); x.s.handLimit = 2; x.s.deck = []; x.s.noPrepDraw = 1; f(x, (c, z) => x.give(x.s, c, 'base', z), x.g.round + 1); if (bot) x.A.bot = { s: true, u: true }; x.endRound(); return x; };
+    const need = x => (x.A.pendingDiscard || {}).s || 0, drop = (x, l) => Gm.act(x.g, { group: 'g0', role: 's' }, { type: 'discardDown', unit: 's', cards: l }), my = x => Gm.viewFor(x.g, 'g0', 's').groups[0].drop.s;
+    const shield = (x, give, r) => { ['r', 'g', 'b', 'r'].forEach(c => give(c)); ['r', 'g', 'b'].forEach(c => give(c, { shieldR: r })); };
+    const p = go(shield); eq(p.g.phase, 'prep'); eq(need(p), 2); eq(Object.keys(my(p).w).length, 4); eq(my(p).pick.length, 2); assert.throws(() => drop(p, p.s.hand.slice(-2)), /手牌上限/); assert.throws(() => drop(p, p.s.hand.slice(0, 1)), /需要弃 2 张/); drop(p, my(p).pick); eq(need(p), 0); eq(p.s.hand.length, 5);
+    const q = go(shield, true); Gm.botAct(q.g); eq(need(q), 0); eq(q.s.hand.length, 5);
+    const ice = (x, give, r) => { give('g'); ['r', 'r', 'r', 'r'].forEach(c => give(c, { frozenR: r })); };
+    const z = go(ice); eq(need(z), 1, '只有1张能弃'); drop(z, my(z).pick); eq(need(z), 0); eq(z.s.hand.length, 4); const w = go((x, give, r) => ['r', 'r', 'r', 'r'].forEach(c => give(c, { frozenR: r }))); eq(need(w), 0, '全冻结：不用弃');
+    const k = go((x, give) => { give('r'); give('black'); }); eq(need(k), 2); eq(my(k).pick.length, 1); const bl = k.s.hand[1]; assert.throws(() => drop(k, [k.s.hand[0]]), /需要弃 2 张/); drop(k, [bl]); eq(need(k), 0); eq(k.s.hand.length, 1);
+    const m = go((x, give) => ['r', 'r', 'g'].forEach(c => give(c)), false, '选牌'); eq(need(m), 3, '写明要弃几张的，弃够为止'); assert.throws(() => drop(m, m.s.hand.slice(0, 1)), /需要弃 3 张/);
+    // 等着弃牌的时候手牌又变了：按现在的重新算
+    const n = go((x, give) => ['r', 'r', 'g', 'b', 'b'].forEach(c => give(c))); eq(need(n), 3); n.s.hand.splice(0, 2); Gm.act(n.g, { gm: true }, { type: 'pool', items: [] }); eq(need(n), 1); n.s.hand.splice(0, 1); Gm.act(n.g, { gm: true }, { type: 'pool', items: [] }); eq(need(n), 0);
+  }
+  { // 要等的那一组退场了：不再等
+    const kill = (x, y) => Gm.act(x.g, { gm: true }, { type: 'kill', unit: y.units.s.ref }), stay = (x, id) => { Gm.act(x.g, { group: id, role: 's' }, { type: 'retreat', to: '' }); if (x.b.post[id].replaced === null) Gm.act(x.g, { group: id, role: 's' }, { type: 'replace', pick: null }); };
+    const x = A([]); x.over(); eq(x.g.phase, 'battle'); stay(x, 'g0'); eq(x.g.phase, 'battle'); kill(x, x.B); eq(x.g.phase, 'end'); // 打完，对方还没选撤离就退场
+    const y = A([]); y.over(); kill(y, y.B); eq(y.g.phase, 'battle'); stay(y, 'g0'); eq(y.g.phase, 'end');
+    const met = () => { const o = F([]); o.B.loc = o.A.loc; o.step(PASS, PASS); eq(o.g.phase, 'encounter'); return o; };
+    const a = met(); a.dec(0, ['g1']); a.dec(1, []); eq(a.g.phase, 'answer'); kill(a, a.B); assert.notEqual(a.g.phase, 'answer'); // 被宣战的退场
+    const b = met(); b.dec(0, ['g1']); b.dec(1, []); kill(b, b.A); assert.notEqual(b.g.phase, 'answer'); // 宣战的退场
+    const c = met(); c.dec(0, ['g1']); kill(c, c.B); assert.notEqual(c.g.phase, 'encounter');
+    const d = A([]); d.prep(); Gm.act(d.g, { group: 'g0', role: 's' }, { type: 'ready' }); eq(d.g.phase, 'preparation'); kill(d, d.B); assert.notEqual(d.g.phase, 'preparation'); // 备战时对方退场
+  }
+  { // 复制出来的牌有自己的编号：弹出“选几张牌”时选得中（旧存档里编号不对的也能选）
+    const x = A('折朽', '“透明的冰”'); x.s.hand = [1, 2, 3, 4].map(i => x.mk('r', 'token', { name: '牌' + i })); x.fight(); eq(x.s.hand.length, 6); assert.ok(Object.entries(x.g.cards).every(([id, c]) => c.id === id));
+    const old = x.s.hand[4]; x.g.cards[old].id = x.s.hand[0]; eq(view(x).cards[old].id, old);
+    x.hit('b', { foe: 1 }); const l = view(x).asks[0].cards.map(c => c.id); eq(l.join(), x.s.hand.join()); x.ans(l.slice(-2)); eq(x.s.hand.length, 4);
+  }
+  { // 别人的战斗里把场外的组打到濒死：由他们自己决定，那场战斗照常打
+    const x = A('血霭遮月'), l = x.A.loc, t = x.C.units.s; x.C.loc = l; x.C.engaged = false; t.hp = 3; x.C.units.u.keys = 1; x.give(x.u, 'r', 'loc', { loc: l }); x.use({ hp: 3 }); eq(t.hp, 0); assert.ok(!x.b.pending); eq(view(x, 'g2').strikes[0].pending.type, 'death'); assert.ok(has(x, 'g1', /C幻身 濒死/) && !has(x, 'g3', /濒死/));
+    x.hit('r'); Gm.act(x.g, { group: 'g2', role: 'u' }, { type: 'death', useKey: true }); eq(t.hp, 3); eq((x.g.strikes || []).length, 0);
+    t.hp = 1; x.give(x.u, 'r', 'loc', { loc: l }); x.ab(x.s).cdLeft = 0; x.b.cur = 0; x.b.actionsLeft = 5; x.use({ hp: 3 }); Gm.act(x.g, { group: 'g2', role: 's' }, { type: 'death', useKey: false }); assert.ok(!x.C.alive); eq((x.g.strikes || []).length, 0); x.hit('r');
+  }
+  console.log('✓ 不会死等：弃不掉的牌不算、冻结和不占上限的不用弃、手牌变了重新算；要等的组退场了就往下走；复制的牌选得中；场外濒死自己决定');
 }
 const hollow = [];
 for (const id of SC.ids()) {

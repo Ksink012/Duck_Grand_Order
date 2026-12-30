@@ -118,7 +118,7 @@ async function playGame(game, tok, role) {
   if (!me.alive) return false;
   const k = (v.asks || []).find(z => z.unit === `${me.id}:${role}`); // 技能要玩家选：能跳过就跳过，否则选最前面几项
   if (k) return act({ type: 'choose', id: k.id, pick: k.skip ? [] : (k.opts ? k.opts.map(o => o[0]) : k.cards.map(c => c.id)).slice(0, k.min) });
-  if (v.phase === 'prep') { const n = me.pendingDiscard && me.pendingDiscard[role]; if (n) return act({ type: 'discardDown', unit: role, cards: me.units[role].hand.slice(-n) }); }
+  if (v.phase === 'prep') { const n = me.pendingDiscard && me.pendingDiscard[role]; if (n) return act({ type: 'discardDown', unit: role, cards: me.drop[role].pick }); }
   for (const z of v.strikes || []) { const p = z.pending; if (z.over || !p) continue; // 行动阶段打到别处的攻击：硬吃
     if (p.type === 'respond' && p.queue && String(p.queue[p.idx]).startsWith(me.id + ':')) return act({ type: 'respond', take: true });
     if (p.type === 'death' && String(p.unit).startsWith(me.id + ':')) return act({ type: 'death', useKey: false }); }

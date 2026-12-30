@@ -4,6 +4,8 @@ import type { BattleView, GameView, MapDef } from '../../protocol/types'
 import { getEngines } from '../../runtime/engineBridge'
 import { usePresentationStore } from '../../stores/presentation'
 import { claimLabel, classIconUrl, findMyGroup, groupName } from '../common/uiHelpers'
+import { exitText, goneAfter } from '../common/Exits'
+import { useInteractionStore as ui } from '../../stores/interaction'
 import { Modal, send } from '../common/Controls'
 import { claimsOf } from './ClaimModals'
 import { routes } from '../map/MapOverlay'
@@ -11,7 +13,7 @@ import { markImage, markPad } from '../map/markImage'
 import { mapArt } from '../../stage/map/mapArt'
 import { themeFor, type MarkKind } from '../../stage/map/mapThemes'
 
-function RetreatMap({ v, children }: { v: GameView; children: ReactNode }) {
+function RetreatMap({ v, b, children }: { v: GameView; b: BattleView; children: ReactNode }) {
   const g = findMyGroup(v)!,
     map: MapDef = getEngines().Gm!.mapFor(v)
   const [to, set] = useState('')
@@ -35,6 +37,10 @@ function RetreatMap({ v, children }: { v: GameView; children: ReactNode }) {
       x={n.px - markPad} y={n.py - markPad} width={n.w + markPad * 2} height={n.h + markPad * 2} />
   )
   const here = places.find((n) => n.here)
+  // 别的组选好了往哪走，就把职阶徽记摆到那个地点
+  const others = b.groups.filter((id) => id !== g.id && b.post?.[id]?.retreat != null && !goneAfter(v, id)).map((id) => ({
+    id, cls: v.groups.find((o) => o.id === id)?.cls, to: b.post[id].retreat || g.loc,
+  }))
   return (
     <>
       <div className="decision-body stack">
@@ -87,6 +93,13 @@ function RetreatMap({ v, children }: { v: GameView; children: ReactNode }) {
               <text x="19" y="-19" textAnchor="middle" dy=".36em">我</text>
             </g>
           )}
+          {places.flatMap((n) => others.filter((o) => o.to === n.id).map((o, i) => (
+            <g key={o.id} className="foe" transform={`translate(${n.px + 4 + i * 54} ${n.py + (themeFor(map.id).inset ? 20 : -8)})`}>
+              <title>{groupName(v, o.id) + ' ' + exitText(b.post[o.id])}</title>
+              <circle r="25" />
+              <image href={classIconUrl(o.cls)} x="-20" y="-20" width="40" height="40" />
+            </g>
+          )))}
           {/* 底图里已经写了地名，只有底图没载入时才补 */}
           {noArt && places.map((n) => <text key={n.id} x={n.x} y={n.y} textAnchor="middle" dy=".35em">{n.id}</text>)}
         </svg>
@@ -117,19 +130,24 @@ function BattleSummary({ v, b }: { v: GameView; b: BattleView }) {
       <b>{zh(b.why)}</b>
       {b.leavers?.map((l, i) => (
         <div key={i}>
-          {zh(l.name || groupName(v, l.group))} · {zh(l.why || l.how || '撤离')}
+          {zh(l.name || groupName(v, l.group ?? l.id))} · {zh(l.why || l.how || '撤离')} · <strong className="exit">{l.to ? '往 ' + l.to : '去向不明'}</strong>
         </div>
       ))}
       {typeof summary === 'string'
         ? zh(summary)
         : summary?.groups?.map((x, i) => {
             const showHp = v.gm || (x.id ? x.id === g.id : x.name === g.name)
+            const alive = x.alive && !goneAfter(v, x.id)
+            const post = x.id && alive ? b.post?.[x.id] : undefined
             return (
               <div className="decision-stats row" key={x.id ?? i}>
                 <b>{zh(x.name)}</b>
-                <span>{x.alive ? '留存' : '退场'}</span>
+                <span>{alive ? '留存' : '退场'}</span>
                 {showHp && x.s && <span>从者生命 {x.s.hp}</span>}
                 {showHp && x.u && <span>御主生命 {x.u.hp}</span>}
+                {post && !(x.id === g.id && post.retreat === null) && (
+                  <strong className="exit" data-wait={post.retreat === null}>{exitText(post)}</strong>
+                )}
               </div>
             )
           })}
@@ -146,13 +164,22 @@ export function PostBattleModal({ v, b }: { v: GameView; b: BattleView }) {
   const [replace, swap] = useState(old[0]?.id)
   const oldAbility = old.find((a) => a.id === replace)
   if (!unlocked || !b.over || !post || (post.retreat !== null && post.replaced !== null)) return null
-  const summary = <BattleSummary v={v} b={b} />
   const claims = claimsOf(v)
+  const reward = claims.find((x) => x.kind === 'reward')
+  const later = claims.filter((x) => x !== reward)
+  const summary = (
+    <>
+      {reward && (
+        <button className="primary" onClick={() => ui.getState().setClaim('reward')}>{reward.text}</button>
+      )}
+      <BattleSummary v={v} b={b} />
+    </>
+  )
   return (
     <Modal title={'战斗结算 · ' + b.loc} peek
-      notice={claims.length ? '先处理完战斗结算，再' + claims.map((x) => claimLabel[x.kind]).join('、') : ''}>
+      notice={later.length ? '先处理完战斗结算，再' + later.map((x) => claimLabel[x.kind]).join('、') : ''}>
       {post.retreat === null ? (
-        <RetreatMap v={v}>{summary}</RetreatMap>
+        <RetreatMap v={v} b={b}>{summary}</RetreatMap>
       ) : (
         <>
           <div className="decision-body stack">

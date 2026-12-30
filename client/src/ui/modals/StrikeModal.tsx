@@ -1,5 +1,7 @@
 import { zh } from '../common/labels'
 import { useState } from 'react'
+import { ruleOf } from '../common/abilityBook'
+import { RuleText } from '../common/RuleText'
 import type { GameView, PendingAttackView, UnitRole } from '../../protocol/types'
 import { findMyGroup, targetOf, unitName, colorClass } from '../common/uiHelpers'
 import { Cards, Modal, RoleSwitch, send } from '../common/Controls'
@@ -41,10 +43,16 @@ export function ResponseButtons({ r }: { r: ReturnType<typeof response> }) {
     </div>
   )
 }
-export function Clash({ v, p, count }: { v: GameView; p: PendingAttackView; count?: number }) {
+/** 小屏的窗口矮，点开的正文滚到看得见 */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
+/** explained：下面已经写了这个能力的正文，名字就不用再点开 */
+export function Clash({ v, p, count, explained }: { v: GameView; p: PendingAttackView; count?: number; explained?: boolean }) {
   const bonus = p.bonus ?? p.rawBonus ?? 0
   const name = p.name || p.src || '攻击'
+  const rule = explained ? undefined : ruleOf(v, name)
+  const [reading, read] = useState(false)
   return (
+    <>
     <div className="clash-detail">
       <div className={'mini-card engraved paper ' + colorClass(p.color)}>
         <CardFace name={name} color={p.color} dmg={p.base} />
@@ -54,13 +62,22 @@ export function Clash({ v, p, count }: { v: GameView; p: PendingAttackView; coun
           {unitName(v, p.from)} → {unitName(v, targetOf(p))}
         </small>
         <strong>
-          {zh(name)} · 伤害 {p.base}
+          {rule ? (
+            <button type="button" className="rule-link" aria-expanded={reading} onClick={() => read(!reading)}>{zh(name)}</button>
+          ) : zh(name)} · 伤害 {p.base}
           {bonus ? (bonus > 0 ? ' +' : ' ') + bonus : ''}
+          {rule && (
+            <button type="button" className="clash-read" aria-expanded={reading} onClick={() => read(!reading)}>
+              {reading ? '收起效果' : '看效果'}
+            </button>
+          )}
         </strong>
         <span>{responseHint(p, count)}</span>
         {p.note && <small>{zh(p.note)}</small>}
       </div>
     </div>
+    {rule && reading && <p ref={intoView} className="rule-text"><RuleText text={rule.body} /></p>}
+    </>
   )
 }
 export function StrikeModal({ v, p }: { v: GameView; p: PendingAttackView }) {
@@ -69,9 +86,11 @@ export function StrikeModal({ v, p }: { v: GameView; p: PendingAttackView }) {
   const [selected, select] = useState<string[]>([])
   if (p.type === 'death') return <DeathModal v={v} p={p} />
   const r = response(v, p, role, selected)
+  const rule = ruleOf(v, p.name || p.src)
   return (
     <Modal title="战斗外攻击" peek>
-      <Clash v={v} p={p} count={r.need(r.cards)} />
+      <Clash v={v} p={p} count={r.need(r.cards)} explained={!!rule} />
+      {rule && <div className="ask-source"><p className="rule-text"><RuleText text={rule.body} /></p></div>}
       {targetOf(p).endsWith(':u') && (
         <RoleSwitch
           role={role}

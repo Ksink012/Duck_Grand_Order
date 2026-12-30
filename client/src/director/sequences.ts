@@ -1,6 +1,7 @@
 import type { BattleEvent, ChainAnimState, GameView, ScreenPos, StageAPI } from '../protocol/types'
 import { audioManager } from '../runtime/AudioManager'
 import { usePresentationStore as presentation } from '../stores/presentation'
+import { zh } from '../ui/common/labels'
 import { unitName } from '../ui/common/uiHelpers'
 
 const chainCues = new Map<string, [ChainAnimState['phase'], string, string]>([
@@ -15,7 +16,7 @@ const chainCues = new Map<string, [ChainAnimState['phase'], string, string]>([
 const animated = new Set([
   ...chainCues.keys(), 'ROUND_START', 'MOVE', 'SCOUT', 'BATTLE_START', 'BATTLE_END', 'TURN_START',
   'ATTACK_DECLARE', 'RESPOND_CARDS', 'DAMAGE_DEALT', 'ATTACK_MISS', 'KEY_USED',
-  'UNIT_DYING', 'UNIT_DEFEATED', 'ULTIMATE', 'TRUE_NAME', 'SHOW_CARDS', 'SHOW_RESULT', 'SPIRIT_ABSORB',
+  'UNIT_DYING', 'UNIT_DEFEATED', 'KILL', 'ULTIMATE', 'TRUE_NAME', 'SHOW_CARDS', 'SHOW_RESULT', 'SPIRIT_ABSORB',
 ])
 
 export function isAnimated(e: BattleEvent) { return animated.has(e.type) }
@@ -171,8 +172,17 @@ export function playSequence(event: BattleEvent, stage: StageAPI | null, view: G
     case 'UNIT_DEFEATED':
       audioManager.play('death')
       stage?.playActorClip(p.unit, 'defeat', { durationMs: 520 * scale })
-      ui.setActiveBanner({ id, title: type === 'UNIT_DYING' ? '濒死' : '退场', subtitle: p.name, tone: 'vermilion' })
+      ui.setActiveBanner({
+        id, title: unitName(view, p.unit), tone: 'vermilion',
+        subtitle: type === 'UNIT_DYING' ? '濒死' : p.with ? '随之退场' : '退场',
+      })
       return 520 * scale
+    case 'KILL':
+      audioManager.play('trueNameOk')
+      ui.setActiveBanner({
+        id, title: '击杀', subtitle: zh(p.victim) + '的从者' + (p.reward ? ' · 领取击杀奖励' : ''), tone: 'gold',
+      })
+      return 900 * scale
     case 'BATTLE_START':
       audioManager.play('encounter')
       stage?.setMode('battle')

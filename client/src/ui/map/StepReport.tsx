@@ -13,7 +13,8 @@ export interface Intel {
   text?: string
   units?: Seen[]
   entered?: Seen[]
-  strongholds?: { name: string }[]
+  /** n：同一地点不止一处时才有 */
+  strongholds?: { name: string; n?: number }[]
 }
 
 /** 一次侦查看到了什么：原本在的、进来的、据点 */
@@ -29,7 +30,7 @@ export function IntelBody({ x }: { x: Intel }) {
       </dd>
       {!!x.entered?.length && <><dt>进入</dt><dd>{x.entered.map((u, i) => <span key={i}><b>{zh(u.name)}</b></span>)}</dd></>}
       <dt>据点</dt>
-      <dd>{x.strongholds?.length ? x.strongholds.map((o) => zh(o.name)).join('、') : '没有'}</dd>
+      <dd>{x.strongholds?.length ? x.strongholds.map((o) => zh(o.name) + ((o.n ?? 1) > 1 ? '×' + o.n : '')).join('、') : '没有'}</dd>
     </dl>
   )
 }

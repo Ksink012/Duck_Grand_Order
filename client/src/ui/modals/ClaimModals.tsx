@@ -83,7 +83,7 @@ function KillReward({ g, close }: { g: GroupView; close: () => void }) {
   return (
     <>
       <p>
-        击杀了{zh(victim)}。
+        击杀了{zh(victim)}的从者。
         {extra ? '能力效果：额外选一项奖励。' : '指定一名角色回满魔力，并把手牌补到上限。'}
         {list.length > 1 && '还有 ' + (list.length - 1) + ' 份奖励要领。'}
       </p>

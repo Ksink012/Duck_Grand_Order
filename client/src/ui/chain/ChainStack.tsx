@@ -1,4 +1,7 @@
+import { useState } from 'react'
 import { useShortcut } from '../common/useShortcut'
+import { ruleOf } from '../common/abilityBook'
+import { RuleText } from '../common/RuleText'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { zh } from '../common/labels'
 import type { BattleView, GameView } from '../../protocol/types'
@@ -13,6 +16,9 @@ export function ChainStack({ b, v, blocked }: { b: BattleView; v: GameView; bloc
   const reduced = useReducedMotion()
   const me = findMyGroup(v),
     us = me?.units.u
+  // 点连锁里的能力名看效果
+  const [reading, read] = useState<string>()
+  const rule = ruleOf(v, frames.find((f) => f.id === reading)?.name)
   const counter =
     me?.counterKey && us && (!us.dead || us.ghostKey) && us.keys
       ? [...frames]
@@ -31,6 +37,14 @@ export function ChainStack({ b, v, blocked }: { b: BattleView; v: GameView; bloc
   })
   if (!frames.length) return null
   return (
+    <>
+    {rule && (
+      <aside className="ability-tip chain-rule panel stack" aria-label={zh(rule.name)}>
+        <strong>{zh(rule.name)}</strong>
+        <p className="rule-text"><RuleText text={rule.body} /></p>
+        <button type="button" onClick={() => read(undefined)}>关闭</button>
+      </aside>
+    )}
     <aside className="chain panel stack" aria-label="连锁" data-priority={priority}>
       <header>
         <b>连锁</b>
@@ -61,7 +75,14 @@ export function ChainStack({ b, v, blocked }: { b: BattleView; v: GameView; bloc
                   <small>{kindLabel(f.kind)}</small>
                   {(top || resolving) && <b className="chain-marker">{resolving ? '结算中' : '栈顶'}</b>}
                 </div>
-                <strong>{zh(f.name)}</strong>
+                <strong>
+                  {ruleOf(v, f.name) ? (
+                    <button type="button" className="rule-link" aria-expanded={reading === f.id}
+                      onClick={() => read(reading === f.id ? undefined : f.id)}>
+                      {zh(f.name)}
+                    </button>
+                  ) : zh(f.name)}
+                </strong>
                 {negated && <b className="negate-seal">无效化</b>}
                 <div className="link-flow">
                   {unitName(v, f.srcUnit)}
@@ -93,5 +114,6 @@ export function ChainStack({ b, v, blocked }: { b: BattleView; v: GameView; bloc
         </footer>
       )}
     </aside>
+    </>
   )
 }

@@ -109,6 +109,7 @@
       delete payload.before;
       delete payload.after;
     }
+    for (const { type, payload } of list) if (type === 'BATTLE_END' && payload.summary?.groups) for (const y of payload.summary.groups) if (y.id !== gid) for (const k of ['s', 'u']) if (y[k]) y[k] = { dead: y[k].dead };
     return list;
   }
 

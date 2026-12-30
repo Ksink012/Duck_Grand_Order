@@ -888,7 +888,7 @@ function gameView(game, who) {
   if (who.watch) return {
     id: g.id, name: g.name, phase: g.phase, round: g.round, step: g.step, updatedAt: g.updatedAt,
     groups: g.groups.map(({ id, name, alive }) => ({ id, name, alive })), players: publicPlayers(game),
-    log: g.log.filter(e => e.vis === 'all').slice(-24).map(({ text }) => text),
+    log: g.log.filter(e => e.vis === 'all').slice(-24).map(({ text, pub }) => pub ?? text),
   };
   const v = who.gm ? Gm.viewFor(g, null) : Gm.viewFor(g, who.group, who.role);
   v.players = publicPlayers(game);

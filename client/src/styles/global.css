@@ -1033,6 +1033,13 @@ dialog.drawer {
 .retreat .me circle { fill: #211b23; stroke: #ffdb86; stroke-width: 4px; }
 .retreat .me .tag { fill: #edca80; stroke: none; }
 .retreat .me text { font: 700 17px var(--body); fill: #221923; }
+.retreat .foe circle { fill: #211b23; stroke: #ff9c86; stroke-width: 4px; }
+/* 各组打完往哪走 */
+.exits { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.exits li { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; padding: 7px 12px; background: var(--deep); border: 1px solid var(--line); }
+.exits span, .exit { color: var(--gold); font: 700 16px/1.4 var(--body); }
+:is(.exits span, .exit)[data-wait='true'] { color: #cfbaa0; font-weight: 400; }
+.decision-stats .exit { margin-left: auto; }
 .battle-band {
   inset: var(--bar-height) var(--safe-right) auto var(--safe-left);
   pointer-events: none;
@@ -1620,18 +1627,6 @@ button.hand-slot[aria-pressed='true']:not(.paper) {
 .ability-tip .usable {
   color: #a9dc9a;
 }
-.ability-tip .tag {
-  color: var(--gold);
-}
-.ability-tip .ref {
-  color: #fff3da;
-}
-.ability-tip .cost {
-  color: #ffd9cf;
-  background: #7a2a22;
-  padding: 1px 6px;
-  margin: 0 2px;
-}
 .ability-list > span:hover button {
   opacity: 1;
   color: #fff6df;
@@ -2019,6 +2014,8 @@ button.hand-slot[aria-pressed='true']:not(.paper) {
 .intel-body dd { margin: 0; display: grid; gap: 4px; }
 .intel-body em { margin-left: 8px; padding: 1px 6px; font-style: normal; font-size: 12px; color: #ffb59f; border: 1px solid currentColor; }
 .intel-ledger .intel-body { width: 100%; font-size: 13px; }
+.intel-trail { margin: 0; font-size: 14px; }
+.intel-trail b { color: var(--gold); }
 /* 展示手牌的技能：压暗战场，把牌和结果摆在正中 */
 .card-reveal {
   position: absolute;

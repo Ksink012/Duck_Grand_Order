@@ -38,7 +38,8 @@ type Plan =
   | { kind: 'scout'; target: string; extra?: string }
   | { kind: 'pass' }
   | { kind: 'build'; card: string; remove?: string }
-  | { kind: 'destroy' }
+  /** targets 只拆这几组的，不写就是当前地点全部 */
+  | { kind: 'destroy'; targets?: string[] }
   | { kind: 'absorb' }
   | { kind: 'akasha'; op: 'channel' | 'place' | 'carry' }
 export function routes(v: GameView, g: GroupView, retreat = false) {
@@ -250,7 +251,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
     () =>
       me?.sh?.back === false
         ? []
-        : mine
+        : [...new Set(mine)]
             .filter((to) => to !== me?.loc)
             .map((to) => ({ kind: 'move', mode: 'stronghold', via: '回据点', to })),
     [me, mine],
@@ -262,22 +263,36 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
         .filter((x) => x.id !== me?.id && v.groups.find((g) => g.id === x.id)?.alive !== false),
     [me, v],
   )
-  const knownHere = known.filter((x) => x.at === me?.loc).map((x) => groupName(v, x.id))
+  const foesHere = known.filter((x) => x.at === me?.loc).map((x) => x.id)
+  const knownHere = foesHere.map((id) => groupName(v, id))
   const cap = me?.sh?.cap ?? 2
   const used = me?.sh?.used ?? mine.length
-  const removable = used >= cap ? mine.filter((x) => !me?.shKeep?.includes(x)) : []
+  const homeText = [...new Set(mine)]
+    .map((x) => x + (mine.filter((y) => y === x).length > 1 ? '×' + mine.filter((y) => y === x).length : ''))
+    .join('、')
+  // 满了要先拆一处，当前地点的排最后
+  const removable = used >= cap
+    ? [...(me?.sh?.swap ?? new Set(mine.filter((x) => !me?.shKeep?.includes(x))))].sort((x, y) => Number(x === me?.loc) - Number(y === me?.loc))
+    : []
+  // 当前地点也有自己的据点时，先说清楚拆谁的
+  const ownHere = me?.sh?.here ?? 0
+  const razing: Array<{ label: string; targets?: string[] }> = ownHere && me
+    ? [
+        ...(foesHere.length ? [{ label: knownHere.join('、') + '的', targets: foesHere }] : []),
+        { label: '自己的', targets: [me.id] },
+        { label: '这里全部', targets: undefined },
+      ]
+    : [{ label: '' }]
   const materials = useMemo(() => (me?.loc ? buildCards(v, me) : []), [v, me])
   const noBuild = !me
     ? ''
-    : mine.includes(me.loc!)
-      ? '这里已有你的据点'
-      : cardsBlocked
-        ? '逃离后还不能用牌'
-        : !materials.length
-          ? '缺「' + me.loc + '」地点牌'
-          : used >= cap && !removable.length
-            ? '据点满了'
-            : ''
+    : cardsBlocked
+      ? '逃离后还不能用牌'
+      : !materials.length
+        ? '缺「' + me.loc + '」地点牌'
+        : used >= cap && !removable.length
+          ? '据点满了'
+          : ''
   function build() {
     if (plan?.kind === 'build') return void submit(plan)
     const picked = plan?.kind === 'move' && plan.card && materials.includes(plan.card)
@@ -298,7 +313,11 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
   const [tipId, setTip] = useState<AbilityView['id']>()
   const tip = skills && me?.units[skills].abilities?.find((ab) => ab.id === tipId)
   const [ledger, setLedger] = useState(false)
-  const reports = me?.intel ?? []
+  // 侦查到的，加上打完、逃离时看见别的组往哪走
+  const notes = [
+    ...(me?.intel ?? []).map((intel, i) => ({ key: 's' + i, r: intel.r, at: intel.s, intel, trail: undefined })),
+    ...(me?.trail ?? []).map((trail, i) => ({ key: 't' + i, r: trail.r, at: trail.how === '逃离' ? 50 : 99, intel: undefined, trail })),
+  ].sort((x, y) => y.r - x.r || y.at - x.at)
   function toggleSkills(role?: UnitRole) {
     setSkills(role === skills ? undefined : role)
     setTip(undefined)
@@ -440,6 +459,10 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
   const spiritsHere = me.loc ? (v.spirits?.[me.loc] ?? 0) : 0
   const spiritList = Object.entries(v.spirits ?? {}).filter(([, n]) => n > 0)
   const absorbNeed = absorbNeedOf(me)
+  // 这里会是第几处：据点满了要拆掉的正好也在这里，就不算它
+  const nth = plan?.kind === 'build'
+    ? mine.filter((x) => x === me.loc).length + (plan.remove === me.loc ? 0 : 1)
+    : 0
   const label =
     plan?.kind === 'move'
       ? !plan.card
@@ -454,9 +477,9 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
           : plan?.kind === 'akasha'
             ? { channel: '输魔', carry: '携带', place: '放置' }[plan.op]
             : plan?.kind === 'build'
-              ? '在' + me.loc + '建据点'
+              ? '在' + me.loc + '建' + (nth > 1 ? '第 ' + nth + ' 处' : '') + '据点'
               : plan?.kind === 'destroy'
-                ? '拆掉' + me.loc + '的据点'
+                ? '拆掉' + (!plan.targets ? '' : plan.targets.includes(me.id) ? '自己' : knownHere.join('、')) + (plan.targets ? '在' : '') + me.loc + '的' + (ownHere && !plan.targets ? '全部' : '') + '据点'
                 : plan?.kind === 'absorb'
                   ? '吸收灵基'
                   : '选择地点或行动'
@@ -469,9 +492,13 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
         (v.cards[plan.card]?.name ?? me.loc) +
         '」，再点一次确认'
       : plan?.kind === 'destroy'
-        ? knownHere.length
-          ? '已知有 ' + knownHere.join('、') + ' 的据点，再点一次确认'
-          : '还没侦查到这里有别组的据点，可能白拆'
+        ? plan.targets
+          ? '再点一次确认'
+          : ownHere
+            ? '自己的也会一起拆掉，再点一次确认'
+            : knownHere.length
+              ? '已知有 ' + knownHere.join('、') + ' 的据点，再点一次确认'
+              : '还没侦查到这里有别组的据点，可能白拆'
         : plan?.kind === 'move' && !plan.to
           ? noBuild
             ? '除了当前地点都能去'
@@ -481,22 +508,31 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
     <>
       <div className="intel">
         <button aria-expanded={ledger} onClick={() => setLedger(!ledger)}>
-          侦查情报 <b>{reports.length}</b>
+          情报 <b>{notes.length}</b>
         </button>
         <AnimatePresence>
           {ledger && (
             <motion.aside
-              className="intel-ledger panel" aria-label="侦查情报"
+              className="intel-ledger panel" aria-label="情报"
               initial={reduced ? false : { y: -10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: -10, opacity: 0, pointerEvents: 'none' }}
               transition={{ duration: reduced ? 0 : 0.18 }}
             >
-              {!reports.length && <small>暂无情报</small>}
-              {reports.slice().reverse().map((report, n) => (
-                <article key={reports.length - n}>
-                  <header><small>第 {report.r} 回合 · 第 {report.s} 行动点</small><b>{report.loc}</b></header>
-                  <IntelBody x={report} />
+              {!notes.length && <small>暂无情报</small>}
+              {notes.map(({ key, intel, trail }) => (
+                <article key={key}>
+                  {trail ? (
+                    <>
+                      <header><small>第 {trail.r} 回合 · {trail.how}</small><b>{zh(trail.name)}</b></header>
+                      <p className="intel-trail">{trail.from} → <b>{trail.to}</b></p>
+                    </>
+                  ) : (
+                    <>
+                      <header><small>第 {intel.r} 回合 · 第 {intel.s} 行动点</small><b>{intel.loc}</b></header>
+                      <IntelBody x={intel} />
+                    </>
+                  )}
                 </article>
               ))}
             </motion.aside>
@@ -539,7 +575,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
               </div>
               <span className="sh-count">
                 据点 {used}/{cap}
-                {!!mine.length && ' · ' + mine.join('、')}
+                {!!mine.length && ' · ' + homeText}
               </span>
               {a?.loc && (
                 <small>
@@ -697,10 +733,20 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
                   )}
                   <button
                     aria-pressed={plan?.kind === 'destroy'}
-                    onClick={() => (plan?.kind === 'destroy' ? void submit(plan) : choose({ kind: 'destroy' }))}
+                    onClick={() => (plan?.kind === 'destroy' ? void submit(plan) : choose({ kind: 'destroy', targets: razing[0].targets }))}
                   >
-                    拆据点{!!knownHere.length && ' · ' + knownHere.join('、')}
+                    拆据点{!!(knownHere.length || ownHere) && !(plan?.kind === 'destroy' && razing.length > 1) && ' · ' + [...knownHere, ...(ownHere ? ['自己'] : [])].join('、')}
                   </button>
+                  {plan?.kind === 'destroy' && razing.length > 1 && (
+                    <div className="choice-group" role="group" aria-label="拆谁的据点">
+                      {razing.map((x) => (
+                        <button type="button" key={x.label} className="choice-btn"
+                          aria-pressed={plan.targets?.join() === x.targets?.join()} onClick={() => choose({ kind: 'destroy', targets: x.targets })}>
+                          {x.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <button {...dockAction({ kind: 'pass' })}>休整</button>
                 </div>
                 <span className="spacer" />
@@ -725,7 +771,7 @@ export function MapOverlay({ v, stage }: { v: GameView; stage: StageAPI | null }
               <AnimatePresence mode="wait">
                 {decision ? (
                   <Encounter key={[decision, me.id, v.round, me.loc].join(':')} mode={decision} v={v} g={me} />
-                ) : <span key="waiting">{phaseLabel(v.phase)} · 等待其他组</span>}
+                ) : <span key="waiting">{phaseLabel(v.phase)} · 等待其他组{v.phase === 'battle' && '打完'}</span>}
               </AnimatePresence>
             )}
           </div>

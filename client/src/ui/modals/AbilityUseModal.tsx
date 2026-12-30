@@ -131,7 +131,9 @@ function inspect(s: AbilityFxSeg, ab: AbilityView) {
       fx.some((e) => e.sameLoc || (e.k === 'status' && e.who !== 'self')),
   }
 }
-function costLabels(c: Record<string, unknown> | null | undefined = {}) {
+type Cost = Record<string, unknown> | null | undefined
+/** from 是正文里的消耗：御主的地点牌、子弹、层数这些由技能自己扣，算不成数字，照原文写出来 */
+function costLabels(c: Cost, from: Cost = c) {
   const cost = c ?? {}
   const names: Record<string, string> = {
     mp: '魔力',
@@ -146,10 +148,13 @@ function costLabels(c: Record<string, unknown> | null | undefined = {}) {
   const labels = Object.entries(names)
     .filter(([k]) => cost[k])
     .map(([k, label]) => label + ' ' + cost[k])
-  return labels.length ? labels : ['无消耗']
+    .concat(((from?.other as string[] | undefined) ?? []).map((text) => zh(text)))
+  if (labels.length) return labels
+  const text = from?.stages || from?.x ? '' : zh(from?.text as string | undefined)
+  return [!text || /^[-—]$/.test(text) ? '无消耗' : text]
 }
 
-export function costText(c: Record<string, unknown> | null | undefined = {}) {
+export function costText(c: Cost) {
   return costLabels(c).join(' · ')
 }
 
@@ -375,7 +380,8 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
           <span>消耗方案</span>
           {Array.from({ length: c.alts?.length ?? c.stages.length + 1 }, (_, j) => {
             const alt = c.alts?.[j]
-            const cost = costLabels(gm.costAt(alt ?? gm.costLv(c, { stage: j + 1 }), x)).join(' + ')
+            const plan = alt ?? gm.costLv(c, { stage: j + 1 })
+            const cost = costLabels(gm.costAt(plan, x), alt ?? { other: plan?.other }).join(' + ')
             const stage = ['一', '二', '三', '四'][j] ?? String(j + 1)
             return (
               <button type="button" className="choice-btn" key={j} aria-pressed={level === j}
@@ -393,7 +399,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
       )}
       <div className="decision-stats row" role="status" aria-label="方案消耗">
         <b>方案消耗</b>
-        {costLabels(n).map((label) => <span key={label}>{label}</span>)}
+        {costLabels(n, c.stages ? { other: base.other } : base).map((label) => <span key={label}>{label}</span>)}
       </div>
       <div className="decision-costs row" role="group" aria-label="实际支付">
         {changing && (

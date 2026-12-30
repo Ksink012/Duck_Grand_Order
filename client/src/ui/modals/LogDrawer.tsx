@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 import { useMemo, useState } from 'react'
 import { zh } from '../common/labels'
+import { abilityBook, type Rule } from '../common/abilityBook'
+import { RuleText } from '../common/RuleText'
 import type { GameView } from '../../protocol/types'
 import { downloadTextFile, exportLogText, recordMatchSnapshot } from '../../runtime/matchArchive'
 import { useInteractionStore } from '../../stores/interaction'
@@ -25,6 +27,24 @@ const filters = [
 ]
 const roundHeader = /第\s*[\d一二三四五六七八九十百]+\s*回合|战斗结束|战斗轮/
 
+/** 战报的一行：能力名点一下，效果就展开在这行下面 */
+function Line({ text, book }: { text: string; book: Map<string, Rule> }) {
+  const [open, setOpen] = useState<string>()
+  const rule = open === undefined ? undefined : book.get(open)
+  return (
+    <div className="report">
+      {text.split(/【([^】]+)】/).map((part, i) =>
+        i % 2 === 0 ? part : book.has(part) ? (
+          <button type="button" key={i} className="rule-link" aria-expanded={open === part}
+            onClick={() => setOpen(open === part ? undefined : part)}>
+            【{part}】
+          </button>
+        ) : '【' + part + '】',
+      )}
+      {rule && <p className="rule-text"><RuleText text={rule.body} /></p>}
+    </div>
+  )
+}
 function Note() {
   const local = useAuthoritativeStore((s) => s.mode === 'local')
   const [text, set] = useState('')
@@ -87,7 +107,7 @@ export function LogDrawer({ v, close }: { v: GameView; close?: () => void }) {
         }}>
           <strong>{text}</strong>
         </div>
-      ) : <div className="report" key={i}>{text}</div>) : (
+      ) : <Line key={text + i} text={text} book={abilityBook(v)} />) : (
         <div className="row">
           <p role="status">{entries.length ? '没有匹配的战报。' : '暂无战报。'}</p>
           {entries.length ? (

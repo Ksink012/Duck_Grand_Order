@@ -6,7 +6,7 @@ import { StageCanvas } from './stage/StageCanvas'
 import { director } from './director/Director'
 import { useAuthoritativeStore as auth } from './stores/authoritative'
 import { usePresentationStore as presentation } from './stores/presentation'
-import { useInteractionStore as ui } from './stores/interaction'
+import { useInteractionStore as ui, type Claim } from './stores/interaction'
 import { localSession } from './runtime/LocalSession'
 import { leaveToLobby } from './runtime/sessionController'
 import { noteError } from './runtime/feedback'
@@ -14,6 +14,7 @@ import { recordMatchSnapshot } from './runtime/matchArchive'
 import { syncTurnNotification } from './runtime/turnNotifier'
 import { findMyBattle, findMyGroup, mine, roles, targetOf, readableError } from './ui/common/uiHelpers'
 import { run, ToastHost } from './ui/common/Controls'
+import { deciding, Exits } from './ui/common/Exits'
 import { FeedbackButton } from './ui/common/FeedbackButton'
 import { zh } from './ui/common/labels'
 import { LobbyScreen } from './ui/lobby/LobbyScreen'
@@ -39,6 +40,7 @@ import { StageLabModal } from './ui/modals/StageLabModal'
 import { ClaimBar, ClaimModal, claimsOf } from './ui/modals/ClaimModals'
 import { UnitDrawer } from './ui/modals/UnitDrawer'
 import { TrueNameModal } from './ui/modals/TrueNameModal'
+import { FoeAbilityDrawer } from './ui/battle/FoeAbilities'
 import { ShortcutHelpModal } from './ui/modals/ShortcutHelpModal'
 import { ReplayModal } from './ui/modals/ReplayModal'
 
@@ -84,23 +86,32 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
   const post = b?.post?.[v.me ?? '']
   const recap = b?.over && unlocked && post && (post.retreat === null || post.replaced === null)
   const { selectedAbility: a, pileView, keyModalOpen, stageLabOpen, logOpen, gmDrawerOpen } = ui()
-  const { claim, unitPanel, trueNameOpen, shortcutHelpOpen, replayOpen } = ui()
+  const { claim, unitPanel, trueNameOpen, foeAbilityOpen, shortcutHelpOpen, replayOpen } = ui()
   const ab = a && me?.units[a.unit].abilities?.find((ab) => ab.id === a.abilityId)
   // 对方亮牌的动画播完，再弹出要我做的选择；已经打开的选择不收回
   const revealing = presentation((s) => !!s.reveal)
   const openAsk = useRef('')
   const holdAsk = !!ask && revealing && openAsk.current !== ask.id
   useEffect(() => { if (!holdAsk) openAsk.current = ask?.id ?? '' })
-  // 灵基吸完，动画放完就直接摆出属性选择；点了「稍后再选」不再弹，右上角的按钮还在
+  // 灵基吸完、杀掉从者，动画放完就直接摆出要领的东西；点了「稍后」不再弹，按钮还在
   const animating = presentation((s) => s.isAnimating)
   const absorbed = me?.absorbPick ? [v.id, me.souls, me.absorbMore ?? 0].join('/') : ''
-  const offered = useRef('')
-  const busy = animating || !!claim || !!(b && !b.over) || !!(ask || strike?.pending || v.askHold || discard || death || recap)
+  const rewards: unknown[] = me?.alive ? me.reward ?? [] : []
+  const killed = rewards.length ? [v.id, me!.kills, rewards.length].join('/') : ''
+  const offered = useRef<Partial<Record<Claim, string>>>({})
+  const choosing = animating || !!(ask || strike?.pending || v.askHold || discard || death)
+  const busy = choosing || !!(b && !b.over) || !!recap
+  // 对手正在打我，先响应
+  const attacked = !!p && !b.over && mine(v, targetOf(p))
   useEffect(() => {
-    if (!absorbed || busy || offered.current === absorbed) return
-    offered.current = absorbed
-    ui.getState().setClaim('absorb')
-  }, [absorbed, busy])
+    if (claim === 'absorb') offered.current.absorb = absorbed
+    else if (claim === 'reward') offered.current.reward = killed
+    else if (claim) return
+    else if (killed && !choosing && !attacked && offered.current.reward !== killed) ui.getState().setClaim('reward')
+    else if (absorbed && !busy && offered.current.absorb !== absorbed) ui.getState().setClaim('absorb')
+  }, [absorbed, killed, busy, choosing, attacked, claim])
+  // 杀掉从者马上就能领奖励，不用等撤离选完
+  const rewarding = claim === 'reward' && !!killed
   // A field strike can itself be holding an ask. Never mask its response with askHold.
   const required = holdAsk ? <></> : ask ? (
     <AskModal key={ask.id} v={v} ask={ask} />
@@ -112,12 +123,13 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
     <DiscardDownModal key={discard} v={v} role={discard} />
   ) : death ? (
     <DeathModal v={v} p={p} />
-  ) : recap ? (
+  ) : recap && !rewarding ? (
     <PostBattleModal key={b.id} v={v} b={b} />
   ) : null
   const lab = stageLabOpen && (v.gm || isDebugMode()) && stage && !required
   const battle = !!b && (v.phase === 'battle' || (b.over && (v.phase === 'end' || v.phase === 'over')))
-  const map = ['prep', 'action', 'encounter', 'answer', 'preparation'].includes(v.phase)
+  // 别的组在打、我没参战：留在地图上，手牌、能力和情报照样能看
+  const map = ['prep', 'action', 'encounter', 'answer', 'preparation'].includes(v.phase) || (v.phase === 'battle' && !b && !!me)
   useEffect(() => {
     if (!stage) return
     stage.setMode(lab || battle ? 'battle' : 'map')
@@ -152,10 +164,17 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
       {!lab && v.phase === 'end' && !required && !desk && (
         <section className="terminal panel stack">
           <h2>第 {v.round} 回合结束</h2>
+          {b?.over && post && <Exits v={v} b={b} />}
           <div className="row">
             <button onClick={() => ui.getState().setLogOpen(true)}>查看战报</button>
             <button onClick={leaveToLobby}>返回大厅</button>
           </div>
+        </section>
+      )}
+      {!lab && !desk && v.phase === 'battle' && b?.over && post && unlocked && !required && !rewarding && (
+        <section className="terminal panel stack">
+          <h2>{deciding(b) ? '等待其他组选去向' : '等待其他组打完'}</h2>
+          <Exits v={v} b={b} />
         </section>
       )}
       {!lab && !desk && !battle && !map && v.phase !== 'over' && v.phase !== 'end' && (
@@ -184,6 +203,8 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
           <ShortcutHelpModal close={() => ui.getState().setShortcutHelpOpen(false)} />
         ) : logOpen ? (
           <LogDrawer v={v} />
+        ) : me && foeAbilityOpen ? (
+          <FoeAbilityDrawer v={v} />
         ) : me && trueNameOpen ? (
           <TrueNameModal v={v} />
         ) : me && unitPanel ? (

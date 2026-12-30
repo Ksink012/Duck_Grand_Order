@@ -310,7 +310,8 @@ for (const name of ['战鬼形态', '酒']) {
   Gm.act(g, P(g, 0), { type: 'pursue', targets: [r.id] });
   assert.ok(p.engaged && r.engaged, '追击宣战直接进入战斗（对方不能逃）');
   assert.notStrictEqual(g.phase, 'answer');
-  assert.ok(g.log.some(x => x.vis === 'all' && x.text.includes('弃置') && x.text.includes(g.cards[fc].name)));
+  const sees = o => Gm.viewFor(g, o.id, 'u').log.some(x => x.text.includes('弃置') && x.text.includes(g.cards[fc].name));
+  assert.ok(sees(p) && sees(q), '宣战的组看得到逃离弃了哪些牌'); assert.ok(!sees(r), '不在那个地点的组看不到');
   Object.assign(g.battles[0], { started: true, round: 3, order: [p.id, r.id] }); g.phase = 'battle';
   assert.throws(() => Gm.act(g, P(g, 2), { type: 'useKey', use: 'move', to: L }), /不能用秘钥撤离/);
   console.log('✓ 逃离后追击：宣战方移动一次、对新地点宣战、对方不能逃离');

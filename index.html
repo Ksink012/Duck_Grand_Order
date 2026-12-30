@@ -6642,7 +6642,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
   // 待领取的击杀奖励：出牌区上方一条醒目的提示，点开选择
   function rewardBar(v, me) {
     const r = (me.reward || [])[0]; if (!r || !me.alive || v.phase === 'over') return '';
-    return `<div class="krbar"><span class="krk">击杀</span><span>击杀了 <b>${esc(r.victim)}</b>，可以领取击杀奖励${me.reward.length > 1 ? `（共 ${me.reward.length} 份）` : ''}</span><span class="sp"></span><button class="btn pri sm" data-a="gkillReward">领取奖励</button></div>`;
+    return `<div class="krbar"><span class="krk">击杀</span><span>击杀了 <b>${esc(r.victim)}</b> 的幻身，可以领取击杀奖励${me.reward.length > 1 ? `（共 ${me.reward.length} 份）` : ''}</span><span class="sp"></span><button class="btn pri sm" data-a="gkillReward">领取奖励</button></div>`;
   }
   function prizeBar(v, me) {
     const z = me.prizeOffer; if (!z || !me.alive || v.phase === 'over') return '';
@@ -6778,14 +6778,19 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     if (GS.warHidden === key) return `<button class="wreopen" data-a="gwarShow">${v.phase === 'answer' ? '有人对你们宣战 — 点这里回应' : '遭遇 — 点这里决定是否宣战'}</button>`;
     return popWrap('war:' + key, 'vsbg', 'vsstage', body);
   }
+  // 见过的别组去向（撤离、逃离）
+  const trailHTML = me => ((me.trail || []).length ? `<div class="sblock mt-log"><div class="sh">其他组去向</div><div class="list">${me.trail.slice(-6).reverse().map(x => `<div class="li small"><span class="no">${x.r}</span><span class="t" style="white-space:normal">${esc(x.name)}${esc(x.how)}：${esc(x.from)} → ${esc(x.to)}</span></div>`).join('')}</div></div>` : '');
   function postRecapHTML(v, b) {
     const why = b.why || '战斗阶段结束';
     const round = b.endRound || b.round || '';
     const sum = b.summary || {};
-    const leavers = (sum.leavers || []).map(x => `<span class="post-pchip left"><b>${esc(x.name)}</b><i>${esc(x.how)}${x.round ? `（第${x.round}轮）` : ''}</i></span>`).join('');
+    const leavers = (sum.leavers || []).map(x => `<span class="post-pchip left"><b>${esc(x.name)}</b><i>${esc(x.how)}${x.round ? `（第${x.round}轮）` : ''}${x.to ? `，往 ${esc(x.to)}` : ''}</i></span>`).join('');
+    // 别组的血量不公开，只写存活、退场和去向
+    const hpOf = (n, u) => (!u ? '' : u.dead ? n + '退场' : u.hp == null ? '' : `${n} ${u.hp}/${u.hpMax}`);
+    const goOf = y => { const p = (b.post || {})[y.id]; return !p || y.id === v.me ? '' : p.retreat ? '撤往 ' + p.retreat : p.retreat === '' ? '留在原地' : p.retreat === null ? '还没决定去向' : '去向不明'; };
     const grpChips = (sum.groups || []).map(y => {
-      const dead = !y.alive;
-      const st = dead ? '已退场' : `存活 · 幻身${y.s ? (y.s.dead ? '退场' : ` ${y.s.hp}/${y.s.hpMax}`) : ''}${y.u ? ` / 篡者${y.u.dead ? '退场' : ` ${y.u.hp}/${y.u.hpMax}`}` : ''}`;
+      const dead = !y.alive || (v.groups.find(o => o.id === y.id) || {}).alive === false; // 也可能是打完之后才退场
+      const st = dead ? '已退场' : ['存活', hpOf('幻身', y.s), hpOf('篡者', y.u), goOf(y)].filter(Boolean).join(' · ');
       return `<span class="post-pchip ${dead ? 'dead' : ''}"><b>${esc(y.name)}</b><i>${esc(st)}</i></span>`;
     }).join('');
     const recent = (v.log || []).slice(-4).map(l => `<div>${esc(typeof l === 'string' ? l : l.text || '')}</div>`).join('');
@@ -7089,7 +7094,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     let body = '';
     if (dk === 'act') body = `<div class="sblock">${headerHTML(v)}</div><div class="sblock">${v.phase === 'action' ? actionComposer(v, me) : sideStatus(v, me, activeB)}</div><div class="sblock small muted">行动点 ${me.ap}/${me.apMax}${me.adjMoved ? '，已相邻移动' : ''}　替换 ${me.replacements}　击杀 ${me.kills}</div>`;
     else if (dk === 'ab') body = `<div class="sblock">${abilityList(v, me, role)}${Object.entries(u.ammo || {}).map(([name, count]) => `<span class="pill">${esc(name)} ${count}</span>`).join('')}<input type="text" placeholder="状态备注（如 增伤+2 至回合结束）" value="${esc(u.status)}" data-on="gstatus" data-k="${u.ref}" style="width:100%;font-size:12px;margin-top:8px"></div>`;
-    else if (dk === 'intel') body = me.intel.length ? `<div class="list">${me.intel.slice().reverse().map(i => `<div class="li small"><span class="no">${i.r}.${i.s}</span><span class="t" style="white-space:normal">${esc(i.loc)}：${i.units.length ? i.units.map(x => esc(x.name) + (x.action || x.left ? '（' + esc([x.action, x.left ? '已离开' : ''].filter(Boolean).join('，')) + '）' : '')).join('，') : '原本没有人'}${(i.entered || []).length ? '；进入 ' + i.entered.map(x => esc(x.name)).join('，') : ''}${i.strongholds.length ? '；据点 ' + i.strongholds.map(x => esc(x.name)).join('，') : ''}</span></div>`).join('')}</div>` : '<div class="small dim">还没有侦查记录</div>';
+    else if (dk === 'intel') body = me.intel.length ? `<div class="list">${me.intel.slice().reverse().map(i => `<div class="li small"><span class="no">${i.r}.${i.s}</span><span class="t" style="white-space:normal">${esc(i.loc)}：${i.units.length ? i.units.map(x => esc(x.name) + (x.action || x.left ? '（' + esc([x.action, x.left ? '已离开' : ''].filter(Boolean).join('，')) + '）' : '')).join('，') : '原本没有人'}${(i.entered || []).length ? '；进入 ' + i.entered.map(x => esc(x.name)).join('，') : ''}${i.strongholds.length ? '；据点 ' + i.strongholds.map(x => esc(x.name) + (x.n > 1 ? '×' + x.n : '')).join('，') : ''}</span></div>`).join('')}</div>` : '<div class="small dim">还没有侦查记录</div>', body += trailHTML(me);
     else if (dk === 'tn') body = tnHTML(v, me);
     else if (dk === 'log') body = `${logHTML(v)}<div class="row" style="margin-top:10px"><input type="text" id="gnote" placeholder="给GM留言" style="flex:1;font-size:12px"><button class="btn sm" data-a="gnote">发送</button></div>`;
     return `${rail}<aside class="hud-drawer${drFresh ? ' fresh' : ''}" role="dialog" aria-label="${titles[dk] || ''}"><div class="hdh"><b>${titles[dk] || ''}</b><button class="btn sm ghost" data-a="gdrawer" data-k="">关闭</button></div><div class="hdb">${body}</div></aside>`;
@@ -7169,7 +7174,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
         <input type="text" placeholder="状态备注（如 增伤+2 至回合结束）" value="${esc(u.status)}" data-on="gstatus" data-k="${u.ref}" style="width:100%;font-size:12px;margin-top:8px"></div>
       <div class="sblock mt-tn"><div class="sh">真名看破</div>${tnHTML(v, me)}</div>
       <div class="sblock small muted mt-act">行动点 ${me.ap}/${me.apMax}${me.adjMoved ? '，已相邻移动' : ''}　替换 ${me.replacements}　击杀 ${me.kills}</div>
-      ${me.intel.length ? `<div class="sblock mt-log"><div class="sh">侦查记录</div><div class="list">${me.intel.slice(-6).reverse().map(i => `<div class="li small"><span class="no">${i.r}.${i.s}</span><span class="t" style="white-space:normal">${esc(i.loc)}：${i.units.length ? i.units.map(x => esc(x.name) + (x.action || x.left ? '（' + esc([x.action, x.left ? '已离开' : ''].filter(Boolean).join('，')) + '）' : '')).join('，') : '原本没有人'}${(i.entered || []).length ? '；进入 ' + i.entered.map(x => esc(x.name)).join('，') : ''}${i.strongholds.length ? '；据点 ' + i.strongholds.map(x => esc(x.name)).join('，') : ''}</span></div>`).join('')}</div></div>` : ''}
+      ${me.intel.length ? `<div class="sblock mt-log"><div class="sh">侦查记录</div><div class="list">${me.intel.slice(-6).reverse().map(i => `<div class="li small"><span class="no">${i.r}.${i.s}</span><span class="t" style="white-space:normal">${esc(i.loc)}：${i.units.length ? i.units.map(x => esc(x.name) + (x.action || x.left ? '（' + esc([x.action, x.left ? '已离开' : ''].filter(Boolean).join('，')) + '）' : '')).join('，') : '原本没有人'}${(i.entered || []).length ? '；进入 ' + i.entered.map(x => esc(x.name)).join('，') : ''}${i.strongholds.length ? '；据点 ' + i.strongholds.map(x => esc(x.name) + (x.n > 1 ? '×' + x.n : '')).join('，') : ''}</span></div>`).join('')}</div></div>` : ''}${trailHTML(me)}
       <div class="sblock mt-log">${logHTML(v)}</div>
       <div class="row mt-log"><input type="text" id="gnote" placeholder="给GM留言" style="flex:1;font-size:12px"><button class="btn sm" data-a="gnote">发送</button></div>`;
   }
@@ -7229,7 +7234,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       i.units.forEach(u => rows.push(`<div class="srow" ${d()}><b>${esc(u.name)}</b><span>${esc(u.action || '无行动')}</span>${u.left ? '<em>已离开</em>' : ''}</div>`));
       (i.entered || []).forEach(u => rows.push(`<div class="srow in" ${d()}><b>${esc(u.name)}</b><span>这个行动点进入了这里</span></div>`));
       if (!found) rows.push(`<div class="srow none" ${d()}>原本没有人，也没有人进来</div>`);
-      rows.push(`<div class="srow sh" ${d()}>${(i.strongholds || []).length ? '据点：' + i.strongholds.map(x => esc(x.name)).join('，') : '没有别人的据点'}</div>`);
+      rows.push(`<div class="srow sh" ${d()}>${(i.strongholds || []).length ? '据点：' + i.strongholds.map(x => esc(x.name) + (x.n > 1 ? '×' + x.n : '')).join('，') : '没有别人的据点'}</div>`);
       return `<div class="sloc"><div class="radar" style="--el:${-el}ms"><i class="sweep"></i>${dots}<b>${esc(i.loc)}</b></div><div class="srows">${rows.join('')}</div></div>`;
     }).join('');
     return `<div class="scoutbg" style="--el:${-el}ms"><div class="scoutpop"><div class="wkick">侦　查</div><div class="sub">第${X.cn(last.r)}回合 · 第${X.cn(last.s)}行动点</div>${body}
@@ -7286,7 +7291,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     if (!me.adjMoved) Gm.adjMoves(gg, me.loc, me).forEach(x => add(x.to, { mode: 'adj', tag: x.via === '下坠' ? '坠' : '走', label: x.via === '下坠' ? '往下跳（算本回合的相邻移动）' : '走过去（本回合的相邻移动）' }));
     if (!me.adjMoved && me.freeMove) Gm.freeMoves(gg, me.loc).forEach(to => { if (!(out[to] && out[to].move.some(w => w.mode === 'adj'))) add(to, { mode: 'free', tag: '越', label: '无视通行路径（每局一次，算相邻移动）' }); });
     Gm.chainMoves(gg, me.loc).forEach(to => add(to, { mode: 'chain', tag: '链', label: '穿过锁链' }));
-    if (!me.units.s.abilities.concat(us.abilities).some(y => y.name === '护宗秘法·八方锁龙剑阵' && !(y.off || []).length)) me.strongholds.filter(l => l !== me.loc).forEach(l => add(l, { mode: 'stronghold', tag: '据', label: '回到自己的据点' }));
+    if (!me.units.s.abilities.concat(us.abilities).some(y => y.name === '护宗秘法·八方锁龙剑阵' && !(y.off || []).length)) [...new Set(me.strongholds)].filter(l => l !== me.loc).forEach(l => add(l, { mode: 'stronghold', tag: '据', label: '回到自己的据点' }));
     const allN = Gm.mapFor(v).nodes.map(n => n.id);
     locCards.forEach(c => (c.loc === '*' ? allN : [c.loc]).filter(l => l !== me.loc).forEach(l => { if (!(out[l] && out[l].move.some(w => w.mode === 'card'))) add(l, { mode: 'card', tag: '牌', card: c.id, label: c.loc === '*' ? `打出【${c.name}】` : `打出「${l}」地点牌` }); }));
     const here = locCards.find(c => c.loc === me.loc) || locCards.find(c => c.loc === '*');
@@ -7318,12 +7323,14 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     }
     if (w.here) {
       const card = me.units.u.hand.find(id => v.cards[id] && v.cards[id].kind === 'loc' && v.cards[id].loc === loc) || me.units.u.hand.concat(me.units.s.hand || []).find(id => v.cards[id] && ((v.cards[id].kind === 'loc' && v.cards[id].loc === '*') || v.cards[id].anyLoc)) || (locBuild(me) && me.units.u.hand.find(id => v.cards[id] && v.cards[id].kind === 'loc'));
-      if (card && !me.strongholds.includes(loc)) btns.push(me.strongholds.length >= (me.shMax || 2)
-        ? me.strongholds.map(r => `<button class="mi" data-a="gbuild" data-k="${esc(r)}"><b>在这里建据点</b><span>打出「${esc(loc)}」地点牌，拆掉 ${esc(r)} 的据点</span></button>`).join('')
+      const shs = me.sh || { cap: me.shMax || 2, used: me.strongholds.length, swap: [...new Set(me.strongholds)], here: 0 };
+      if (card) btns.push(shs.used >= shs.cap
+        ? shs.swap.map(r => `<button class="mi" data-a="gbuild" data-k="${esc(r)}"><b>在这里建据点</b><span>打出「${esc(loc)}」地点牌，拆掉 ${esc(r)} 的据点</span></button>`).join('')
         : `<button class="mi" data-a="gbuild" data-k=""><b>在这里建据点</b><span>打出「${esc(loc)}」地点牌</span></button>`);
       const kn = Object.keys(me.known || {}).filter(k => k.endsWith('@' + loc)).map(k => k.split('@')[0]).filter(id => id !== me.id);
       if (kn.length) btns.push(`<button class="mi" data-a="gdestroyKnown" data-k="${kn.join(',')}"><b>拆除已知据点</b><span>${esc(kn.map(id => (v.groups.find(g => g.id === id) || {}).name || id).join('，'))}（侦查到过的）</span></button>`);
-      btns.push(`<button class="mi" data-a="gsimple" data-k="destroy"><b>拆除这里的所有据点</b><span>不管是谁的（自己的除外）</span></button>`);
+      if (shs.here) btns.push(`<button class="mi" data-a="gdestroyKnown" data-k="${me.id}"><b>拆除自己的据点</b><span>${shs.here > 1 ? `这里的 ${shs.here} 处都拆掉` : '只拆自己在这里的'}</span></button>`);
+      btns.push(`<button class="mi" data-a="gsimple" data-k="destroy"><b>拆除这里的所有据点</b><span>${shs.here ? '不管是谁的，自己的也一起拆' : '不管是谁的'}</span></button>`);
       const spHere = (v.spirits && v.spirits[loc]) || 0;
       const canAbsorb = spHere > 0 && !me.units.s.dead && !me.units.s.electronic;
       btns.push(`<button class="mi" data-a="gsimple" data-k="absorb"${canAbsorb ? '' : ' disabled'}><b>吸收残灵${spHere > 0 ? `（残灵×${spHere}）` : '（无残灵）'}</b><span>${canAbsorb ? `连续${absorbNeedOf(me)}个行动点完成，现在 ${me.absorb || 0}/${absorbNeedOf(me)}；被宣战或进入战斗会打断，进度留在原地可能被别组接手` : me.units.s.dead ? '幻身已退场，不能吸收残灵' : me.units.s.electronic ? '电子体无法吸收残灵' : '当前地点没有残灵（仅从者在此阵亡或地图开局配置时出现）'}</span></button>`);
@@ -7345,7 +7352,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     const gg = { mapId: v.mapId, round: v.round, cuts: v.cuts, xn: v.xn };
     if (mode === 'adj') return me.adjMoved ? [] : Gm.adjMoves(gg, me.loc, me).map(x => x.to);
     if (mode === 'chain') return Gm.chainMoves(gg, me.loc);
-    if (mode === 'stronghold') return me.strongholds.slice();
+    if (mode === 'stronghold') return [...new Set(me.strongholds)];
     if (mode === 'card') return me.units.u.hand.map(id => v.cards[id]).filter(c => c.kind === 'loc' && c.loc !== me.loc).map(c => c.loc);
     if (mode === 'anywhere') return me.units.u.hand.some(id => v.cards[id].kind === 'loc' && v.cards[id].loc === me.loc) ? Gm.mapFor(v).nodes.map(n => n.id).filter(x => x !== me.loc) : [];
     return [];
@@ -7438,7 +7445,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     if (kind === 'stronghold') {
       if (f.shKind === 'destroy') return { kind: 'destroy' };
       const card = us.hand.find(id => v.cards[id].kind === 'loc' && v.cards[id].loc === me.loc) || (locBuild(me) ? us.hand.find(id => v.cards[id].kind === 'loc') : undefined);
-      return { kind: 'build', card, remove: me.strongholds.length >= 2 ? (f.remove || me.strongholds[0]) : undefined };
+      return { kind: 'build', card, remove: me.sh && me.sh.used >= me.sh.cap ? (f.remove || me.sh.swap[0]) : undefined };
     }
     if (kind === 'ability') {
       const first = me.units.s.abilities[0];
@@ -7734,6 +7741,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     m = new Map();
     (v.groups || []).forEach(g => ['s', 'u'].forEach(k => (((g.units || {})[k] || {}).abilities || []).forEach(a => { const b = a.body || a.text; if (b && !m.has(a.name)) m.set(a.name, b); })));
     Object.values(v.cards || {}).forEach(c => { const b = c && (c.body || c.text); if (b && c.name && !m.has(c.name)) m.set(c.name, b); });
+    (v.groups || []).forEach(g => (g.saw || []).forEach(x => { if (x.body && !m.has(x.name)) m.set(x.name, x.body); })); // 对手展示过的
     (v.prizes || []).forEach(z => { if (z.body && !m.has(z.name)) m.set(z.name, z.body); });
     Object.values(v.offers || {}).forEach(o => { if (o && o.body && !m.has(o.name)) m.set(o.name, o.body); });
     tipIdx.set(v, m); return m;
@@ -7763,7 +7771,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
   // 能力名 → 效果文本（悬停提示用）：先找这一组的，找不到再找全场
   function abilityTip(v, grp, name) {
     const find = gs => { for (const g of gs) for (const k of ['s', 'u']) { const a = (((g.units || {})[k] || {}).abilities || []).find(x => x.name === name); if (a) return a.body || a.text || ''; } return ''; };
-    return (grp && find([grp])) || find(v.groups || []) || Object.values(v.cards || {}).map(c => c && c.name === name && (c.body || c.text)).find(Boolean) || '';
+    return (grp && find([grp])) || find(v.groups || []) || Object.values(v.cards || {}).map(c => c && c.name === name && (c.body || c.text)).find(Boolean) || tipIndex(v).get(name) || '';
   }
   // GM 从待办进入某组视角时，顶上一条提示：要处理什么、处理完、回到GM
   function gmFocusBar(v) {
@@ -8245,7 +8253,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       const illegal = me.units.u.arch === '非法参战者' && !me.units.s.dead;
       const ATTRS = [['str', '筋力'], ['end', '耐久'], ['agi', '敏捷'], ['mag', '魔力'], ['luk', '幸运']];
       const bonus = (val, t, body, ok, why) => `<label class="kopt ${ok ? '' : 'dis'}"><input type="radio" name="krB" value="${val}" ${ok ? '' : 'disabled'} ${val === 'none' ? 'checked' : ''}><span><b>${t}</b>${ok ? body : `<em class="small muted">${why}</em>`}</span></label>`;
-      modal(`<h2>击杀奖励</h2><div class="sub">击杀了 ${esc(r.victim)}。${r.extra ? '【单独显现】：再选一项额外奖励。' : ''}</div>
+      modal(`<h2>击杀奖励</h2><div class="sub">击杀了 ${esc(r.victim)} 的幻身。${r.extra ? '【单独显现】：再选一项额外奖励。' : ''}</div>
         <div class="usec" ${r.extra ? 'hidden' : ''}><div class="ush">基础奖励</div><div class="uline">${uSel('krU')}<span>回复所有MP，抽牌直到手牌上限</span></div></div>
         <div class="usec"><div class="ush">额外奖励（选一项）</div><div class="kopts">
           ${bonus('cd', '① 清除CD', `<span class="krcds">${cdAbs.map(x => `<label class="chk"><input type="checkbox" data-krcd="${x.a.id}"> ${x.k === 's' ? '幻身' : '篡者'}<span class="abh"${abTip(x.a)}>【${esc(x.a.name)}】</span>CD ${x.a.cdLeft}</label>`).join('')}</span><em class="small muted">至多三项，各清除3点CD</em>`, cdAbs.length, '没有剩余CD不低于3的能力')}
@@ -8416,7 +8424,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     },
     gclearSel() { GS.sel = []; rerender(); },
     async gdiscardSel(t) { const v = viewAs(); const me = v.groups.find(g => g.id === v.me); const u = me.units[t.dataset.k]; for (const id of GS.sel.filter(x => u.hand.includes(x))) { if (!(await send({ type: 'discard', unit: t.dataset.k, card: id }))) return; } },
-    gdiscardDown(t) { const [k, n] = t.dataset.k.split('|'); const v = viewAs(); const me = v.groups.find(g => g.id === v.me); const sel = GS.sel.filter(id => me.units[k].hand.includes(id)); if (sel.length !== +n) return toast(`要选中 ${n} 张`, 1); send({ type: 'discardDown', unit: k, cards: sel }); },
+    gdiscardDown(t) { const [k, n] = t.dataset.k.split('|'); const v = viewAs(); const me = v.groups.find(g => g.id === v.me); const sel = GS.sel.filter(id => me.units[k].hand.includes(id)); if (!sel.length || sel.length > +n) return toast(`要选中 ${n} 张`, 1); send({ type: 'discardDown', unit: k, cards: sel }); },
     gself(t) { const [ref, field, d] = t.dataset.k.split('|'); send({ type: 'self', unit: ref.split(':')[1], field, delta: +d }); },
     gst(t) { const [ref, name, d] = t.dataset.k.split('|'); send({ type: 'self', unit: ref.split(':')[1], field: 'st:' + name, delta: +d }); },
     gctl(t) { const r = t.dataset.k; GS.sel = []; GS.f = {}; if (isOnlineGame() && !GS.online.gm) GS.ctl = r === GS.online.role ? null : r; else { const [gid] = String(GS.as).split(':'); if (gid !== 'gm') GS.as = gid + ':' + r; } rerender(); },

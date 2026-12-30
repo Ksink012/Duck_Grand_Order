@@ -37,6 +37,7 @@ import { Clash, ResponseButtons } from '../modals/StrikeModal'
 import { openAbility, choices, triggers, needsOwnCard, hasOwnCardInHand } from '../modals/AbilityUseModal'
 import { getEngines } from '../../runtime/engineBridge'
 import { AbilityTip } from '../common/AbilityTip'
+import { FoeCast } from './FoeAbilities'
 
 function Plate({ u, show, ally = false }: { u: UnitView; show: boolean; ally?: boolean }) {
   const [plate, animate] = useAnimate()
@@ -412,7 +413,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
   })
   return (
     <>
-      <div className={me ? 'battle-band' : 'battle-band hosting'}>
+      <div className={me ? 'battle-band' : 'battle-band hosting'} data-picking={selected.length > 0}>
         <div className="ribbon brass-corners">
           第 {b.round} 战斗轮 · <b className="acting-group">{actingGroup}</b> 行动 · {b.damaged ? '已造成' : '尚无'}
           有效伤害
@@ -449,6 +450,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
             }),
           )}
         </div>
+        {me && <FoeCast v={v} b={b} />}
       </div>
       {p && p.type !== 'death' && !flight && (
         <div className="clash panel stack">

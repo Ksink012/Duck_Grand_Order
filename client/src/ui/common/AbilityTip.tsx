@@ -2,22 +2,8 @@ import type { CSSProperties } from 'react'
 import type { AbilityView } from '../../protocol/types'
 import { costText } from '../modals/AbilityUseModal'
 import { zh } from './labels'
+import { RuleText } from './RuleText'
 import { abilityFlags } from './uiHelpers'
-
-/** 规则正文：把 [标签]、<消耗>、【名称】 标亮，长说明也能一眼找到重点 */
-function RuleText({ text }: { text?: string }) {
-  return zh(text)
-    .split(/(\[[^\]]+\]|<[^<>]+>|【[^】]+】)/)
-    .map((part, i) =>
-      i % 2 ? (
-        <b key={i} className={part[0] === '<' ? 'cost' : part[0] === '[' ? 'tag' : 'ref'}>
-          {part[0] === '<' ? part.slice(1, -1) : part}
-        </b>
-      ) : (
-        part
-      ),
-    )
-}
 
 export function AbilityTip({ ab, style }: { ab: AbilityView; style?: CSSProperties }) {
   const f = abilityFlags(ab)
@@ -45,7 +31,7 @@ export function AbilityTip({ ab, style }: { ab: AbilityView; style?: CSSProperti
           {ab.cd ? ' · 冷却 ' + ab.cd + ' 回合' : ''}
         </small>
       )}
-      <p>
+      <p className="rule-text">
         <RuleText text={ab.body} />
       </p>
     </aside>

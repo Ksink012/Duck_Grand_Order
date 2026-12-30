@@ -29,9 +29,14 @@ ok(`${ids.length} 张地图数据自洽，新图都有底图`);
 {
   const g = Gm.newGame({ seed: 3, mapId: 'theater', groups: [{ name: 'A', start: '道具间', servant: {}, usurper: {} }, { name: 'B', start: '观众席', servant: {}, usurper: {} }] });
   assert.ok(Gm.scoutTargets(g, '道具间', 1).main.includes('化妆间'), '剧场：道具间能侦查化妆间');
-  const g2 = Gm.newGame({ seed: 3, mapId: 'jianghu', groups: [{ name: 'A', start: '天策府', servant: {}, usurper: {} }] });
-  assert.ok(!Gm.scoutTargets(g2, '天策府', 1).main.includes('长安'), '大唐江湖：无法通行的路不算侦查相邻');
-  ok('剧场/登神长阶的无法通行路算侦查相邻，其他图不算');
+  // 只有这种路能连到的地点（拉特兰、长安……）也要能侦查，不然谁都侦查不到
+  for (const [mapId, from, to] of [['jianghu', '天策府', '长安'], ['terra', null, '拉特兰城'], ['dream', null, null]]) {
+    const m = Gm.MAPS[mapId], g2 = Gm.newGame({ seed: 3, mapId, groups: [{ name: 'A', start: from || m.nodes[0].id, servant: {}, usurper: {} }] });
+    for (const e of m.edges.filter(x => x.type === 'block')) for (const [a, b] of [[e.a, e.b], [e.b, e.a]]) assert.ok(Gm.scoutTargets(g2, a, 1).main.includes(b), `${mapId}：${a} 能侦查 ${b}`);
+    if (to) { assert.ok(m.edges.some(e => e.type === 'block' && (e.a === to || e.b === to))); assert.ok(!Gm.adjMoves(g2, m.edges.filter(e => e.type === 'block').map(e => (e.a === to ? e.b : e.b === to ? e.a : null)).find(Boolean)).some(x => x.to === to), `${mapId}：${to} 只能侦查，走不过去`); }
+    for (const n of m.nodes) assert.ok(m.nodes.some(o => o.id !== n.id && Gm.scoutTargets(g2, o.id, 1).main.includes(n.id)), `${mapId}：没有任何地点能侦查到 ${n.id}`);
+  }
+  ok('无法通行的路两端能互相侦查，但走不过去；每个地点都有别处能侦查到它');
 }
 
 // 大厅换地图：起始地点、地点牌、大奖跟着换；换回来大奖回原地点
