@@ -64,6 +64,7 @@ const DIST_INDEX_FILE = path.join(DIST_DIR, 'index.html');
 const DIST_INDEX = fs.existsSync(DIST_INDEX_FILE) ? loadPage(DIST_INDEX_FILE) : null;
 const REVIEW = loadPage(path.join(path.dirname(CFG.index), 'review.html'));
 const DEDUCE = loadPage(path.join(path.dirname(CFG.index), 'deduce.html'));
+const TUTORIAL = loadPage(path.join(path.dirname(CFG.index), 'tutorial.html'));
 
 const rooms = new Map(); // id → {id, name, private, owner, state, taken:{seat:{name, token}}, tokens:{token:seat}, createdAt, touched}
 const games = new Map(); // id → {id, name, private, owner, state, tokens:{token:{group, roles, name}}, players:{gid:[{name, role}]}, ...}
@@ -1716,6 +1717,7 @@ function serveIndex(req, res) { return servePage(req, res, DIST_INDEX || INDEX);
 function serveLegacy(req, res) { return servePage(req, res, INDEX); }
 function serveReview(req, res) { return servePage(req, res, REVIEW); }
 function serveDeduce(req, res) { return servePage(req, res, DEDUCE); }
+function serveTutorial(req, res) { return servePage(req, res, TUTORIAL); }
 
 // 静态文件通用加载（只认白名单扩展名，防路径穿越）
 const STATIC_TYPES = {
@@ -1833,6 +1835,7 @@ const server = http.createServer(async (req, res) => {
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/legacy' || p === '/legacy.html')) return serveLegacy(req, res);
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/review' || p === '/review.html')) return serveReview(req, res);
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/deduce' || p === '/deduce.html')) return serveDeduce(req, res);
+    if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/tutorial' || p === '/tutorial.html')) return serveTutorial(req, res);
     if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/app-assets/')) return serveSafeDir(req, res, APP_ASSETS_DIR, p.slice('/app-assets/'.length), 'public, max-age=31536000, immutable');
     if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/engine/')) return serveSafeDir(req, res, ENGINE_DIR, p.slice('/engine/'.length), 'no-cache');
     if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/assets/')) return serveAsset(req, res, p);

@@ -34,7 +34,7 @@ npm --prefix client run build
 node server/server.js --port 8091 --host 127.0.0.1 --data data-dev --gm 本地随便设一个
 ```
 
-打开 http://127.0.0.1:8091/ 。测试在 `server/test/*.js`，共 19 套，每个文件单独用 `node` 运行。
+打开 http://127.0.0.1:8091/ 。测试在 `server/test/*.js`，共 20 套，每个文件单独用 `node` 运行。
 
 ## 已完成
 
@@ -42,6 +42,7 @@ node server/server.js --port 8091 --host 127.0.0.1 --data data-dev --gm 本地�
 
 - [x] 单人轮抓由系统先随机抽几包，只从抽中的包里发牌，不再把整个素材库混在一起（`client/src/runtime/cardPacks.ts`）
 - [x] 各页面右上角「反馈」：写文字、贴截图，自动带上当时的对局。GM 登录后在工作台的「反馈」页查看和处理
+- [x] 战斗教程做成网站页面 `/tutorial`，首页有入口
 - [x] 手机战斗面板直接看得到生命和魔力；大卡牌名、撤离小地图、领奖提示修好
 
 ### 2026-12-30 上线

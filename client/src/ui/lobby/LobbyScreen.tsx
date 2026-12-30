@@ -206,7 +206,11 @@ export function LobbyScreen({
         )}
       </LobbyCrest>
       <section className="lobby-panel lobby-dock panel stack" aria-labelledby="lobby-mode">
-        <header className="row lobby-heading"><h2 id="lobby-mode">准备开战</h2></header>
+        <header className="row lobby-heading">
+          <h2 id="lobby-mode">准备开战</h2>
+          <span className="spacer" />
+          <a href="/tutorial" target="_blank" rel="noreferrer">战斗教程</a>
+        </header>
         <div className="segments lobby-tabs" role="group" aria-label="开战方式">
           <button aria-pressed={!online} onClick={() => show(false)}>单人开战</button>
           <button aria-pressed={online} onClick={() => show(true)}>联机房间</button>

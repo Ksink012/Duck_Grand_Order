@@ -16,6 +16,6 @@ foreach ($f in Get-ChildItem -Path "$PSScriptRoot/*" -File -Include *.sh,*.servi
   }
 }
 $out = 'shengbeisha.tar.gz'
-tar -czf $out index.html review.html deduce.html README.md server deploy assets engine client/dist
+tar -czf $out index.html review.html deduce.html tutorial.html README.md server deploy assets engine client/dist
 if ($LASTEXITCODE -ne 0) { throw "打包失败，退出码 $LASTEXITCODE" }
 Write-Host "已生成 $out（$((Get-Item $out).Length) 字节）"

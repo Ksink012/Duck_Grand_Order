@@ -2708,6 +2708,7 @@ dialog:has(.decision-body) > header h2::before {
   padding-bottom: 12px;
   border-bottom: 3px double var(--line);
 }
+.lobby-heading a { padding: 8px 0 8px 12px; }
 .lobby-dock .setting {
   grid-template-columns: clamp(42px, 5vw, 60px) minmax(0, 1fr);
 }

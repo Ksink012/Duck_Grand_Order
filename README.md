@@ -74,6 +74,7 @@ sudo cp -r client/dist /opt/shengbeisha/client/
 | `assets/` | 地图底图、职阶图标等静态素材 |
 | `review.html` | 轮抓回顾独立页面：导入包记录 TXT / JSON，按抓分页回看（服务器地址 `/review`） |
 | `deduce.html` | 轮抓推演台独立页面：导入多座位包记录 TXT / JSON，按座位 × 轮次推演候选（服务器地址 `/deduce`） |
+| `tutorial.html` | 战斗教程页面，截图在 `assets/tutorial/`（服务器地址 `/tutorial`，首页「准备开战」旁有入口） |
 | `server/server.js` | 服务器：接口、推送、AI、存档 |
 | `server/test/*.js` | 16 个测试相关文件，覆盖轮抓、建卡、规则、技能脚本、连锁、地图、联机和回顾等 |
 | `server/tools/skillscripts.js` | 技能自动化覆盖率；加能力名可查正文指纹，写脚本时用 |

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>时缝之战 战斗教程</title>
+<meta name="description" content="时缝之战图文教程：从注册、开局，到宣战、出牌、响应、宝具、连锁和领奖。">
+<meta name="viewport" content="width=device-width,initial-scale=1"><style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:64px;-webkit-text-size-adjust:100%}
+body{margin:0;color-scheme:dark;background:#161012;color:#efe8dc;font:16.5px/1.85 'PingFang SC','Microsoft YaHei',system-ui,sans-serif}
+.w{width:min(1040px,100% - 40px);margin-inline:auto}
+h1,h2,h3{font-family:'Songti SC','STSong','Noto Serif SC','SimSun',serif;line-height:1.35;text-wrap:balance;font-weight:700}
+h1{font-size:clamp(32px,5.2vw,52px);margin:0 0 18px;color:#e4c582}h2{font-size:30px;margin:0 0 18px;color:#e4c582}h3{font-size:21px;margin:40px 0 10px}
+p,ul,dl{max-width:42em;margin:0 0 16px}ul{padding-left:1.3em}li{margin:4px 0}a{color:#e4c582;text-underline-offset:3px}strong{color:#fff7e6}.dim{color:#b5a690}
+:focus-visible{outline:2px solid #e4c582;outline-offset:3px}
+.top{padding:56px 0 44px;background:radial-gradient(90% 120% at 78% 20%,#33202b 0,#161012 70%)}
+.top .w{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:44px;align-items:center}.top figure{margin:0}
+nav{position:sticky;top:0;z-index:5;background:#161012;border-block:1px solid #675136}
+nav .w{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}nav .w::-webkit-scrollbar{display:none}
+nav a{flex:none;padding:11px 10px;font-size:15px;color:#d8ccb8;text-decoration:none;white-space:nowrap}nav a:hover{color:#fff7e6}nav a.on{color:#e4c582;box-shadow:inset 0 -2px #c6a04b}
+section{padding:64px 0 8px}
+.steps{max-width:42em;padding-left:1.5em;margin:0 0 20px}.steps li{padding-left:4px;margin:7px 0}.steps li::marker{color:#e4c582;font-weight:700}
+figure{margin:22px 0 30px}figcaption{margin-top:14px;font-size:15.5px;line-height:1.7}figcaption p{margin:0 0 8px}
+.shot{position:relative;display:block;width:100%;padding:0;border:1px solid #675136;background:#000;overflow:hidden;cursor:zoom-in}
+.shot img{position:absolute;max-width:none;display:block}.shot:hover{border-color:#e4c582}
+.mk{position:absolute;border:2px solid #ffd76a;box-shadow:0 0 0 1px #100a0c,inset 0 0 0 1px #100a0c}
+.mk b,.lg li::before{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#ffd76a;color:#1b1206;font:700 14px/1 system-ui,sans-serif}
+.mk b{position:absolute;box-shadow:0 0 0 2px #100a0c}.mk .l{right:calc(100% + 5px);top:-2px}.mk .r{left:calc(100% + 5px);top:-2px}.mk .t{left:-2px;bottom:calc(100% + 4px)}
+.lg{list-style:none;counter-reset:n;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:9px 32px}
+.lg li{counter-increment:n;position:relative;padding-left:34px;margin:0}.lg li::before{content:counter(n);position:absolute;left:0;top:1px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px;align-items:start}.pair .lg{grid-template-columns:1fr}
+.btn{font-weight:600;padding:1px 8px;margin:0 3px;border:1px solid #675136;background:#241a1a;color:#f3ead8;white-space:nowrap}
+kbd{font:600 14px/1 system-ui,sans-serif;padding:4px 8px;border:1px solid #675136;border-bottom-width:3px;background:#241a1a;border-radius:4px;white-space:nowrap}
+.tw{overflow-x:auto;margin:16px 0 24px}table{border-collapse:collapse;width:100%;max-width:42em}th,td{text-align:left;padding:10px 16px 10px 0;border-bottom:1px solid #453732;vertical-align:top}th{color:#b5a690;font-weight:600;font-size:15px}td:first-child{white-space:nowrap}
+.c{display:inline-block;min-width:52px;text-align:center;padding:1px 10px;color:#fff;font-weight:600}.c-r{background:#a62e24}.c-g{background:#2f6a4a}.c-b{background:#2f5c8c}.c-n{background:#6b6257}.c-w{background:#f3ead8;color:#1f1715}.c-k{background:#000;box-shadow:inset 0 0 0 1px #9b8b76}.c-y{background:#c6a04b;color:#1b1206}
+.phone{display:grid;grid-template-columns:270px minmax(0,1fr);gap:36px;align-items:center}.phone figure{margin:14px 0}
+dt{font-weight:700;color:#fff7e6;margin-top:18px}dd{margin:2px 0 0}
+footer{padding:48px 0 72px;color:#b5a690;font-size:15px}
+dialog{padding:0;border:1px solid #c6a04b;background:#100a0c;max-width:96vw;max-height:94vh;color:#efe8dc}dialog::backdrop{background:#000c}
+dialog div{overflow:auto;max-width:96vw;max-height:calc(94vh - 52px)}dialog img{display:block;width:min(1500px,94vw)}#x{display:block;margin:0 0 0 auto;padding:12px 20px;border:0;background:none;color:#e4c582;font:600 16px/1.7 inherit;font-family:inherit;cursor:pointer}
+@media(max-width:760px){.top{padding:36px 0 28px}.top .w,.pair,.phone{grid-template-columns:minmax(0,1fr)}.top .w{gap:20px}.w{width:calc(100% - 32px)}h2{font-size:26px}section{padding-top:48px}.phone figure{max-width:270px}.mk b{width:18px;height:18px;font-size:12px;box-shadow:0 0 0 1px #100a0c}.mk .l{right:calc(100% + 2px)}.mk .r{left:calc(100% + 2px)}.mk .t{bottom:calc(100% + 2px)}.mk{border-width:1.5px}dialog img{width:max(94vw,860px)}dialog img.tall{width:94vw}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}</style></head><body>
+<header class="top"><div class="w">
+ <div class="lead"><h1>时缝之战 战斗教程</h1>
+ <p>从注册账号开始，一直讲到打完一场战斗、领走击杀奖励。打开 <a href="https://dgo.kozow.com/">dgo.kozow.com</a> 就能玩，不用安装，单人对局连账号都不用。</p>
+ <p class="dim">点任意截图可以放大。截图来自一局单人对局，你拿到的从者和能力会不一样。</p></div>
+ <figure><button type="button" class="shot" data-n="20-hit" aria-label="放大：战斗画面，一张红牌命中对手，卡上跳出红色的 -5" style="aspect-ratio:1024/544"><img src="assets/tutorial/20-hit.webp" alt="战斗画面，一张红牌命中对手，卡上跳出红色的 -5" style="width:125%;left:-25%;top:-8.82%"></button></figure>
+</div></header>
+<nav aria-label="章节"><div class="w"><a href="#login">登录</a><a href="#start">开局</a><a href="#meet">遭遇和宣战</a><a href="#screen">战斗界面</a><a href="#attack">攻击</a><a href="#respond">响应</a><a href="#ability">能力和宝具</a><a href="#chain">连锁</a><a href="#master">御主和秘钥</a><a href="#end">战斗结束</a><a href="#tools">查看工具</a><a href="#keys">快捷键</a><a href="#stuck">点不了怎么办</a></div></nav>
+<main class="w">
+
+<section id="flow"><h2>先看一遍整场流程</h2>
+<p>每组有两个角色：<strong>从者</strong>负责主攻，<strong>御主</strong>负责支援和拿着秘钥。任何一个死亡，通常整组退场。最后剩下的一组获胜，拿到阿克夏之钥也能赢。</p>
+<ol class="steps">
+<li><strong>行动阶段</strong>：在地图上移动，和别的组走到同一个地点就会遭遇。</li>
+<li><strong>宣战和应战</strong>：选择开打、避开，或者逃走。</li>
+<li><strong>备战</strong>：用掉只能在备战时用的能力，再点进入战斗。</li>
+<li><strong>战斗</strong>：各组轮流行动，出牌攻击。被攻击的一方出牌响应，挡不住就掉血。</li>
+<li><strong>结算</strong>：可以撤到相邻的地点，再换一项从者能力。</li>
+</ol></section>
+
+<section id="login"><h2>注册和登录</h2>
+<p>点右上角的<b class="btn">登录 / 注册</b>。只玩单人可以跳过这一步；联机入座、观战都要先登录。</p>
+<div class="pair"><figure><button type="button" class="shot" data-n="02-register" aria-label="放大：注册账号窗口" style="aspect-ratio:422.4/544"><img src="assets/tutorial/02-register.webp" loading="lazy" alt="注册账号窗口" style="width:303.03%;left:-101.52%;top:-23.53%"><i class="mk" style="left:49.88%;top:18.84%;width:42.03%;height:6.93%"><b class="r">1</b></i><i class="mk" style="left:8.09%;top:28.35%;width:83.82%;height:12.34%"><b class="l">2</b></i><i class="mk" style="left:7.27%;top:42.5%;width:85.45%;height:42.06%"><b class="l">3</b></i><i class="mk" style="left:8.09%;top:86.49%;width:83.82%;height:6.93%"><b class="l">4</b></i></button><figcaption><ol class="lg"><li>切到「注册」。</li><li>选「普通账号」。GM 账号是给主持人开房用的，不能入座，还要主持人密钥。</li><li>账号 2 到 16 个字，不能有空格和符号。密码至少 6 位，要输两遍。</li><li>点「注册」。</li></ol></figcaption></figure><figure><button type="button" class="shot" data-n="03-login" aria-label="放大：注册成功后自动回到登录窗口" style="aspect-ratio:422.4/544"><img src="assets/tutorial/03-login.webp" loading="lazy" alt="注册成功后自动回到登录窗口" style="width:303.03%;left:-101.52%;top:-23.53%"><i class="mk" style="left:8.09%;top:30.57%;width:83.82%;height:12.81%"><b class="l">1</b></i><i class="mk" style="left:8.09%;top:74.76%;width:83.82%;height:6.93%"><b class="l">2</b></i><i class="mk" style="left:8.09%;top:84.26%;width:83.82%;height:6.93%"><b class="l">3</b></i></button><figcaption><ol class="lg"><li>注册成功后会回到登录页，账号已经帮你填好。</li><li>输入密码，点「登录」。</li><li>主持人从这里登录。</li></ol></figcaption></figure></div>
+</section>
+
+<section id="start"><h2>开一局</h2>
+<h3>单人开战</h3>
+<div class="pair"><figure><button type="button" class="shot" data-n="04-solo" aria-label="放大：单人开战面板" style="aspect-ratio:486.4/640"><img src="assets/tutorial/04-solo.webp" loading="lazy" alt="单人开战面板" style="width:263.16%;left:-160.53%;top:-17.5%"><i class="mk" style="left:10.21%;top:27.29%;width:79.58%;height:5.79%"><b class="l">1</b></i><i class="mk" style="left:10.21%;top:35.1%;width:79.58%;height:6.51%"><b class="l">2</b></i><i class="mk" style="left:10.21%;top:43.65%;width:79.58%;height:6.51%"><b class="l">3</b></i><i class="mk" style="left:10.21%;top:52.2%;width:79.58%;height:6.51%"><b class="l">4</b></i><i class="mk" style="left:10.21%;top:60.74%;width:79.58%;height:5.79%"><b class="l">5</b></i><i class="mk" style="left:10.21%;top:74.17%;width:79.58%;height:8.44%"><b class="l">6</b></i><i class="mk" style="left:10.21%;top:84.17%;width:79.58%;height:6.25%"><b class="l">7</b></i></button><figcaption><ol class="lg"><li>战场，一共 9 张地图。</li><li>对手有几组，全部由电脑控制。</li><li>双控是从者和御主都由你操作，也可以只操作其中一个。</li><li>连锁模式，新手用「自动」就好，后面有说明。</li><li>御主可以用默认的，也可以用你自己建好的卡。</li><li>选好以后点这里，去地图上选落点。</li><li>想自己挑从者的能力，就从轮抓开始。</li></ol></figcaption></figure><figure><button type="button" class="shot" data-n="40-online" aria-label="放大：联机房间面板" style="aspect-ratio:486.4/640"><img src="assets/tutorial/40-online.webp" loading="lazy" alt="联机房间面板" style="width:263.16%;left:-160.53%;top:-17.5%"><i class="mk" style="left:10.21%;top:27.47%;width:68.89%;height:5.89%"><b class="l">1</b></i><i class="mk" style="left:10.21%;top:35.72%;width:79.58%;height:6.51%"><b class="l">2</b></i><i class="mk" style="left:10.21%;top:51.71%;width:79.58%;height:9.42%"><b class="l">3</b></i><i class="mk" style="left:74.18%;top:53.48%;width:15.63%;height:5.89%"><b class="r">4</b></i></button><figcaption><ol class="lg"><li>朋友给了房间号，填在这里再点「加入」。</li><li>选你要当从者还是御主。</li><li>也可以直接从列表里加入。点了以后要等主持人同意，同意后会自动进房间。</li><li>只想看就点「观战」。</li></ol></figcaption></figure></div>
+<p>联机的顺序是：进房间、轮抓选能力、构筑从者、开始对局。之后的战斗操作和单人一样。</p>
+<h3>选落点</h3>
+<p>点一下地点选中，地图会亮出从这里能走的路。再点一次同一个地点，就从那里开局。</p>
+<figure><button type="button" class="shot" data-n="05-landing" aria-label="放大：在地图上选择落点，胃袋被选中" style="aspect-ratio:1280/800"><img src="assets/tutorial/05-landing.webp" loading="lazy" alt="在地图上选择落点，胃袋被选中" style="width:100%;left:0%;top:0%"><i class="mk" style="left:9.76%;top:93.99%;width:30.05%;height:2.52%"><b class="t">1</b></i><i class="mk" style="left:81.65%;top:93.34%;width:5.16%;height:3.82%"><b class="t">2</b></i><i class="mk" style="left:87.51%;top:93.34%;width:6.09%;height:3.82%"><b class="t">3</b></i></button><figcaption><ol class="lg"><li>从这里能走到哪些地点。没有出路的地点会提醒你。</li><li>不想选就随机。</li><li>从选中的地点开局。</li></ol></figcaption></figure>
+</section>
+
+<section id="meet"><h2>遭遇和宣战</h2>
+<p>行动阶段里，每花 1 个行动点做一件事：移动、侦查、建据点或休整。点一下选中，再点一次或点<b class="btn">确认提交</b>就提交，等所有组都选完一起结算。</p>
+<figure><button type="button" class="shot" data-n="06-map" aria-label="放大：行动阶段的地图和底栏" style="aspect-ratio:1280/800"><img src="assets/tutorial/06-map.webp" loading="lazy" alt="行动阶段的地图和底栏" style="width:100%;left:0%;top:0%"><i class="mk" style="left:6.4%;top:63.97%;width:21.52%;height:5.54%"><b class="l">1</b></i><i class="mk" style="left:6.4%;top:70.47%;width:87.21%;height:5.5%"><b class="r">2</b></i><i class="mk" style="left:6.4%;top:76.59%;width:87.21%;height:5.57%"><b class="l">3</b></i><i class="mk" style="left:6.4%;top:82.79%;width:87.21%;height:14.37%"><b class="r">4</b></i><i class="mk" style="left:75.66%;top:64.83%;width:12.73%;height:3.82%"><b class="t">5</b></i><i class="mk" style="left:88.99%;top:64.83%;width:4.61%;height:3.82%"><b class="t">6</b></i></button><figcaption><ol class="lg"><li>当前地点和剩下的行动点。</li><li>从者和御主的生命、魔力。点「看手牌」能看全部手牌。</li><li>能做的行动。地图上亮起来的地点也可以直接点。</li><li>御主的地点牌，打出后可以直接去那个地点。</li><li>看能力、用能力。鼠标停在上面会显示全文。</li><li>秘钥。</li></ol></figcaption></figure>
+<h3>遇到别的组</h3>
+<p>走到同一个地点就会遭遇。先点要打的组，再点<b class="btn">发起宣战</b>；不想打就点<b class="btn">暂避交战</b>。如果两边连着两个行动点都没宣战，就会强制开打，这种战斗里双方不能用掉最后一枚秘钥。</p>
+<figure><button type="button" class="shot" data-n="10-encounter" aria-label="放大：同地遭遇，选择要宣战的组" style="aspect-ratio:768/248"><img src="assets/tutorial/10-encounter.webp" loading="lazy" alt="同地遭遇，选择要宣战的组" style="width:166.67%;left:-33.33%;top:-222.58%"><i class="mk" style="left:10.03%;top:31.9%;width:79.95%;height:29.71%"><b class="l">1</b></i><i class="mk" style="left:10.03%;top:70.06%;width:8.6%;height:15.55%"><b class="l">2</b></i><i class="mk" style="left:72.65%;top:70.06%;width:17.32%;height:15.55%"><b class="l">3</b></i></button><figcaption><ol class="lg"><li>点一下选中要打的组，可以选多个。</li><li>这次先不打。</li><li>对选中的组宣战。</li></ol></figcaption></figure>
+<h3>别人向你宣战</h3>
+<figure><button type="button" class="shot" data-n="11-answer" aria-label="放大：遭到宣战，选择迎战或逃离" style="aspect-ratio:768/352"><img src="assets/tutorial/11-answer.webp" loading="lazy" alt="遭到宣战，选择迎战或逃离" style="width:166.67%;left:-33.33%;top:-127.27%"><i class="mk" style="left:11.72%;top:75.2%;width:36.07%;height:10.95%"><b class="l">1</b></i><i class="mk" style="left:63.08%;top:65.55%;width:14.32%;height:9.66%"><b class="l">2</b></i><i class="mk" style="left:52.22%;top:77.48%;width:36.07%;height:8.68%"><b class="l">3</b></i></button><figcaption><ol class="lg"><li>迎战，进入战斗。</li><li>能逃去的地点，来自御主手里的地点牌和你的据点。</li><li>逃离。</li></ol></figcaption></figure>
+<p>逃离的代价不小：御主手里的地点牌全部弃掉，这个回合的行动点清空，这回合和下回合都不能用牌。对方还可能追上来，被追上就不能再逃。不能连着两个回合逃离。</p>
+<h3>备战</h3>
+<p>行动阶段结束后，要交战的组进入备战。写着「备战环节」的能力只能在这时候用，比如给燧发枪装子弹。</p>
+<figure><button type="button" class="shot" data-n="13-prep" aria-label="放大：备战阶段的底栏" style="aspect-ratio:601.6/168"><img src="assets/tutorial/13-prep.webp" loading="lazy" alt="备战阶段的底栏" style="width:212.77%;left:-106.38%;top:-376.19%"><i class="mk" style="left:23.49%;top:31.48%;width:27.09%;height:18.19%"><b class="t">1</b></i><i class="mk" style="left:51.87%;top:31.48%;width:9.81%;height:18.19%"><b class="t">2</b></i><i class="mk" style="left:62.96%;top:25.38%;width:29.81%;height:30.38%"><b class="t">3</b></i></button><figcaption><ol class="lg"><li>点开能力，用掉备战环节的能力。</li><li>需要的话可以先用秘钥。</li><li>准备好了点这里。所有交战的组都点了，战斗才开始。</li></ol></figcaption></figure>
+</section>
+
+<section id="screen"><h2>看懂战斗界面</h2>
+<figure><button type="button" class="shot" data-n="14-battle" aria-label="放大：战斗界面全图" style="aspect-ratio:1280/800"><img src="assets/tutorial/14-battle.webp" loading="lazy" alt="战斗界面全图" style="width:100%;left:0%;top:0%"><i class="mk" style="left:33.67%;top:5.5%;width:32.66%;height:4.5%"><b class="l">1</b></i><i class="mk" style="left:38.89%;top:11%;width:9.38%;height:9.48%"><b class="l">2</b></i><i class="mk" style="left:56.81%;top:12.13%;width:3.36%;height:2.38%"><b class="r">3</b></i><i class="mk" style="left:0.4%;top:73.25%;width:24.6%;height:26.15%"><b class="t">4</b></i><i class="mk" style="left:25%;top:73.25%;width:51%;height:26.15%"><b class="t">5</b></i><i class="mk" style="left:51.18%;top:96.78%;width:4.38%;height:1.38%"><b class="t">6</b></i><i class="mk" style="left:76.93%;top:74.25%;width:15.66%;height:24.75%"><b class="t">7</b></i><i class="mk" style="left:93.37%;top:82%;width:5.78%;height:9.25%"><b class="t">8</b></i></button><figcaption><ol class="lg"><li>第几战斗轮、轮到哪一组、这一轮有没有造成有效伤害。</li><li>对手。点一下就瞄准它，也可以直接点场上的卡。对手的生命平时看不到。</li><li>「护卫中」：对方从者还活着，你的从者不能直接打这个御主。</li><li>你的生命、魔力、护甲、秘钥，还有牌堆和弃牌堆。</li><li>手牌。灰色的现在打不出去。</li><li>剩下的动作数。</li><li>从者的能力，往下滚还有。</li><li>结束这次行动。</li></ol></figcaption></figure>
+<h3>谁先动</h3>
+<p>从者敏捷高的组先行动。敏捷一样时宣战的一方先动，还一样就比 100 面骰，小的先。所有组都行动过一次，算一个战斗轮。</p>
+<h3>战斗什么时候结束</h3>
+<p>一整轮里没有任何有颜色的攻击造成伤害，战斗就自动结束。无色攻击造成的伤害不算。只剩一组时也会结束。</p>
+</section>
+
+<section id="attack"><h2>轮到你：出牌攻击</h2>
+<ol class="steps">
+<li>在上方点要打的对手。只有一个能打的目标时会自动选好。</li>
+<li>点一张手牌，中间会出现攻击预览。</li>
+<li>点<b class="btn">攻击</b>。也可以双击手牌，或者把牌往上拖到对手身上再松手。</li>
+</ol>
+<figure><button type="button" class="shot" data-n="15-attack" aria-label="放大：选中红色猛击，出现攻击预览" style="aspect-ratio:716.8/512"><img src="assets/tutorial/15-attack.webp" loading="lazy" alt="选中红色猛击，出现攻击预览" style="width:178.57%;left:-39.29%;top:-56.25%"><i class="mk" style="left:18.54%;top:53.22%;width:14.52%;height:28.13%"><b class="l">1</b></i><i class="mk" style="left:5.36%;top:45.92%;width:91.07%;height:6.42%"><b class="l">2</b></i><i class="mk" style="left:46.48%;top:94.97%;width:7.82%;height:2.16%"><b class="t">3</b></i><i class="mk" style="left:54.86%;top:93.05%;width:13.41%;height:5.97%"><b class="r">4</b></i></button><figcaption><ol class="lg"><li>选中的牌会抬起来。</li><li>依次是颜色、预计伤害、魔力消耗、响应难度和目标。</li><li>每次攻击花 1 个动作。</li><li>确认攻击。</li></ol></figcaption></figure>
+<p>普通攻击花 <strong>1 点魔力和 1 个动作</strong>。伤害是伤害基准加上增伤，增伤最多算到基准的两倍。</p>
+<h3>打中和没打中</h3>
+<p>对方挡不住，卡上会跳出红色数字，比如 -5。对方挡住了，会显示「未命中」。</p>
+<p>有护甲时先扣护甲，但护甲至少会漏 1 点伤害。之后再减去减伤，减伤可以把伤害减到 0。</p>
+<h3>万色牌</h3>
+<p>万色牌（牌头写着「彩虹」）打出前要先选当成红、绿还是蓝。</p>
+<figure><button type="button" class="shot" data-n="16-rainbow" aria-label="放大：万色牌，选择要当成的颜色" style="aspect-ratio:716.8/304"><img src="assets/tutorial/16-rainbow.webp" loading="lazy" alt="万色牌，选择要当成的颜色" style="width:178.57%;left:-39.29%;top:-163.16%"><i class="mk" style="left:39.52%;top:87.18%;width:13.39%;height:11.18%"><b class="t">1</b></i></button><figcaption><ol class="lg"><li>选颜色。对手得用克制这个颜色的牌来挡。</li></ol></figcaption></figure>
+<h3>子弹和用生命付魔力</h3>
+<p>有对应能力时，手牌下面会多出几个开关，攻击前点亮就会用上：</p>
+<ul>
+<li><strong>燧发枪子弹</strong>：普通攻击少花 1 点魔力，增伤 +1。</li>
+<li><strong>缎带弹</strong>：这次攻击变成红色。</li>
+<li><strong>用生命付魔力</strong>：普通攻击不花魔力，每 1 点魔力改成扣 3 点生命。</li>
+</ul>
+<figure><button type="button" class="shot" data-n="26-ammo" aria-label="放大：手牌下方的子弹开关" style="aspect-ratio:716.8/304"><img src="assets/tutorial/26-ammo.webp" loading="lazy" alt="手牌下方的子弹开关" style="width:178.57%;left:-39.29%;top:-163.16%"><i class="mk" style="left:33.02%;top:88.29%;width:14.59%;height:10.05%"><b class="t">1</b></i><i class="mk" style="left:48.16%;top:88.29%;width:11.25%;height:10.05%"><b class="t">2</b></i></button><figcaption><ol class="lg"><li>燧发枪子弹，后面是剩余数量。</li><li>缎带弹。</li></ol></figcaption></figure>
+<h3>结束行动</h3>
+<p>动作用完或不想再打了，点右下角红色的<b class="btn">结束行动</b>，轮到下一组。</p>
+</section>
+
+<section id="respond"><h2>被攻击时：出牌响应</h2>
+<p>对手打过来，中间会弹出响应面板，上面写着要用什么颜色、几张牌。能用的牌是亮的，不能用的会变灰。</p>
+<figure><button type="button" class="shot" data-n="23-respond-pick" aria-label="放大：响应面板，选中一张红牌挡绿色攻击" style="aspect-ratio:716.8/408"><img src="assets/tutorial/23-respond-pick.webp" loading="lazy" alt="响应面板，选中一张红牌挡绿色攻击" style="width:178.57%;left:-39.29%;top:-96.08%"><i class="mk" style="left:17.2%;top:44.35%;width:17.16%;height:38.49%"><b class="l">1</b></i><i class="mk" style="left:13.87%;top:30.61%;width:17.34%;height:8.86%"><b class="t">2</b></i><i class="mk" style="left:32.18%;top:30.61%;width:17.34%;height:8.86%"><b class="t">3</b></i><i class="mk" style="left:50.48%;top:30.61%;width:17.34%;height:8.86%"><b class="t">4</b></i><i class="mk" style="left:68.8%;top:30.61%;width:17.34%;height:8.86%"><b class="t">5</b></i></button><figcaption><ol class="lg"><li>点亮着的牌选中它，难度高时要选好几张。</li><li>数量够了就能点，这次攻击不会打中你。</li><li>不挡，直接扣血。</li><li>用一枚秘钥反制。只有御主范型是「圣堂代行者」才行，每局一次。</li><li>用御主的战术风格挡，不花手牌。御主的风格颜色克制这次攻击时才能点。</li></ol></figcaption></figure>
+<h3>什么颜色挡什么颜色</h3>
+<div class="tw"><table><thead><tr><th>对方的攻击</th><th>你要用</th></tr></thead><tbody>
+<tr><td><span class="c c-r">红</span></td><td><span class="c c-b">蓝</span></td></tr>
+<tr><td><span class="c c-b">蓝</span></td><td><span class="c c-g">绿</span></td></tr>
+<tr><td><span class="c c-g">绿</span></td><td><span class="c c-r">红</span></td></tr>
+<tr><td><span class="c c-n">无色</span></td><td>任何颜色都行</td></tr>
+<tr><td><span class="c c-w">白</span></td><td>除了黑色和无色都行</td></tr>
+<tr><td><span class="c c-k">黑</span></td><td>难度多 1，每张响应牌的颜色还不能重复</td></tr>
+<tr><td><span class="c c-y">黄</span></td><td>攻击方会翻一张牌，要用和它不同的颜色</td></tr>
+</tbody></table></div>
+<p>万色牌可以当红、绿、蓝里需要的那一种。白牌能挡红、绿、蓝，但挡不了黑色攻击和万色牌打出的攻击。有些能力会改变这些规则，以面板上写的为准。</p>
+<h3>难度</h3>
+<p>难度是几，就要用几张牌来挡。普通攻击是 1，宝具和一些能力会更高。</p>
+<h3>谁能替谁挡</h3>
+<p>从者可以替御主挡，御主的手牌不能替从者挡，但御主的战术风格可以。地点牌一般不能用来响应。</p>
+</section>
+
+<section id="ability"><h2>用能力和宝具</h2>
+<p>右边是从者的能力，鼠标停在上面会弹出全文、消耗和冷却。点一下就开始发动。</p>
+<figure><button type="button" class="shot" data-n="18-abil" aria-label="放大：鼠标停在能力上显示说明" style="aspect-ratio:640/424"><img src="assets/tutorial/18-abil.webp" loading="lazy" alt="鼠标停在能力上显示说明" style="width:200%;left:-100%;top:-88.68%"><i class="mk" style="left:53.86%;top:51.42%;width:31.32%;height:46.7%"><b class="t">1</b></i><i class="mk" style="left:45%;top:7.7%;width:53.12%;height:39.47%"><b class="l">2</b></i></button><figcaption><ol class="lg"><li>能力列表，每项上面有标签。</li><li>完整说明。</li></ol></figcaption></figure>
+<div class="tw"><table><thead><tr><th>标签</th><th>意思</th></tr></thead><tbody>
+<tr><td>宝具</td><td>最强的能力。魔力可以由从者付，也可以由御主付。</td></tr>
+<tr><td>自由</td><td>对手行动时也能用，不花动作。</td></tr>
+<tr><td>迅捷</td><td>不花动作，但只能在自己行动时用。</td></tr>
+<tr><td>被动</td><td>自动生效，不用点。</td></tr>
+<tr><td>可触发</td><td>引擎判断不了时机的被动，条件满足时自己点。</td></tr>
+<tr><td>冷却 N</td><td>还要等 N 个回合才能再用。</td></tr>
+<tr><td>需手牌</td><td>手里要有这项能力对应的牌才能用。</td></tr>
+</tbody></table></div>
+<p>没有「自由」或「迅捷」的能力，战斗中一般要花 1 个动作。</p>
+<h3>要付代价的能力</h3>
+<p>需要付牌、选目标或选方案时，会弹出这个窗口。条件没满足时，下面会写还差什么。</p>
+<figure><button type="button" class="shot" data-n="19-noble" aria-label="放大：宝具发动窗口，选择谁付魔力和付哪张牌" style="aspect-ratio:780.8/736"><img src="assets/tutorial/19-noble.webp" loading="lazy" alt="宝具发动窗口，选择谁付魔力和付哪张牌" style="width:163.93%;left:-31.97%;top:-4.35%"><i class="mk" style="left:7.87%;top:20.66%;width:84.28%;height:3.83%"><b class="l">1</b></i><i class="mk" style="left:7.87%;top:26.39%;width:20.75%;height:4.62%"><b class="l">2</b></i><i class="mk" style="left:7.7%;top:32.72%;width:33.44%;height:5%"><b class="l">3</b></i><i class="mk" style="left:7.7%;top:44.13%;width:84.92%;height:44.57%"><b class="l">4</b></i><i class="mk" style="left:80.1%;top:91.03%;width:12.56%;height:5.43%"><b class="l">5</b></i></button><figcaption><ol class="lg"><li>这次一共要付什么。</li><li>宝具的魔力由谁来付。</li><li>用御主的战术风格抵一张牌。</li><li>点要付掉的手牌。往下滚还可以选目标。</li><li>条件齐了就能点。</li></ol></figcaption></figure>
+<h3>能力变成的牌</h3>
+<p>有些能力会变成特殊牌进你的牌堆。选中这种牌时，可以<b class="btn">发动</b>它的效果；也可以选<b class="btn">仅作普通攻击</b>，只当普通牌打出去。</p>
+</section>
+
+<section id="chain"><h2>连锁</h2>
+<p>有人攻击或用能力时，别人可以先插一手，这就是连锁。最后加入的先结算。轮到你时，右边会出现连锁面板。</p>
+<figure><button type="button" class="shot" data-n="21-chain" aria-label="放大：连锁面板，轮到你响应" style="aspect-ratio:588.8/640"><img src="assets/tutorial/21-chain.webp" loading="lazy" alt="连锁面板，轮到你响应" style="width:217.39%;left:-117.39%;top:-25%"><i class="mk" style="left:59.91%;top:3.13%;width:38.04%;height:33.3%"><b class="l">1</b></i><i class="mk" style="left:67.28%;top:76.53%;width:16.59%;height:7.92%"><b class="r">2</b></i><i class="mk" style="left:61.78%;top:28.46%;width:34.3%;height:6.25%"><b class="l">3</b></i></button><figcaption><ol class="lg"><li>正在等待结算的攻击和能力，最上面的先结算。</li><li>亮着金边的「自由」能力现在可以用。</li><li>不想插手就让过，也可以按空格。让过以后，还能正常出牌响应这次攻击。</li></ol></figcaption></figure>
+<p>单人对局可以在顶栏随时切换三种模式：</p>
+<ul>
+<li><strong>自动</strong>：只在你真的有东西可用时才问你。</li>
+<li><strong>严格</strong>：每次都问，适合想完全掌控时机的人。</li>
+<li><strong>关闭</strong>：不问，节奏最快。</li>
+</ul>
+</section>
+
+<section id="master"><h2>御主：手牌、战术风格和秘钥</h2>
+<p>点<b class="btn">换御主手牌</b>，就能换成御主来行动，动作一般和从者共用。</p>
+<figure><button type="button" class="shot" data-n="17-master" aria-label="放大：切换到御主，选中地点牌" style="aspect-ratio:998.4/384"><img src="assets/tutorial/17-master.webp" loading="lazy" alt="切换到御主，选中地点牌" style="width:128.21%;left:-28.21%;top:-108.33%"><i class="mk" style="left:3.85%;top:44.27%;width:65.38%;height:45.58%"><b class="t">1</b></i><i class="mk" style="left:20.86%;top:90.73%;width:8.92%;height:7.96%"><b class="t">2</b></i><i class="mk" style="left:46.22%;top:90.73%;width:6.01%;height:7.96%"><b class="t">3</b></i><i class="mk" style="left:70.42%;top:60.54%;width:20.08%;height:23.19%"><b class="t">4</b></i></button><figcaption><ol class="lg"><li>御主的手牌大多是地点牌，能当无色攻击打出去，花 1 魔力、1 动作。</li><li>在从者和御主之间切换。</li><li>用战术风格攻击。</li><li>御主的风格是什么颜色、这回合还能不能用。</li></ol></figcaption></figure>
+<h3>战术风格</h3>
+<p>每回合一次，<strong>不花魔力也不花动作</strong>。三种用法里选一种：当成对应颜色的攻击打出去，帮忙挡一次攻击，或者替从者的能力付牌。</p>
+<h3>秘钥</h3>
+<p>一般开局有 2 枚。点左下角的<b class="btn">秘钥</b>，每种用法都花 1 枚：</p>
+<figure><button type="button" class="shot" data-n="24-key" aria-label="放大：秘钥窗口" style="aspect-ratio:780.8/720"><img src="assets/tutorial/24-key.webp" loading="lazy" alt="秘钥窗口" style="width:163.93%;left:-31.97%;top:-5.56%"><i class="mk" style="left:7.48%;top:13.57%;width:13.7%;height:5.23%"><b class="l">1</b></i><i class="mk" style="left:22.34%;top:13.57%;width:10.51%;height:5.23%"><b class="r">2</b></i><i class="mk" style="left:6.89%;top:19.89%;width:86.39%;height:78.89%"><b class="l">3</b></i></button><figcaption><ol class="lg"><li>用在从者还是御主身上。</li><li>把魔力回满。</li><li>选几张不要的牌弃掉，再把手牌补满。</li></ol></figcaption></figure>
+<ul>
+<li><strong>强制撤退</strong>：在同一个窗口的最下面。从第 3 战斗轮起，整组可以离开战斗，去相邻的地点或自己的据点。正在结算攻击时不能用。</li>
+<li><strong>保命</strong>：受到致命伤害时会自动问你，见下一节。</li>
+</ul>
+</section>
+
+<section id="end"><h2>濒死、击杀和战斗结束</h2>
+<h3>快死了</h3>
+<figure><button type="button" class="shot" data-n="29-death" aria-label="放大：濒死抉择" style="aspect-ratio:780.8/224"><img src="assets/tutorial/29-death.webp" loading="lazy" alt="濒死抉择" style="width:163.93%;left:-31.97%;top:-128.57%"><i class="mk" style="left:7.48%;top:66.71%;width:21.7%;height:16.82%"><b class="l">1</b></i><i class="mk" style="left:30.34%;top:66.71%;width:10.51%;height:16.82%"><b class="r">2</b></i></button><figcaption><ol class="lg"><li>花 1 枚秘钥，挡掉这次致命伤害，生命回到挨打之前。</li><li>不救，这个角色退场，通常整组一起退场。</li></ol></figcaption></figure>
+<h3>战斗结算</h3>
+<div class="pair"><figure><button type="button" class="shot" data-n="27-retreat" aria-label="放大：战斗结算，选择战术撤离" style="aspect-ratio:780.8/704"><img src="assets/tutorial/27-retreat.webp" loading="lazy" alt="战斗结算，选择战术撤离" style="width:163.93%;left:-31.97%;top:-6.82%"><i class="mk" style="left:7.34%;top:89.56%;width:71.59%;height:6.25%"><b class="l">1</b></i><i class="mk" style="left:80.1%;top:89.84%;width:12.56%;height:5.68%"><b class="t">2</b></i><i class="mk" style="left:80.36%;top:3.91%;width:12.3%;height:5.35%"><b class="l">3</b></i></button><figcaption><p>先选要不要撤离。</p><ol class="lg"><li>想走就选一个相邻的地点，点小地图上亮着的地点也行。也可以留在原地。</li><li>确认。</li><li>先看看场上再决定。</li></ol></figcaption></figure><figure><button type="button" class="shot" data-n="28-replace" aria-label="放大：战斗结算，替换从者能力" style="aspect-ratio:780.8/704"><img src="assets/tutorial/28-replace.webp" loading="lazy" alt="战斗结算，替换从者能力" style="width:163.93%;left:-31.97%;top:-6.82%"><i class="mk" style="left:7.87%;top:34.2%;width:84.43%;height:27.84%"><b class="l">1</b></i><i class="mk" style="left:7.87%;top:64.09%;width:84.43%;height:16.48%"><b class="l">2</b></i><i class="mk" style="left:66.66%;top:92.9%;width:12.56%;height:5.68%"><b class="l">3</b></i><i class="mk" style="left:80.36%;top:92.9%;width:12.3%;height:5.68%"><b class="t">4</b></i></button><figcaption><p>再选要不要换能力。替换有次数限制。</p><ol class="lg"><li>点一项新能力。</li><li>再点要换掉的旧能力。</li><li>确认替换。</li><li>不换。</li></ol></figcaption></figure></div>
+<h3>领击杀奖励</h3>
+<p>打倒对手后，先处理完战斗结算，再点右上角红色的<b class="btn">领取击杀奖励</b>。</p>
+<figure><button type="button" class="shot" data-n="35-reward" aria-label="放大：击杀奖励窗口" style="aspect-ratio:780.8/480"><img src="assets/tutorial/35-reward.webp" loading="lazy" alt="击杀奖励窗口" style="width:163.93%;left:-31.97%;top:-33.33%"><i class="mk" style="left:26.07%;top:29.67%;width:49.67%;height:9.17%"><b class="r">1</b></i><i class="mk" style="left:6.89%;top:47.83%;width:86.23%;height:33.33%"><b class="l">2</b></i></button><figcaption><ol class="lg"><li>选谁回满魔力、补满手牌。</li><li>再选一项额外奖励：减冷却、重洗牌堆或回满生命。</li></ol></figcaption></figure>
+<p>被打倒的从者会在原地留下灵基。之后在地图上走到那里，可以花行动点吸收，用来提升属性。</p>
+</section>
+
+<section id="tools"><h2>战斗中随时能看的</h2>
+<div class="pair"><figure><button type="button" class="shot" data-n="25-status" aria-label="放大：从者状态面板" style="aspect-ratio:563.2/756"><img src="assets/tutorial/25-status.webp" loading="lazy" alt="从者状态面板" style="width:227.27%;left:-127.27%;top:-5.82%"></button><figcaption><p>左下角的「状态」：全部属性、手牌、能力、身上的状态和剩余弹药。</p></figcaption></figure><figure><button type="button" class="shot" data-n="30-truename" aria-label="放大：真名看破面板" style="aspect-ratio:563.2/756"><img src="assets/tutorial/30-truename.webp" loading="lazy" alt="真名看破面板" style="width:227.27%;left:-127.27%;top:-5.82%"></button><figcaption><p>右上角的「真名」：猜对手从者是谁，猜错可以再猜。猜中后能一直看到它的属性和战术牌分布。</p></figcaption></figure></div>
+<ul>
+<li><strong>牌堆、弃牌堆</strong>：点左下角的数字就能看。</li>
+<li><strong>战报</strong>：发生过的每一步，可以搜索、筛选和导出。联机时可以在这里给主持人留言。</li>
+<li><strong>回放</strong>：按回合回看这一局，也能看个人战绩。</li>
+<li><strong>1×、跳过动画</strong>：嫌动画慢就调快或跳过。</li>
+<li><strong>提醒</strong>：打开后，轮到你时会通知你。</li>
+</ul>
+<h3>用手机玩</h3>
+<div class="phone"><figure><button type="button" class="shot" data-n="41-m-battle" aria-label="放大：手机上的战斗界面" style="aspect-ratio:390/844"><img src="assets/tutorial/41-m-battle.webp" loading="lazy" alt="手机上的战斗界面" style="width:100%;left:0%;top:0%"></button></figure>
+<div><p>手机浏览器直接打开就能玩，按钮都在，只是位置挪到了下面。</p>
+<p>点牌选中，再点<b class="btn">攻击</b>。能力说明没有鼠标可以停，点<b class="btn">状态</b>里的「能力」看全文。</p>
+<p>从者和御主的生命、魔力并排在手牌下面，全部属性点<b class="btn">状态</b>看。</p></div></div>
+</section>
+
+<section id="keys"><h2>快捷键</h2>
+<div class="tw"><table><thead><tr><th>按键</th><th>作用</th></tr></thead><tbody>
+<tr><td><kbd>1</kbd> 到 <kbd>9</kbd></td><td>从左到右选牌，再按一次同一个数字就打出去</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>攻击或响应。没有牌能响应时，直接承受攻击</td></tr>
+<tr><td><kbd>Q</kbd> 或 <kbd>Tab</kbd></td><td>切换从者和御主的手牌</td></tr>
+<tr><td><kbd>E</kbd></td><td>结束行动</td></tr>
+<tr><td><kbd>空格</kbd></td><td>连锁时让过，其他时候跳过动画</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>取消选牌，或关掉窗口</td></tr>
+<tr><td><kbd>L</kbd></td><td>打开战报</td></tr>
+<tr><td><kbd>?</kbd></td><td>在游戏里看这张表</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="stuck"><h2>点不了怎么办</h2>
+<dl>
+<dt>手牌全是灰的，写着「不可打出」</dt><dd>现在不是你行动，或者连锁还没处理完。看顶栏的「我方行动」有没有亮。</dd>
+<dt>攻击按钮点不了</dt><dd>先选牌和目标。旁边有红字的话，说明魔力不够，或者逃离后还不能用牌。</dd>
+<dt>打不了对方御主</dt><dd>对方从者还活着时，你的从者打不了他们的御主。换成御主来攻击就可以。</dd>
+<dt>能力是灰的</dt><dd>它可能是被动、还在冷却，或者时机不对。鼠标停上去看说明。</dd>
+<dt>领不了击杀奖励</dt><dd>先把战斗结算处理完。结算窗口收起来了也没关系，点<b class="btn">领取击杀奖励</b>就会回到结算。</dd>
+<dt>一直在等</dt><dd>可能在等别的组选择。联机时也可能在等主持人结算，屏幕上会写明。</dd>
+<dt>中途关掉了网页</dt><dd>单人对局会自动保存，回来后接着打。</dd>
+<dt>还是不对劲</dt><dd>点右上角的<b class="btn">反馈</b>，写下当时在做什么。这一局的存档会自动附上。</dd>
+</dl></section>
+</main>
+<footer class="w"><p>按 2026 年 12 月 30 日的线上版本写成。能力的具体效果以卡面和游戏里的提示为准。</p></footer>
+<dialog id="big" aria-label="大图"><button type="button" id="x">关闭</button><div><img alt=""></div></dialog>
+<script>const d=document.getElementById('big'),im=d.querySelector('img');document.querySelectorAll('.shot').forEach(b=>b.onclick=()=>{const i=b.querySelector('img');im.src=i.src;im.alt=i.alt;im.classList.toggle('tall',b.dataset.n.includes('-m-'));d.showModal()});
+document.getElementById('x').onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()};
+const L=[...document.querySelectorAll('nav a')],bar=document.querySelector('nav .w');let cur;const o=()=>{let a;for(const l of L)if(document.querySelector(l.hash).getBoundingClientRect().top<140)a=l;if(a===cur)return;cur&&cur.classList.remove('on');cur=a;if(a){a.classList.add('on');bar.scrollTo({left:a.offsetLeft-bar.clientWidth/2+a.clientWidth/2})}};addEventListener('scroll',o,{passive:true});o();</script></body></html>
