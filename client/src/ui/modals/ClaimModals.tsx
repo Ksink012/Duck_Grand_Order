@@ -27,13 +27,18 @@ export function claimsOf(v: GameView): Array<{ kind: Claim; text: string }> {
     ...(g.absorbPick ? [{ kind: 'absorb' as const, text: '灵基吸收完成 · 分配属性' }] : []),
   ]
 }
-export function ClaimBar({ v }: { v: GameView }) {
+/** blocked：有必须先处理的窗口。它开着时按钮被压在下面点不到，就不显示；收起后点按钮会把它叫回来 */
+export function ClaimBar({ v, blocked }: { v: GameView; blocked: boolean }) {
   const list = claimsOf(v)
-  if (!list.length) return null
+  const peeking = ui((s) => s.peekBoard)
+  if (!list.length || (blocked && !peeking)) return null
   return (
     <div className="claims">
       {list.map(({ kind, text }) => (
-        <button key={kind} className="primary" onClick={() => ui.getState().setClaim(kind)}>
+        <button key={kind} className="primary" onClick={() => {
+          ui.getState().setClaim(kind)
+          ui.getState().setPeekBoard(false)
+        }}>
           {text}
         </button>
       ))}

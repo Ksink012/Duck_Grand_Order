@@ -3,74 +3,92 @@ import { zh } from '../common/labels'
 import type { BattleView, GameView, MapDef } from '../../protocol/types'
 import { getEngines } from '../../runtime/engineBridge'
 import { usePresentationStore } from '../../stores/presentation'
-import { findMyGroup, groupName } from '../common/uiHelpers'
+import { claimLabel, classIconUrl, findMyGroup, groupName } from '../common/uiHelpers'
 import { Modal, send } from '../common/Controls'
+import { claimsOf } from './ClaimModals'
 import { routes } from '../map/MapOverlay'
+import { markImage, markPad } from '../map/markImage'
 import { mapArt } from '../../stage/map/mapArt'
+import { themeFor, type MarkKind } from '../../stage/map/mapThemes'
 
 function RetreatMap({ v, children }: { v: GameView; children: ReactNode }) {
   const g = findMyGroup(v)!,
     map: MapDef = getEngines().Gm!.mapFor(v)
   const [to, set] = useState('')
   const bgUrl = (map as MapDef & { bgDataUrl?: string }).bgDataUrl || '/assets/map-bg/' + encodeURIComponent(map.id) + '.jpg'
-  const ways = routes(v, g, true)
-  const dests = [...new Set(ways.map((w) => w.to))]
-  const frames = map.nodes.map((n) => {
-    const pic = mapArt[map.id]?.pictures?.[n.id]
-    const [px, py, pw, ph] = pic ?? [n.x - 52, n.y - 18, 104, 36]
-    return { id: n.id, px, py, pw, ph, x: px + pw / 2, y: py + ph / 2 }
+  const dests = [...new Set(routes(v, g, true).map((w) => w.to))]
+  const [noArt, setNoArt] = useState(false)
+  const [hot, setHot] = useState('')
+  const nw = map.nw ?? 122, nh = map.nh ?? 66
+  const places = map.nodes.map((n) => {
+    const [x, y, w, h] = mapArt[map.id]?.pictures?.[n.id] ?? [n.x - nw / 2, n.y - nh / 2, nw, nh]
+    // 点击范围：配图加上写在旁边的地名
+    const left = Math.min(x, n.x - nw / 2), top = Math.min(y, n.y - nh / 2)
+    const hit = {
+      x: left, y: top,
+      width: Math.max(x + w, n.x + nw / 2) - left, height: Math.max(y + h, n.y + nh / 2) - top,
+    }
+    return { ...n, px: x, py: y, w, h, hit, here: n.id === g.loc, ok: dests.includes(n.id) }
   })
-  const nodes = new Map(frames.map((n) => [n.id, n]))
-  const lines = mapArt[map.id]?.lines
-  function edge(a: string | undefined, b: string, chain: boolean, state: string, key: string) {
-    if (!a) return null
-    const p = nodes.get(a), q = nodes.get(b)
-    if (!p || !q) return null
-    const path = (prefix: string) => lines?.[prefix + a + '|' + b] ?? lines?.[prefix + b + '|' + a]
-    const points = (chain && path('#')) || path('') || [p.x, p.y, q.x, q.y]
-    return <polyline key={key} className={state} points={points.join(' ')} />
-  }
+  const mark = (n: (typeof places)[number], kind: MarkKind | 'current') => (
+    <image className="mark" href={markImage(map.id, n.w, n.h, kind)}
+      x={n.px - markPad} y={n.py - markPad} width={n.w + markPad * 2} height={n.h + markPad * 2} />
+  )
+  const here = places.find((n) => n.here)
   return (
     <>
       <div className="decision-body stack">
         {children}
         <h3>战术撤离 · {to || '留在原地'}</h3>
-        <svg className="retreat" aria-label="撤离路线" viewBox={`0 0 ${map.w} ${map.h}`}>
-          <rect x={0} y={0} width={map.w} height={map.h} fill="#1b1517" />
-          <image href={bgUrl} x={0} y={0} width={map.w} height={map.h} preserveAspectRatio="xMidYMid slice" />
-          <rect x={0} y={0} width={map.w} height={map.h} fill="#120c10" fillOpacity="0.28" />
-          {map.edges.map(({ a, b }, i) => edge(a, b, false, '', 'edge-' + i))}
-          {ways.map((w, i) => edge(g.loc, w.to, w.mode === 'chain', w.to === to ? 'selected' : 'reachable', 'way-' + i))}
-          {frames.map((n) => {
-            const ok = dests.includes(n.id),
-              select = () => ok && set(n.id)
+        <svg className="retreat" aria-label="撤离目的地地图" viewBox={`0 0 ${map.w} ${map.h}`}>
+          <defs>
+            <image id="retreat-art" href={bgUrl} width={map.w} height={map.h} preserveAspectRatio="none" />
+          </defs>
+          <image href={bgUrl} width={map.w} height={map.h} preserveAspectRatio="none" onError={() => setNoArt(true)} />
+          {places.map((n) => !n.ok && !n.here &&
+            <rect key={n.id} className="shade" x={n.px} y={n.py} width={n.w} height={n.h} />)}
+          {here && mark(here, 'current')}
+          {places.map((n) => {
+            if (!n.ok) return null
+            const picked = to === n.id || hot === n.id
             return (
               <g
                 key={n.id}
-                className={to === n.id ? 'selected' : n.id === g.loc ? 'here' : ok ? 'reachable' : ''}
-                role={ok ? 'button' : undefined}
-                aria-pressed={ok ? to === n.id : undefined}
-                aria-label={ok ? '选择撤离至' + n.id : undefined}
-                tabIndex={ok ? 0 : undefined}
-                onClick={select}
-                onDoubleClick={() => {
-                  if (ok) void send({ type: 'retreat', to: n.id })
-                }}
+                className={hot === n.id ? 'hot' : ''}
+                style={{ transformOrigin: `${n.px + n.w / 2}px ${n.py + n.h / 2}px` }}
+                role="button"
+                aria-pressed={to === n.id}
+                aria-label={'选择撤离至' + n.id}
+                tabIndex={0}
+                onPointerEnter={() => setHot(n.id)}
+                onPointerLeave={() => setHot('')}
+                onClick={() => set(n.id)}
+                onDoubleClick={() => void send({ type: 'retreat', to: n.id })}
                 onKeyDown={(e) => {
                   if (['Enter', ' '].includes(e.key)) {
                     e.preventDefault()
-                    select()
+                    set(n.id)
                   }
                 }}
               >
-                <rect className="frame" x={n.px} y={n.py} width={n.pw} height={n.ph} />
-                <rect className="tag" x={n.x - n.id.length * 9 - 7} y={n.y - 13} width={n.id.length * 18 + 14} height={26} />
-                <text x={n.x} y={n.y} textAnchor="middle" dy=".35em">
-                  {n.id}
-                </text>
+                <svg x={n.px} y={n.py} width={n.w} height={n.h} viewBox={[n.px, n.py, n.w, n.h].join(' ')}>
+                  <use href="#retreat-art" />
+                </svg>
+                {mark(n, picked ? 'pick' : 'move')}
+                <rect className="hit" {...n.hit} />
               </g>
             )
           })}
+          {here && (
+            <g className="me" transform={`translate(${here.px + here.w} ${here.py + (themeFor(map.id).inset ? 20 : -8)})`}>
+              <circle r="24" />
+              <image href={classIconUrl(g.cls ?? g.units.s.cls)} x="-20" y="-20" width="40" height="40" />
+              <circle className="tag" cx="19" cy="-19" r="13" />
+              <text x="19" y="-19" textAnchor="middle" dy=".36em">我</text>
+            </g>
+          )}
+          {/* 底图里已经写了地名，只有底图没载入时才补 */}
+          {noArt && places.map((n) => <text key={n.id} x={n.x} y={n.y} textAnchor="middle" dy=".35em">{n.id}</text>)}
         </svg>
       </div>
       <footer className="decision-actions row">
@@ -129,8 +147,10 @@ export function PostBattleModal({ v, b }: { v: GameView; b: BattleView }) {
   const oldAbility = old.find((a) => a.id === replace)
   if (!unlocked || !b.over || !post || (post.retreat !== null && post.replaced !== null)) return null
   const summary = <BattleSummary v={v} b={b} />
+  const claims = claimsOf(v)
   return (
-    <Modal title={'战斗结算 · ' + b.loc} peek>
+    <Modal title={'战斗结算 · ' + b.loc} peek
+      notice={claims.length ? '先处理完战斗结算，再' + claims.map((x) => claimLabel[x.kind]).join('、') : ''}>
       {post.retreat === null ? (
         <RetreatMap v={v}>{summary}</RetreatMap>
       ) : (

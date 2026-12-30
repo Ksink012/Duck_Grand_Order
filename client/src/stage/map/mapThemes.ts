@@ -286,6 +286,17 @@ export function drawFrame(c: Ctx, theme: MapTheme, w: number, h: number, kind: M
   }
 }
 
+/** 自己所在的地点：一圈素净的描边，和「能去」的花框分开 */
+export function drawCurrent(c: Ctx, theme: MapTheme, w: number, h: number) {
+  c.shadowColor = theme.under
+  c.shadowBlur = 12
+  c.strokeStyle = theme.core
+  c.lineWidth = 2.4
+  const out = theme.inset ? 0 : 4
+  box(c, -out, -out, w + out * 2, h + out * 2, theme.radius && theme.radius + out)
+  c.stroke()
+}
+
 export const bannerSize = { w: 40, h: 52 }
 /** 据点旗：自己的是浅底「据」，侦查到的别组据点是深底「敌」，颜色仍取自这张图 */
 export function drawBanner(c: Ctx, theme: MapTheme, own: boolean) {

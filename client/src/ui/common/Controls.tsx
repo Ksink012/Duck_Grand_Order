@@ -6,7 +6,8 @@ import { zh } from '../common/labels'
 import type { CardView, GameView, UnitRole } from '../../protocol/types'
 import { act } from '../../runtime/sessionController'
 import { useAuthoritativeStore } from '../../stores/authoritative'
-import { colorClass, colorLabel, readableError, roleName, roles, toggle } from './uiHelpers'
+import { useInteractionStore } from '../../stores/interaction'
+import { claimLabel, colorClass, colorLabel, readableError, roleName, roles, toggle } from './uiHelpers'
 
 export async function run(task: () => unknown) {
   const store = useAuthoritativeStore.getState()
@@ -30,6 +31,7 @@ export function Modal({
   side = false,
   blocking = !side,
   peek = false,
+  notice,
 }: {
   title: string
   children: ReactNode
@@ -37,8 +39,14 @@ export function Modal({
   side?: boolean
   blocking?: boolean
   peek?: boolean
+  /** 标题下面的一行提示。不传时，如果有奖励在等这一步处理完，会自动写上 */
+  notice?: string
 }) {
-  const [hidden, hide] = useState(false)
+  // 收起状态放在 store 里，点被挡住的「领取奖励」也能把窗口叫回来
+  const hidden = useInteractionStore((s) => peek && s.peekBoard)
+  const claim = useInteractionStore((s) => s.claim)
+  const hide = useInteractionStore.getState().setPeekBoard
+  const hint = notice ?? (peek && claim && '先处理完这一步，再' + claimLabel[claim])
   const dialog = useRef<HTMLDialogElement>(null)
   const setHost = useContext(ToastHost)
   useEffect(() => {
@@ -53,6 +61,7 @@ export function Modal({
       if (blocking) setHost(document.querySelector('dialog:modal'))
     }
   }, [hidden, blocking, setHost])
+  useEffect(() => () => { if (peek) hide(false) }, [peek, hide])
   if (hidden)
     return (
       <button className="resume primary" onClick={() => hide(false)}>
@@ -79,6 +88,7 @@ export function Modal({
         {peek && <button onClick={() => hide(true)}>先看看局面</button>}
         {close && <button onClick={close}>关闭</button>}
       </header>
+      {hint && <p className="modal-notice" role="status">{hint}</p>}
       <div className="dialog-body stack">{children}</div>
     </dialog>
   )

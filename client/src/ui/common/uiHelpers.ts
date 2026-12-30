@@ -7,7 +7,7 @@ import type {
   UnitRole,
   UnitView,
 } from '../../protocol/types'
-import { useInteractionStore } from '../../stores/interaction'
+import { useInteractionStore, type Claim } from '../../stores/interaction'
 import { classIconUrl as icon } from '../../stage/utils/classIcons'
 
 const phases: Record<string, string> = {
@@ -55,6 +55,9 @@ export const colorLabel = (color?: string | null) =>
   '无色'
 export const colorClass = (color?: string | null) =>
   'strip color-' + (color && ['r', 'g', 'b', 'white', 'black', 'rainbow'].includes(color) ? color : 'none')
+export const claimLabel: Record<Claim, string> = {
+  reward: '领取击杀奖励', prize: '选地点大奖', absorb: '分配灵基属性',
+}
 export const classIconUrl = (cls?: string) => icon(cls?.replace(/[\s/]/g, ''))
 export const roleName = (role?: string | null) =>
   role === 's' || role === 'servant' ? '从者' : role === 'u' || role === 'usurper' ? '御主' : '双控'

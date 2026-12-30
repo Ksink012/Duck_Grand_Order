@@ -159,7 +159,7 @@ function Game({ v, stage }: { v: GameView; stage: StageAPI | null }) {
         <div className="wait panel">等待主持人完成手动结算（{v.gmPendingCount} 项）</div>
       )}
       {!lab && <StepReport v={v} />}
-      {!lab && <ClaimBar v={v} />}
+      {!lab && <ClaimBar v={v} blocked={!!required} />}
       </div>
       {required ??
         (lab ? (

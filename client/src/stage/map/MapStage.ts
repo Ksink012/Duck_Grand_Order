@@ -5,7 +5,7 @@ import { brass, disposeTree, emblem, painted, plane, ring } from '../utils/graph
 import { mapArt } from './mapArt'
 import { SpiritMark } from './SpiritMark'
 import {
-  bannerSize, drawBanner, drawFlow, drawFrame, drawLine, framePad, lineTile, themeFor, type MapTheme, type MarkKind,
+  bannerSize, drawBanner, drawCurrent, drawFlow, drawFrame, drawLine, framePad, lineTile, themeFor, type MapTheme, type MarkKind,
 } from './mapThemes'
 
 type Highlights = NonNullable<Parameters<StageAPI['syncMap']>[2]>
@@ -177,15 +177,8 @@ export class MapStage {
       painted((w + framePad * 2) * 3, (h + framePad * 2) * 3, c => {
         c.scale(3, 3)
         c.translate(framePad, framePad)
-        if (kind !== 'current') return drawFrame(c, this.theme, w, h, kind, scout)
-        c.shadowColor = this.theme.under
-        c.shadowBlur = 12
-        c.strokeStyle = this.theme.core
-        c.lineWidth = 2.4
-        c.beginPath()
-        const out = this.theme.inset ? 0 : 4
-        c.roundRect(-out, -out, w + out * 2, h + out * 2, this.theme.radius && this.theme.radius + out)
-        c.stroke()
+        if (kind === 'current') drawCurrent(c, this.theme, w, h)
+        else drawFrame(c, this.theme, w, h, kind, scout)
       }))
   }
 
