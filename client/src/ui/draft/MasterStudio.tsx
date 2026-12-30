@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getEngines } from '../../runtime/engineBridge'
 import { zh } from '../common/labels'
+import { FeedbackButton } from '../common/FeedbackButton'
 import { CardExportModal } from './CardExportModal'
 import { masterName, syncNow, useMasters } from './masters'
 import { slotSummary, styleName, UsurperBuilder } from './UsurperBuilder'
@@ -53,6 +54,7 @@ export function MasterStudio({ close }: { close: () => void }) {
         <span className="spacer" />
         <button type="button" onClick={() => setExporting(true)}>预览 / 导出</button>
         <button type="button" className="primary" onClick={close}>完成</button>
+        <FeedbackButton />
       </header>
       <div className="dr-scroll">
         <div className="dr-inner">

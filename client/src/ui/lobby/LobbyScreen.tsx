@@ -8,6 +8,7 @@ import { loadLobbyTab, loadPausedLocal, saveLobbyTab } from '../../runtime/sessi
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { phaseLabel } from '../common/uiHelpers'
 import { RoleSwitch, run } from '../common/Controls'
+import { FeedbackButton } from '../common/FeedbackButton'
 import { zh } from '../common/labels'
 import { MasterStudio } from '../draft/MasterStudio'
 import { masterName, useMasters } from '../draft/masters'
@@ -17,6 +18,7 @@ import { RoomSettingsModal } from '../modals/RoomSettingsModal'
 import { AuthModal } from './AuthModal'
 import { AccountMenu } from './AccountMenu'
 import { DashboardScreen, ResumeList } from './DashboardScreen'
+import { useOpenFeedback } from './FeedbackPanel'
 import { LobbyCrest, useIntro } from './LobbyCrest'
 
 function GameJoin({ game, host, enter }: { game: LobbyGameItem; host: boolean; enter: (task: () => unknown) => void }) {
@@ -131,7 +133,8 @@ export function LobbyScreen({
   onDraft: (opts: SoloGameOptions) => void
   onQuick: (opts: SoloGameOptions) => void
 }) {
-  const { lastChainMode, busy, account } = auth()
+  const { lastChainMode, busy, account, gmKey } = auth()
+  const [reports, setReports] = useOpenFeedback(gmKey)
   const maps = Object.values(getMaps())
   const [mapId, map] = useState(maps.find((m) => m.id === 'chains')?.id ?? maps[0]?.id)
   const [playerCount, count] = useState(4)
@@ -167,7 +170,7 @@ export function LobbyScreen({
   if (studio) return <MasterStudio close={() => { setStudio(false); setPlain(false) }} />
   if (dashboard) return (
     <>
-      <DashboardScreen back={() => setDashboard(false)} login={() => setLogin(true)}
+      <DashboardScreen reports={reports} setReports={setReports} back={() => setDashboard(false)} login={() => setLogin(true)}
         cloud={cloud} local={() => { show(false); setDashboard(false) }}
         mapsChanged={() => {
           const latest = Object.values(getMaps())
@@ -182,9 +185,10 @@ export function LobbyScreen({
         <small>{busy ? '正在连接…' : ready ? '本地引擎就绪' : '正在准备战场…'}</small>
         <span className="spacer" />
         <button disabled={!ready} onClick={() => setStudio(true)}>御主建卡</button>
-        <button onClick={() => setDashboard(true)}>{account ? '个人控制台' : '藏馆工作台'}</button>
+        <button onClick={() => setDashboard(true)}>{account ? '个人控制台' : '藏馆工作台'}{reports > 0 && ` · ${reports} 条反馈`}</button>
         {account ? <AccountMenu account={account} onSwitch={() => setLogin(true)} />
           : <button onClick={() => setLogin(true)}>登录 / 注册</button>}
+        <FeedbackButton />
       </div>
       <LobbyCrest stage={stage} intro={intro}>
         {(paused || (account && account.games.length + account.rooms.length > 0)) && (

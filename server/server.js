@@ -129,7 +129,28 @@ function noteLoginFail(ip) { const r = loginFails.get(ip) || { n: 0, t: Date.now
 const createHits = new Map();
 const uploadHits = new Map();
 function checkUploadRate(ip) { const now = Date.now(); const a = (uploadHits.get(ip) || []).filter(t => now - t < 3600e3); if (a.length >= 120) fail(429, '上传太频繁了'); a.push(now); uploadHits.set(ip, a); }
+const feedbackHits = new Map();
+function checkFeedbackRate(ip) { const now = Date.now(); const a = (feedbackHits.get(ip) || []).filter(t => now - t < 3600e3); if (a.length >= 10) fail(429, '一小时内反馈太多次了，过会儿再发'); a.push(now); feedbackHits.set(ip, a); }
 function checkCreateRate(ip) { const now = Date.now(); const a = (createHits.get(ip) || []).filter(t => now - t < 3600e3); if (a.length >= 60) fail(429, '创建太频繁了，稍后再试'); a.push(now); createHits.set(ip, a); }
+
+// ---------------- 问题反馈 ----------------
+// 谁都能发，只有 GM 能看。截图和对局存档比较大，内存里只留目录，点开时再从库里读
+const FEEDBACK = { keep: 200, total: 40e6, image: 600e3, save: 900e3 };
+const feedbackMeta = ({ image, save, ...rest }) => ({ ...rest, hasImage: !!image, hasSave: !!save, size: (image || '').length + (save || '').length });
+const feedback = new Map(store.all('feedback').map(({ id, data }) => [id, feedbackMeta(data)]));
+function needFeedback(b) {
+  if (gmIdentity(b.key)?.role !== 'admin') fail(403, '需要GM权限');
+  if (b.id === undefined) return null;
+  const item = feedback.get(b.id); if (!item) fail(404, '这条反馈已经不在了');
+  return item;
+}
+function dropFeedback(id) { feedback.delete(id); store.del('feedback', id); }
+// 联机的局面在服务器上，反馈时留一份当时的，之后局面变了也能复现
+function feedbackSnapshot(where) {
+  const doc = games.get(where.game) || rooms.get(where.room); if (!doc) return '';
+  const packed = zlib.gzipSync(JSON.stringify({ kind: games.has(where.game) ? 'game' : 'draft', state: { ...doc.state, history: [] } })).toString('base64');
+  return packed.length <= FEEDBACK.save ? packed : '';
+}
 
 // ---------------- 账号 ----------------
 const accId = name => crypto.createHash('sha256').update('acct:' + String(name).trim().toLowerCase()).digest('hex').slice(0, 24);
@@ -1194,6 +1215,48 @@ const routes = {
   'GET /api/info': (q, ctx) => {
     browserIdentity(ctx, true);
     return { online: true, rooms: listRooms(), resume: null, serverNow: Date.now() };
+  },
+
+  'POST /api/feedback': (b, ctx) => {
+    const text = str(b.text, 2000).trim();
+    if (text.length < 2) fail(400, '先写一下遇到了什么问题');
+    const image = typeof b.image === 'string' ? b.image : '';
+    if (image && (image.length > FEEDBACK.image || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(image))) fail(400, '截图太大或格式不对，换一张试试');
+    const save = typeof b.save === 'string' && b.save.length <= FEEDBACK.save && /^[A-Za-z0-9+/]+=*$/.test(b.save) ? b.save : '';
+    checkFeedbackRate(ctx.ip);
+    const from = b.where && typeof b.where === 'object' ? b.where : {};
+    const where = {};
+    for (const k of ['page', 'mode', 'game', 'room', 'map', 'round', 'phase', 'role', 'version', 'screen', 'browser']) if (from[k] != null && from[k] !== '') where[k] = str(from[k], k === 'browser' ? 240 : 60);
+    const acc = accountOf(b.session);
+    const doc = {
+      id: shortId('F'), at: Date.now(), done: false, text, name: acc ? acc.name : str(b.name, 20).trim(), account: !!acc, where,
+      errors: Array.isArray(from.errors) ? from.errors.slice(-8).map(e => str(e, 240)) : [],
+      image, save: save || feedbackSnapshot(where),
+    };
+    store.put('feedback', doc.id, doc);
+    feedback.set(doc.id, feedbackMeta(doc));
+    // 条数或总大小满了，先丢处理过的，再丢最早的
+    const full = () => feedback.size > FEEDBACK.keep || [...feedback.values()].reduce((n, x) => n + x.size, 0) > FEEDBACK.total;
+    while (full()) dropFeedback([...feedback.values()].sort((x, y) => (y.done - x.done) || (x.at - y.at))[0].id);
+    return { ok: true, id: doc.id };
+  },
+  'POST /api/feedback/list': (b) => {
+    needFeedback({ key: b.key });
+    return { items: [...feedback.values()].reverse().sort((x, y) => y.at - x.at) };
+  },
+  'POST /api/feedback/open': (b) => {
+    const { image = '', save = '' } = store.get('feedback', needFeedback({ key: b.key, id: str(b.id, 20) }).id) || {};
+    return { image, save };
+  },
+  'POST /api/feedback/done': (b) => {
+    const item = needFeedback({ key: b.key, id: str(b.id, 20) });
+    item.done = !!b.done;
+    store.put('feedback', item.id, { ...store.get('feedback', item.id), done: item.done });
+    return { ok: true };
+  },
+  'POST /api/feedback/delete': (b) => {
+    dropFeedback(needFeedback({ key: b.key, id: str(b.id, 20) }).id);
+    return { ok: true };
   },
 
   'POST /api/gm/login': (b, ctx) => {

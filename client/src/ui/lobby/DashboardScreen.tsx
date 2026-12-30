@@ -7,11 +7,13 @@ import { remoteSession as remote } from '../../runtime/RemoteSession'
 import { isTurnNotifyEnabled, setTurnNotifyEnabled } from '../../runtime/turnNotifier'
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { run } from '../common/Controls'
+import { FeedbackButton } from '../common/FeedbackButton'
 import { phaseLabel } from '../common/uiHelpers'
 import { zh } from '../common/labels'
 import { ReplayModal } from '../modals/ReplayModal'
 import { AccountMenu } from './AccountMenu'
 import { AccountSecurityModal } from './AccountSecurityModal'
+import { FeedbackPanel } from './FeedbackPanel'
 import { LibraryPanel } from './LibraryPanel'
 import { MapEditorModal } from './MapEditorModal'
 import { MyCardsPanel } from './MyCardsPanel'
@@ -98,15 +100,19 @@ function Overview({ cloud, local, mapCount, stats }: {
 
 const tabs = ['总览', '我的卡', '素材库', '战绩与回放', '地图工坊', '账号与安全'] as const
 
-export function DashboardScreen({ back, login, cloud, local, mapsChanged }: {
+export function DashboardScreen({ reports, setReports, back, login, cloud, local, mapsChanged }: {
+  /** 还没处理的反馈条数，只有 GM 看得到 */
+  reports: number
+  setReports: (n: number) => void
   back: () => void
   login: () => void
   cloud: () => void
   local: () => void
   mapsChanged: () => void
 }) {
-  const { account, busy } = auth()
-  const [tab, setTab] = useState<typeof tabs[number]>('总览')
+  const { account, busy, gmKey } = auth()
+  const [chosen, setTab] = useState<typeof tabs[number] | '反馈'>('总览')
+  const tab = chosen === '反馈' && !gmKey ? '总览' : chosen
   const [maps, setMaps] = useState(listCustomMaps)
   const [matches, setMatches] = useState(listArchivedMatches)
   const stats = computeCareerStats(matches)
@@ -126,13 +132,14 @@ export function DashboardScreen({ back, login, cloud, local, mapsChanged }: {
           <span className="spacer" />
           {account ? <AccountMenu account={account} onSwitch={() => login()} />
             : <button onClick={() => login()}>登录 / 注册</button>}
+          <FeedbackButton />
         </div>
         <nav aria-label="藏馆工作台">
-          {tabs.map(name => (
+          {[...tabs, ...(gmKey ? ['反馈' as const] : [])].map(name => (
             <button key={name} aria-pressed={tab === name} onClick={e => {
               e.currentTarget.closest('main')?.scrollTo(0, 0)
               setTab(name)
-            }}>{name}</button>
+            }}>{name}{name === '反馈' && reports > 0 && ` ${reports}`}</button>
           ))}
         </nav>
       </header>
@@ -140,6 +147,7 @@ export function DashboardScreen({ back, login, cloud, local, mapsChanged }: {
         {tab === '总览' && <Overview key={account?.name} cloud={cloud} local={local} mapCount={maps.length} stats={stats} />}
         {tab === '我的卡' && (account ? <MyCardsPanel /> : prompt)}
         {tab === '素材库' && <LibraryPanel />}
+        {tab === '反馈' && <FeedbackPanel gmKey={gmKey} onCount={setReports} />}
         {tab === '战绩与回放' && (
           <>
             <div className="row">

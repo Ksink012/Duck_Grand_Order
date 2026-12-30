@@ -11,6 +11,7 @@ import { useInteractionStore as ui } from '../../stores/interaction'
 import { usePresentationStore } from '../../stores/presentation'
 import { currentGroup, findMyBattle, findMyGroup, groupName, phaseLabel, roleName, targetOf } from '../common/uiHelpers'
 import { useShortcut } from '../common/useShortcut'
+import { FeedbackButton } from '../common/FeedbackButton'
 import { run } from '../common/Controls'
 import { LogDrawer } from '../modals/LogDrawer'
 import { useAuthoritativeStore } from '../../stores/authoritative'
@@ -154,6 +155,7 @@ export function TopBar({ v }: { v: GameView }) {
           </button>
         </div>
       </div>
+      <FeedbackButton />
     </header>
   )
 }

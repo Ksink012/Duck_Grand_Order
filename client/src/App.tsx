@@ -9,10 +9,12 @@ import { usePresentationStore as presentation } from './stores/presentation'
 import { useInteractionStore as ui } from './stores/interaction'
 import { localSession } from './runtime/LocalSession'
 import { leaveToLobby } from './runtime/sessionController'
+import { noteError } from './runtime/feedback'
 import { recordMatchSnapshot } from './runtime/matchArchive'
 import { syncTurnNotification } from './runtime/turnNotifier'
 import { findMyBattle, findMyGroup, mine, roles, targetOf, readableError } from './ui/common/uiHelpers'
 import { run, ToastHost } from './ui/common/Controls'
+import { FeedbackButton } from './ui/common/FeedbackButton'
 import { zh } from './ui/common/labels'
 import { LobbyScreen } from './ui/lobby/LobbyScreen'
 import { DraftScreen } from './ui/draft/DraftScreen'
@@ -45,6 +47,9 @@ class ErrorBoundary extends Component<{ children: ReactNode }> {
   static getDerivedStateFromError() {
     return { failed: true }
   }
+  componentDidCatch(error: unknown) {
+    noteError(error)
+  }
   retry = () => {
     ui.setState(ui.getInitialState(), true)
     this.setState({ failed: false })
@@ -60,6 +65,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }> {
             重试恢复
           </button>
           <button onClick={leaveToLobby}>返回大厅</button>
+          <FeedbackButton />
         </div>
       </section>
     )

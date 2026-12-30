@@ -1,0 +1,32 @@
+/* 手机上顶栏要横着滑，反馈一直钉在右上角 */
+.top > .fb-open { position: sticky; right: 0; background: var(--ink); }
+@media (max-width: 1150px) {
+  .top > .fb-open { box-shadow: 0 0 0 6px var(--ink); }
+}
+
+/* 反馈窗口 */
+.fb-form { display: grid; gap: 16px; }
+.fb-form label { display: grid; gap: 6px; color: #cfbaa0; font-size: 15px; }
+.fb-form :is(textarea, input) { width: 100%; font-size: 16px; }
+.fb-form textarea { resize: vertical; line-height: 1.6; }
+.fb-form small { color: #cfbaa0; font-size: 14px; line-height: 1.6; }
+.fb-image { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fb-image img { flex-basis: 100%; width: auto; max-width: 100%; max-height: 200px; object-fit: contain; object-position: left; }
+.fb-failed { color: #f0a08c; }
+.fb-foot { display: flex; justify-content: flex-end; }
+.fb-foot .primary { min-width: 128px; min-height: 44px; font-size: 16px; }
+
+/* GM 看反馈 */
+.dashboard-header nav:has(> :nth-child(7)) { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.fb-list { display: grid; gap: 16px; max-width: 860px; }
+.fb-entry { gap: 10px; }
+.fb-entry > p { font-size: 16px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-entry[data-done] > :is(header, p) { opacity: .6; }
+.fb-entry img { display: block; max-width: 100%; max-height: 420px; }
+.fb-entry a { padding: 0; }
+.fb-entry dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 10px 0 0; font-size: 14px; }
+.fb-entry dt { color: #cfbaa0; }
+.fb-entry dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 780px) {
+  .dashboard-header nav:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

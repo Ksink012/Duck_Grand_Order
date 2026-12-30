@@ -7,6 +7,7 @@ import { leaveToLobby } from '../../runtime/sessionController'
 import { isTurnNotifyEnabled, setTurnNotifyEnabled } from '../../runtime/turnNotifier'
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { run } from '../common/Controls'
+import { FeedbackButton } from '../common/FeedbackButton'
 import { zh } from '../common/labels'
 import { ClassRoll, classDraftOf } from './ClassRoll'
 import { BuildStep, type ServantBuild } from './BuildStep'
@@ -143,6 +144,7 @@ export function DraftScreen({ d, opts, onLanding }: Props) {
             </button>
           )}
           {local && !building && <button type="button" onClick={() => roomAct({ type: 'auto' })}>自动选择</button>}
+          <FeedbackButton />
         </div>
       </header>
       <div className="dr-scroll" ref={scroller}>

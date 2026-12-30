@@ -5,8 +5,10 @@ import './styles/global.css'
 import './styles/draft.css'
 import { restoreSession } from './runtime/sessionController'
 import { loadCustomMapsIntoEngine } from './runtime/customMaps'
+import { watchErrors } from './runtime/feedback'
 import App from './App'
 
+watchErrors()
 loadCustomMapsIntoEngine()
 restoreSession()
 

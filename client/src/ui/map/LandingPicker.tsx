@@ -3,6 +3,7 @@ import type { SoloGameOptions, StageAPI } from '../../protocol/types'
 import { getEngines, getMaps } from '../../runtime/engineBridge'
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { useShortcut } from '../common/useShortcut'
+import { FeedbackButton } from '../common/FeedbackButton'
 import { useMapInset } from './useMapInset'
 
 /** 单人开局前在地图上选落点。start 不传就是随机 */
@@ -52,6 +53,8 @@ export function LandingPicker({
     }
   })
   return (
+    <>
+    <div className="row lobby-tools"><FeedbackButton /></div>
     <section className="map-dock landing panel" ref={dock} aria-label="选择落点">
       <small className="map-hint">点一下地点选中，再点一次就从那里开局 · 滚轮缩放 · 拖动平移</small>
       <div className="row">
@@ -80,5 +83,6 @@ export function LandingPicker({
         </button>
       </div>
     </section>
+    </>
   )
 }

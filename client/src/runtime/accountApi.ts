@@ -57,7 +57,7 @@ interface Endpoints {
   'library/pack/delete': [{ pack: string; key: string }, { library: LibraryData }]
 }
 
-async function request<T>(path: string, body?: object): Promise<T> {
+export async function request<T>(path: string, body?: object): Promise<T> {
   const response = await fetch('/api/' + path, {
     method: body ? 'POST' : 'GET',
     cache: 'no-store',
