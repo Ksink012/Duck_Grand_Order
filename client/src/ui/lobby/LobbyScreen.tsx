@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { ChainMode, LobbyGameItem, SoloGameOptions, StageAPI, UnitRole } from '../../protocol/types'
 import { getMaps, hasEngines, loadSeedLibrary } from '../../runtime/engineBridge'
 import { remoteSession as remote } from '../../runtime/RemoteSession'
-import { loadLobbyTab, saveLobbyTab } from '../../runtime/sessionPersistence'
+import { resumePausedLocal } from '../../runtime/sessionController'
+import { loadLobbyTab, loadPausedLocal, saveLobbyTab } from '../../runtime/sessionPersistence'
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { phaseLabel } from '../common/uiHelpers'
 import { RoleSwitch, run } from '../common/Controls'
@@ -143,6 +144,7 @@ export function LobbyScreen({
   const [dashboard, setDashboard] = useState(false)
   const [login, setLogin] = useState(false)
   useEffect(() => { void run(() => remote.fetchMe()) }, [])
+  const [paused] = useState(loadPausedLocal)
   const intro = useIntro(stage)
   const show = (next: boolean) => {
     setOnline(next)
@@ -184,8 +186,18 @@ export function LobbyScreen({
           : <button onClick={() => setLogin(true)}>登录 / 注册</button>}
       </div>
       <LobbyCrest stage={stage} intro={intro}>
-        {account && account.games.length + account.rooms.length > 0 && (
-          <div className="resume-strip"><ResumeList account={account} /></div>
+        {(paused || (account && account.games.length + account.rooms.length > 0)) && (
+          <div className="resume-strip">
+            {paused && (
+              <button type="button" className="lobby-paused" disabled={busy || !ready} onClick={() => run(resumePausedLocal)}>
+                <b>接着上次的{paused.kind === 'draft' ? '单人轮抓' : '单人对局'}</b>
+                <span>{paused.kind === 'draft'
+                  ? paused.draftState.phase === 'drafting' ? `第 ${paused.draftState.pickNo} 抓` : phaseLabel(paused.draftState.phase)
+                  : `第 ${(paused.gameState as unknown as { round: number }).round} 回合`}</span>
+              </button>
+            )}
+            {account && <ResumeList account={account} />}
+          </div>
         )}
       </LobbyCrest>
       <section className="lobby-panel lobby-dock panel stack" aria-labelledby="lobby-mode">

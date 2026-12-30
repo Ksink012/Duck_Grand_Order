@@ -2,6 +2,7 @@ import type { UnitRole } from '../protocol/types'
 import type { DraftState, GameState } from './engineBridge'
 
 const STORAGE_KEY = 'dgoActiveSessionV1'
+const PAUSED_KEY = 'dgoPausedLocalV1'
 const LOBBY_TAB_KEY = 'dgoLobbyTabV1'
 const EXPLICIT_LOBBY_KEY = 'dgoExplicitLobbyV1'
 
@@ -91,6 +92,37 @@ export function clearSavedSession(explicitLobby = false) {
   try {
     globalThis.localStorage?.removeItem(STORAGE_KEY)
     if (explicitLobby) globalThis.localStorage?.setItem(EXPLICIT_LOBBY_KEY, '1')
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+/** 单人的进度只在这台电脑上，退回大厅时收起来，之后能接着玩；打完的不留 */
+export function pauseLocalSession() {
+  const saved = loadSavedSession()
+  if (saved?.mode !== 'local' || (saved.kind === 'game' && saved.gameState?.phase === 'over')) return
+  try {
+    const raw = globalThis.localStorage.getItem(STORAGE_KEY)!
+    // 先腾出原来那份，存储快满时也放得下
+    globalThis.localStorage.removeItem(STORAGE_KEY)
+    globalThis.localStorage.setItem(PAUSED_KEY, raw)
+  } catch {
+    /* 存不了就只能重新开始 */
+  }
+}
+
+export function loadPausedLocal(): SavedLocalGame | SavedLocalDraft | null {
+  try {
+    const saved = JSON.parse(globalThis.localStorage.getItem(PAUSED_KEY) ?? 'null')
+    return saved?.mode === 'local' ? saved : null
+  } catch {
+    return null
+  }
+}
+
+export function clearPausedLocal() {
+  try {
+    globalThis.localStorage.removeItem(PAUSED_KEY)
   } catch {
     /* ignore storage errors */
   }

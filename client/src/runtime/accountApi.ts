@@ -1,4 +1,4 @@
-import type { ChainMode, LibraryData, MyCardSummary, UnitRole } from '../protocol/types'
+import type { ChainMode, FlowModule, LibraryData, MyCardSummary, UnitRole } from '../protocol/types'
 import { useAuthoritativeStore } from '../stores/authoritative'
 import { loadSeedLibrary } from './engineBridge'
 import type { UsurperDraft } from '../ui/draft/usurper'
@@ -50,6 +50,7 @@ interface Endpoints {
   'account/cards/save': [SaveCardPayload, { card: MyCardSummary }]
   'account/cards/rename': [{ id: string; name: string }, { card: MyCardSummary }]
   'account/cards/delete': [{ id: string }, { ok: true }]
+  'account/modules': [{ save: FlowModule[]; remove: string[] }, { modules: FlowModule[] }]
   'account/masters': [{ save: MasterPayload[]; remove: string[] }, { cards: MasterPayload[]; left: string[] }]
   'quick/game': [QuickGamePayload, QuickTicket]
   'library/pack': [Record<string, unknown> & { key: string }, { library: LibraryData }]
@@ -118,6 +119,13 @@ export async function syncMasters(save: MasterPayload[], remove: string[]) {
   const result = await request<Endpoints['account/masters'][1]>('account/masters', { save, remove, session: remoteSession['session'] })
   if (!Array.isArray(result.cards) || !Array.isArray(result.left)) throw new Error('御主卡格式不正确')
   return result
+}
+
+/** GM 账号存着的模组；带上 save 就存，带上 remove 就删，回来的是最新的一叠 */
+export async function syncModules(save: FlowModule[] = [], remove: string[] = []) {
+  const { modules } = await request<Endpoints['account/modules'][1]>('account/modules', { save, remove, session: remoteSession['session'] })
+  if (!Array.isArray(modules)) throw new Error('模组格式不正确')
+  return modules
 }
 
 export async function startQuickGame(payload: QuickGamePayload): Promise<QuickTicket> {

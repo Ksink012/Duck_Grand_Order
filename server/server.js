@@ -1330,6 +1330,19 @@ const routes = {
     }
     return { cards: Object.values(acc.masters || {}).map(({ id, u }) => ({ id, u })), left };
   },
+  // --- GM 写过的模组 --- 发给御主时存一份，下一局能直接拿来用；内容一样的只留一份，最新的在前
+  'POST /api/account/modules': (b) => {
+    const acc = needAccount(b.session), had = acc.modules || [];
+    const save = (Array.isArray(b.save) ? b.save : []).slice(0, 8).map(flow.cleanModule).filter(m => m.name && Object.keys(m.edits).length);
+    const remove = (Array.isArray(b.remove) ? b.remove : []).slice(0, 200).map(String);
+    if (save.length || remove.length) {
+      const same = m => JSON.stringify([m.name, Object.entries(m.edits).sort()]);
+      const fresh = new Set(save.map(same)), ids = new Set(save.map(m => m.id));
+      acc.modules = save.concat(had.filter(m => !remove.includes(m.id) && !ids.has(m.id) && !fresh.has(same(m)))).slice(0, 100);
+      markDirty('account', acc.id);
+    }
+    return { modules: acc.modules || [] };
+  },
   // 小对战：自己的一张卡对合集里选的几张（AI 操作），场上能力和地点大奖从素材库里随机
   'POST /api/quick/game': (b, ctx) => {
     const acc = needAccount(b.session);

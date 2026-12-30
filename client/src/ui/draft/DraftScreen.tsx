@@ -11,6 +11,7 @@ import { zh } from '../common/labels'
 import { ClassRoll, classDraftOf } from './ClassRoll'
 import { BuildStep, type ServantBuild } from './BuildStep'
 import { CardExportModal } from './CardExportModal'
+import { RelicReveal } from './RelicReveal'
 import { PoolModal, RateBurst, SeatRing, StepHead } from './DraftParts'
 import { classDef, openPoolOf, roomAct, useRemembered } from './draftTools'
 import { HostBoard } from './HostBoard'
@@ -151,6 +152,7 @@ export function DraftScreen({ d, opts, onLanding }: Props) {
         </div>
       </div>
       {mine && !master && d.phase === 'drafting' && <RateBurst d={d} seat={seat} />}
+      {flow && <RelicReveal d={d} />}
       {rolling && classDraft && <ClassRoll key={rollKey} event={classDraft} seat={seat} close={closeRoll} />}
       {modal === 'pool' && <PoolModal d={d} title="明池" ids={pool} close={() => setModal(null)} />}
       {modal === 'dark' && dark && <PoolModal d={d} title={'我的暗池 · ' + dark.character} ids={dark.cardIds} close={() => setModal(null)} />}

@@ -202,5 +202,5 @@ module.exports = function masterFlow({ fail, str, token, shortId, shuffled, clea
       ...(who.gm && { relicText: f.relicText, missing: missing(room), finals: Object.fromEntries(Object.entries(f.finals).map(([seat, x]) => [seat, shown(x, true)])) }),
     };
   }
-  return { create, join, byToken, isOpen, missing, gmAct, act, view };
+  return { create, join, byToken, isOpen, missing, cleanModule, gmAct, act, view };
 };

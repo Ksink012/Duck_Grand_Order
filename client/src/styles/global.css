@@ -3231,3 +3231,7 @@ dialog:has(.auth-modal) {
 @media (max-height: 480px) {
   .dashboard-header { position: static; }
 }
+
+.lobby-paused { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; border-color: var(--gold); }
+.lobby-paused:not(:last-child) { margin-bottom: 10px; }
+.lobby-paused span { color: var(--gold); }

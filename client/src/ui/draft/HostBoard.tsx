@@ -4,7 +4,7 @@ import { getEngines } from '../../runtime/engineBridge'
 import { zh } from '../common/labels'
 import { StepHead } from './DraftParts'
 import { cn, roomAct } from './draftTools'
-import { HostFlow, second } from './HostFlow'
+import { HostFlow, hostStep, second } from './HostFlow'
 import { HostControls, LeftoverTools } from './HostControls'
 import { KeepStep } from './KeepStep'
 import { PickStep } from './PickStep'
@@ -67,10 +67,19 @@ export function HostBoard({ d }: { d: RoomView }) {
     : d.gameStarted ? '对局进行中'
     : d.game ? (seats.every((_, i) => ready(i) && masterReady(i)) ? '可以开战了' : '等御主')
     : titles[d.phase] ?? '主持'
+  // 建卡以后到开战，标题就是主持人眼下该做的事
+  const step = d.flow && pairing && !d.gameStarted ? hostStep(d) : null
+  const controls = pairing && <HostControls room={d} />
   return (
     <>
-      <StepHead title={title}
-        note={picking ? (waitingFor ? `还有 ${waitingFor} 人没选好` : '全员选好') : `房间号 ${d.room?.id || d.id}`}>
+      <StepHead title={step?.title ?? title}
+        note={step ? step.note : picking ? (waitingFor ? `还有 ${waitingFor} 人没选好` : '全员选好') : `房间号 ${d.room?.id || d.id}`}>
+        {step?.action && <button type="button" className="primary" disabled={busy} onClick={() => send({ type: step.action!.type })}>{step.action.label}</button>}
+        {d.flow?.relics && pairing && !d.game && !!d.flow.masters.length && (
+          <button type="button" disabled={busy} onClick={() => {
+            if (window.confirm('全部重抓？现在的分组和模组都会作废。')) void send({ type: 'relicReset' })
+          }}>全部重抓</button>
+        )}
         {waiting && <button type="button" className="primary" disabled={busy} onClick={() => send({ type: 'start' })}>开始轮抓</button>}
         {picking && d.config?.manualRounds && (
           <button type="button" className="primary" disabled={busy || !d.awaitGM} onClick={() => send({ type: 'nextRound' })}>结算本轮</button>
@@ -98,6 +107,7 @@ export function HostBoard({ d }: { d: RoomView }) {
         </section>
       )}
 
+      {d.flow && (d.game || (d.flow.done && !d.flow.missing?.length)) && <div className="host-ready">{controls}</div>}
       {d.flow && pairing && <HostFlow d={d} />}
       <div className="dr-board">
         <table>
@@ -144,9 +154,9 @@ export function HostBoard({ d }: { d: RoomView }) {
         {!!watchers.some((w) => w.as === null) && <p>还没选视角的观战者：{watchers.filter((w) => w.as === null).map((w) => w.name).join('、')}</p>}
       </div>
 
-      {d.flow && !pairing && <HostFlow d={d} />}
+      {d.flow && !pairing && <HostFlow d={d} early />}
       {d.phase === 'leftover' && <LeftoverTools room={d} />}
-      {['building', 'done'].includes(d.phase) && !d.config?.draftOnly && <HostControls room={d} />}
+      {!d.flow && controls}
       {shown !== null && picking && <PickStep key={shown} d={d} seat={shown} mode="host" />}
       {shown !== null && d.phase === 'wishes' && <WishesStep key={shown} d={d} seat={shown} readOnly />}
       {shown !== null && ['keeping', 'building', 'done'].includes(d.phase) && <KeepStep key={shown} d={d} seat={shown} readOnly />}

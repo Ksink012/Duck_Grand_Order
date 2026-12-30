@@ -86,6 +86,17 @@ const servant = (k, n = 5) => ({ trueName: '测试' + k, cls: cls.id, attrs: { s
     assert.equal(ms.cards.length, 60); assert.deepEqual(ms.left, ['full0060'], '放不下的告诉设备，不丢');
     ok('篡者卡跟着账号：多设备合并、改、删、上限');
 
+    // GM 的模组库
+    const mods = (who, save = [], remove = []) => post('/api/account/modules', { session: who, save, remove });
+    await rejects(mods(''), /登录/);
+    await mods(session, [{ id: 'Pone', name: '月下', edits: { martial0: '甲' } }, { id: 'Pbad', name: ' ', edits: { martial0: '乙' } }, { id: 'Pnone', name: '空', edits: { 'x y': '丙' } }]);
+    let lib = (await mods(session, [{ id: 'Ptwo', name: '灰塔', edits: { spell0: '丁' } }])).modules;
+    assert.deepEqual(lib.map(m => m.name), ['灰塔', '月下'], '最新的在前，没名字和没内容的不存');
+    lib = (await mods(session, [{ id: 'Pdup', name: '月下', edits: { martial0: '甲' } }])).modules;
+    assert.deepEqual(lib.map(m => m.id), ['Pdup', 'Ptwo'], '一样的只留一份');
+    assert.deepEqual((await mods(other)).modules, []); await mods(other, [], ['Ptwo']); assert.equal((await mods(session)).modules.length, 2);
+    assert.deepEqual((await mods(session, [], ['Pdup'])).modules.map(m => m.id), ['Ptwo']); ok('模组库跟着账号：存、去重、删，别的账号碰不到');
+
     // 重启后还在（等存盘的 50ms 过去）
     await new Promise(r => setTimeout(r, 300));
     await stop(); await start();

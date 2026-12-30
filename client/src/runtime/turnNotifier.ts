@@ -4,9 +4,11 @@ import { audioManager } from './AudioManager'
 
 const storageKey = 'dgoTurnNotifyV1'
 type Permission = NotificationPermission | 'unsupported'
-type Action = { key: string; title: string; body: string }
+/** items：在等的是哪几件；只剩下已经提醒过的就不再响 */
+type Action = { key: string; title: string; body: string; items?: string[] }
 let sessionSetting: boolean | undefined
 let lastKey: string | undefined
+let lastItems: string[] = []
 let originalTitle: string | undefined
 let listening = false
 
@@ -110,8 +112,8 @@ export function describePendingAction(v: GameView | null, room?: RoomView | null
     const f = room.flow
     const act = (kind: string, title: string, body: string, ...rest: unknown[]) => ({ key: JSON.stringify(['flow', room.id, kind, ...rest]), title, body })
     if (room.gm) {
-      const wait = f.relics ? Object.entries(f.finals ?? {}).filter(([, x]) => x.st === 'write').map(([seat, x]) => seat + x.ask) : f.masters.filter((m) => m.st === 'sent').map((m) => m.id)
-      return wait.length && (!f.relics || f.done) ? act(f.relics ? 'write' : 'review', f.relics ? '写模组' : '御主一审', `有 ${wait.length} 位御主在等你。`, wait) : null
+      const wait = f.relics ? Object.entries(f.finals ?? {}).filter(([, x]) => x.st === 'write').map(([seat, x]) => seat + x.ask) : f.masters.filter((m) => m.st === 'sent').map((m) => m.id ?? m.name)
+      return wait.length && (!f.relics || f.done) ? { ...act(f.relics ? 'write' : 'review', f.relics ? '写模组' : '御主一审', `有 ${wait.length} 位御主在等你。`), items: wait } : null
     }
     if (f.turn?.mine) return act('relic', '盲抓信物', '轮到你抓了。')
     if (f.me?.st === 'back' && !f.relics) return act('back', '一审退回', 'GM 退回了你的御主卡。', f.me.note)
@@ -138,7 +140,10 @@ export function syncTurnNotification(v: GameView | null, room?: RoomView | null)
     restoreTitle()
     return
   }
-  if (info.key === lastKey) return
+  const news = info.items?.some((x) => !lastItems.includes(x))
+  const same = info.key === lastKey
+  lastItems = info.items ?? []
+  if (same && !news) return
   lastKey = info.key
   try {
     const sounds = audioManager.list()

@@ -86,7 +86,7 @@ function Plate({ u, show, ally = false }: { u: UnitView; show: boolean; ally?: b
     </motion.div>
   )
 }
-function Abilities({ v, b, unit }: { v: GameView; b: BattleView; unit: UnitRole }) {
+function Abilities({ v, b, unit, locked }: { v: GameView; b: BattleView; unit: UnitRole; locked: boolean }) {
   const g = findMyGroup(v)!,
     u = g.units[unit],
     window = b.chain?.window
@@ -131,7 +131,7 @@ function Abilities({ v, b, unit }: { v: GameView; b: BattleView; unit: UnitRole 
           return (
             <span key={ab.id} onMouseEnter={() => set(ab.id)} onMouseLeave={() => set(undefined)}>
               <button
-                disabled={missing || (disabled && !manual)}
+                disabled={locked || missing || (disabled && !manual)}
                 className={window && f.free && !disabled ? 'legal' : ''}
                 onFocus={() => set(ab.id)}
                 onBlur={() => set(undefined)}
@@ -185,6 +185,8 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
   const actingGroup = groupName(v, currentGroup(b))
   const myTurn =
     !!me && currentGroup(b) === me.id && !p && !b.chain?.frames.length && !b.chain?.window && !b.over
+  // 队友在线时，TA 的角色只能看
+  const theirs = v.mate?.role === role
   const u = me?.units[role]
   const hand =
     u?.hand
@@ -280,7 +282,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
   const shared = me?.units.s.dead ? me.units.u : me?.units.s
   const capacity = independent ? Number(u.ownActions) : shared?.actions
   const pipCount = Math.max(remaining ?? 0, capacity ?? 0)
-  const canAttack = myTurn && v.mate?.role !== role && !!u && !u.dead && remaining !== 0
+  const canAttack = myTurn && !theirs && !!u && !u.dead && remaining !== 0
   const other: UnitRole = role === 's' ? 'u' : 's'
   const otherUnit = me?.units[other]
   const plain = (card?: CardView) => !!card && ['base', 'loc'].includes(card.kind)
@@ -332,13 +334,14 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
   }
   function canUse(c: CardView) {
     const ab = effectOf(c)
-    if (!ab || !u || u.dead || b.over || r) return false
+    if (!ab || !u || u.dead || b.over || r || theirs) return false
     const f = abilityFlags(ab)
     const win = b.chain?.window
     return !f.cdLeft && !f.off && (myTurn || (f.free && (!win ||
       (win.priorityGroup === me?.id && !win.usedFree?.[u.ref]?.includes(ab.id)))))
   }
   function play(c: CardView, point?: Point) {
+    if (theirs) return
     if (r) {
       if (!r.legal(c)) return
       const ids = [...new Set([...r.cards, c.id])]
@@ -479,7 +482,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
             ))}
             <div className="row">
               <RoleSwitch role={role} onChange={switchRole} />
-              {v.mate?.role === role && <span className="badge">{v.mate.name} 在操作</span>}
+              {theirs && <span className="badge">{v.mate!.name} 在操作</span>}
               <button onClick={() => ui.getState().setUnitPanel(role)}>状态</button>
               <button onClick={() => ui.getState().setKeyModalOpen(true)}>秘钥</button>
             </div>
@@ -488,7 +491,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
             <HandFan
               cards={hand}
               selected={selected}
-              legal={r?.legal ?? ((card) => effectOf(card) ? canUse(card) : canAttack && legalEnemies(card).length > 0)}
+              legal={theirs ? () => false : r?.legal ?? ((card) => effectOf(card) ? canUse(card) : canAttack && legalEnemies(card).length > 0)}
               onAim={canAttack ? dragAim : undefined}
               aimTarget={canAttack && targetRef ? aimTarget : undefined}
               dropHint={
@@ -504,7 +507,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
               onClearSelect={() => select([])}
               onCardPlay={play}
             />
-            {myTurn && !activeEffect && (activeCard || styleReady) && (
+            {myTurn && !theirs && !activeEffect && (activeCard || styleReady) && (
               <AttackPreview
                 v={v}
                 b={b}
@@ -523,7 +526,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
                   换{roleName(other)}手牌 · {otherUnit.hand.length}
                 </button>
               )}
-              {chosen && chosenEffect && !r && (myTurn || canUse(chosen)) ? (
+              {theirs && !r ? null : chosen && chosenEffect && !r && (myTurn || canUse(chosen)) ? (
                 <>
                   <button className="primary card-activate" disabled={!canUse(chosen)} onClick={() => play(chosen)}>
                     发动【{zh(chosen.name)}】
@@ -609,7 +612,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
             </div>
           </section>
           <section className="commands">
-            <Abilities v={v} b={b} unit={role} />
+            <Abilities v={v} b={b} unit={role} locked={theirs} />
             <button
               className={myTurn && remaining === 0 ? 'seal ready-end' : 'seal'}
               disabled={!myTurn}
