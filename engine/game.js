@@ -2131,7 +2131,7 @@
         fireGrp(g, grp, 'scouted', { loc, foes, seen, sh, saw: left.length + entered.length > 0 }); aliveGroups(g).filter(y => y !== grp && y.strongholds.includes(loc)).forEach(y => fireGrp(g, y, 'shSpied', { by: grp, loc })); seen.forEach(o => fireGrp(g, o, 'spied', { by: grp, loc }));
       }
     }
-    for (const grp of list) { if (grp.submitted.kind !== 'absorb') grp.absorb = 0; grp.lastAction = grp.submitted; grp.lastAction.used = grp.submitted.kind === 'ability' && !grp.submitted.failed ? Math.min(grp.ap, grp.submitted.apNeed || 1) : 1; grp.ap -= grp.lastAction.used; }
+    for (const grp of list) { if (grp.submitted.kind !== 'absorb') grp.absorb = 0; grp.lastAction = grp.submitted; grp.lastAction.used = grp.submitted.kind === 'ability' && !grp.submitted.failed ? Math.min(grp.ap, grp.submitted.apNeed || 1) : 1; grp.ap -= grp.lastAction.used; if (grp.submitted.by) tally(g, grp.submitted.by, 'm', STEP_TALLY[grp.submitted.kind]); }
     log(g, `第${g.step}行动点结算完毕`, 'gm');
     acting.forEach(grp => { grp.submitted = null; });
     if (akWin) {
@@ -4180,8 +4180,9 @@
   const hpPct = grp => { const s = grp.units.s; return s.dead ? 0 : s.hp / s.hpMax; };
   function pickR(g, arr) { return arr[Math.floor(rngNext(g) * arr.length)]; }
   function tryAct(g, grp, role, a, fallback) {
-    try { act(g, { group: grp.id, role }, a); return a; }
-    catch (e) { if (g.headless && e.name !== 'Error') throw e; /* 批量模拟时程序错误要暴露出来 */ if (fallback) { try { act(g, { group: grp.id, role }, fallback); return fallback; } catch (e2) { /* 放弃 */ } } return null; }
+    const who = { group: grp.id, role, bot: true };
+    try { act(g, who, a); return a; }
+    catch (e) { if (g.headless && e.name !== 'Error') throw e; /* 批量模拟时程序错误要暴露出来 */ if (fallback) { try { act(g, who, fallback); return fallback; } catch (e2) { /* 放弃 */ } } return null; }
   }
   function botResponse(g, b, p) {
     const tref = p.queue[p.idx]; const grp = groupOfRef(g, tref); const k = tref.split(':')[1];
@@ -4533,7 +4534,9 @@
     const history = g.history.slice(), before = snapshot(g);
     try {
       refreshScaledStatusSkills(g);
-      playerAct(g, grp, a);
+      const by = who.bot ? null : who.by || grp.id;
+      if (by) tallyAct(g, grp, by, a);
+      playerAct(g, grp, a, by);
       const sync = () => { if (SC) { flushLeaves(g); curseSync(g); rmSync(g); askFlow(g); pumpAll(g); offSync(g); fireAll(g, 'tick'); stSync(g); } };
       sync(); while (settleStep(g, alive0)) sync();
     } catch (e) {
@@ -4546,7 +4549,31 @@
     return g;
   }
 
-  function playerAct(g, grp, a) {
+  // ---------- 操作计数（个人风格用，见 style.js） ----------
+  // g.tally[谁按的][场合][哪一类] = 次数。场合：m 地图上的选择，s / u 从者、御主在战斗里的选择。没有别的选项时不算
+  function tally(g, by, part, k) { const x = ((g.tally ||= {})[by] ||= {}), y = (x[part] ||= {}); y[k] = (y[k] || 0) + 1; }
+  const STEP_TALLY = { scout: 'scout', move: 'move', build: 'base', destroy: 'base', ability: 'power', absorb: 'soak', akasha: 'key', pass: 'rest' };
+  function tallyAct(g, grp, by, a) {
+    const fight = liveBattle(g, grp) && g.phase === 'battle', k = a.unit === 'u' ? 'u' : 's';
+    switch (a.type) {
+      case 'declare': return tally(g, by, 'm', (a.targets || []).some(t => (grp.encounter?.others || []).includes(t)) ? 'war' : 'calm');
+      case 'answer': if (a.choice === 'flee') tally(g, by, 'm', 'flee'); else if (canFlee(g, grp).ok) tally(g, by, 'm', 'stand'); return;
+      case 'pursue': if (a.to) tally(g, by, 'm', 'chase'); return;
+      case 'retreat': if (a.to) tally(g, by, 'm', 'leave'); return;
+      case 'trueName': { const x = ((g.tally ||= {})[by] ||= {}); if (x.named !== g.round) { x.named = g.round; tally(g, by, 'm', 'guess'); } return; } // 猜错能一直猜，每回合只算一次
+      case 'attack': return tally(g, by, a.source === 'style' ? 'u' : k, a.source === 'ability' || g.cards[a.card]?.kind === 'ability' ? 'cast' : 'atk');
+      case 'respond': {
+        const p = holderFor(g, grp, 'respond')?.pending, t = p && p.queue[p.idx]; if (!t) return;
+        if (!a.take) tally(g, by, a.style || a.counter ? 'u' : k, 'resp'); else if (canAnswer(g, p, U(g, t))) tally(g, by, t.split(':')[1], 'take');
+        return;
+      }
+      case 'useAbility': return fight ? tally(g, by, k, 'cast') : tally(g, by, 'm', 'power');
+      case 'useKey': return tally(g, by, 'u', 'seal');
+      case 'chainNegate': return tally(g, by, 's', 'resp');
+    }
+  }
+
+  function playerAct(g, grp, a, by) {
     const battle = liveBattle(g, grp);
     const w = battle?.chain?.window;
     if (!w && battle?.chain?.frames.length && !['note', 'choose', 'respond', 'death'].includes(a.type)) {
@@ -4582,7 +4609,7 @@
         if (g.wait) throw new Error('等其他组做完选择');
         if (grp.engaged || grp.ap <= 0) throw new Error('你们这个行动点不能行动');
         const desc = validateAction(g, grp, a.action);
-        grp.submitted = Object.assign({}, a.action, { desc });
+        grp.submitted = Object.assign({}, a.action, { desc, by });
         if (a.action.kind === 'ability') { const u = grp.units[a.action.unit || 's']; const ab = u.abilities.find(x => x.id === a.action.abilityId); grp.submitted.apNeed = apNeed(u, ab, a.action.seg, xOf(g, u, ab, ab.fx && ab.fx.segs[+a.action.seg || 0], a.action), a.action); }
         if (actingGroups(g).every(x => x.submitted)) resolveStep(g);
         return;

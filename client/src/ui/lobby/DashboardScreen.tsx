@@ -8,6 +8,7 @@ import { isTurnNotifyEnabled, setTurnNotifyEnabled } from '../../runtime/turnNot
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { run } from '../common/Controls'
 import { FeedbackButton } from '../common/FeedbackButton'
+import { MyStyle } from '../common/StyleCharts'
 import { phaseLabel } from '../common/uiHelpers'
 import { zh } from '../common/labels'
 import { ReplayModal } from '../modals/ReplayModal'
@@ -17,6 +18,7 @@ import { FeedbackPanel } from './FeedbackPanel'
 import { LibraryPanel } from './LibraryPanel'
 import { MapEditorModal } from './MapEditorModal'
 import { MyCardsPanel } from './MyCardsPanel'
+import { StylePanel } from './StylePanel'
 
 export function ResumeList({ account }: { account: AccountView }) {
   const busy = auth(s => s.busy)
@@ -74,6 +76,7 @@ function Overview({ cloud, local, mapCount, stats }: {
           自定义地图数: mapCount,
         }).map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}
       </div>
+      {account && <MyStyle />}
       <div className="dashboard-columns">
         <section className="desk-section stack">
           <h2>继续对局</h2>
@@ -99,6 +102,8 @@ function Overview({ cloud, local, mapCount, stats }: {
 }
 
 const tabs = ['总览', '我的卡', '素材库', '战绩与回放', '地图工坊', '账号与安全'] as const
+const gmTabs = ['玩家风格', '反馈'] as const
+type Tab = typeof tabs[number] | typeof gmTabs[number]
 
 export function DashboardScreen({ reports, setReports, back, login, cloud, local, mapsChanged }: {
   /** 还没处理的反馈条数，只有 GM 看得到 */
@@ -111,8 +116,9 @@ export function DashboardScreen({ reports, setReports, back, login, cloud, local
   mapsChanged: () => void
 }) {
   const { account, busy, gmKey } = auth()
-  const [chosen, setTab] = useState<typeof tabs[number] | '反馈'>('总览')
-  const tab = chosen === '反馈' && !gmKey ? '总览' : chosen
+  const [chosen, setTab] = useState<Tab>('总览')
+  const names: readonly Tab[] = gmKey ? [...tabs, ...gmTabs] : tabs
+  const tab = names.includes(chosen) ? chosen : '总览'
   const [maps, setMaps] = useState(listCustomMaps)
   const [matches, setMatches] = useState(listArchivedMatches)
   const stats = computeCareerStats(matches)
@@ -135,7 +141,7 @@ export function DashboardScreen({ reports, setReports, back, login, cloud, local
           <FeedbackButton />
         </div>
         <nav aria-label="藏馆工作台">
-          {[...tabs, ...(gmKey ? ['反馈' as const] : [])].map(name => (
+          {names.map(name => (
             <button key={name} aria-pressed={tab === name} onClick={e => {
               e.currentTarget.closest('main')?.scrollTo(0, 0)
               setTab(name)
@@ -147,6 +153,7 @@ export function DashboardScreen({ reports, setReports, back, login, cloud, local
         {tab === '总览' && <Overview key={account?.name} cloud={cloud} local={local} mapCount={maps.length} stats={stats} />}
         {tab === '我的卡' && (account ? <MyCardsPanel /> : prompt)}
         {tab === '素材库' && <LibraryPanel />}
+        {tab === '玩家风格' && <StylePanel gmKey={gmKey} />}
         {tab === '反馈' && <FeedbackPanel gmKey={gmKey} onCount={setReports} />}
         {tab === '战绩与回放' && (
           <>

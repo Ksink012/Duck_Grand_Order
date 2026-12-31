@@ -48,24 +48,25 @@ interface EngineHost {
   SGAnalyze?: LegacyModule
   SGChain?: LegacyModule
   SGGame?: GameEngine
+  SGStyle?: LegacyModule
 }
 
 function readGlobals() {
   const host = (typeof window === 'undefined' ? globalThis : window) as EngineHost
-  const { SGParser, SGRules, SGEngine, SGMaps, SGScripts, SGAnalyze, SGChain, SGGame } = host
-  return { SGParser, SGRules, SGEngine, SGMaps, SGScripts, SGAnalyze, SGChain, SGGame }
+  const { SGParser, SGRules, SGEngine, SGMaps, SGScripts, SGAnalyze, SGChain, SGGame, SGStyle } = host
+  return { SGParser, SGRules, SGEngine, SGMaps, SGScripts, SGAnalyze, SGChain, SGGame, SGStyle }
 }
 
 export function getEngines() {
   const globals = readGlobals()
   if (!Object.values(globals).every(Boolean)) throw new Error('游戏引擎尚未加载完成')
-  const { SGParser, SGRules, SGEngine, SGMaps, SGScripts, SGAnalyze, SGChain, SGGame } =
+  const { SGParser, SGRules, SGEngine, SGMaps, SGScripts, SGAnalyze, SGChain, SGGame, SGStyle } =
     globals as Required<EngineHost>
   return {
-    SGParser, SGRules, SGEngine, SGMaps, SGScripts, SGAnalyze, SGChain, SGGame,
+    SGParser, SGRules, SGEngine, SGMaps, SGScripts, SGAnalyze, SGChain, SGGame, SGStyle,
     // Match engine/browser.js for callers shared with the classic app.
     Parser: SGParser, R: SGRules, E: SGEngine, Maps: SGMaps, SC: SGScripts,
-    AN: SGAnalyze, Chain: SGChain, Gm: SGGame,
+    AN: SGAnalyze, Chain: SGChain, Gm: SGGame, Style: SGStyle,
   }
 }
 

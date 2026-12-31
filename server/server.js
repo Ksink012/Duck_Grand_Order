@@ -46,7 +46,7 @@ const SEAT_GRACE_MS = +process.env.SEAT_GRACE_MS || 500_000; // 断线后保留�
 const seatActivity = new Map(); // room player token → last client activity
 
 // ---------------- 引擎 / 存档 ----------------
-const { E, Gm, seed } = loadEngines(CFG.index);
+const { E, Gm, Style, seed } = loadEngines(CFG.index);
 const store = openStore(CFG.dataDir, CFG.store === 'json' ? 'json' : 'auto');
 function loadPage(file) {
   const raw = fs.readFileSync(file);
@@ -93,6 +93,7 @@ for (const { id, data } of store.all('game')) games.set(id, data);
 const accounts = new Map();
 const sessIdx = new Map(); // sha256(会话凭证) → 账号id
 for (const { id, data } of store.all('account')) { accounts.set(id, data); for (const s of data.sessions || []) sessIdx.set(s.h, id); }
+const styles = new Map(store.all('style').map(({ id, data }) => [id, data])); // 账号id → 个人风格的计数，见「个人风格」
 
 const dirty = new Set();
 let flushTimer = null;
@@ -103,7 +104,7 @@ function flush() {
     const [kind, id] = k.split('\u0000');
     try {
       if (kind === 'library') store.put('library', 'main', library);
-      else { const m = kind === 'room' ? rooms : kind === 'account' ? accounts : games; const doc = m.get(id); if (doc) store.put(kind, id, doc); else store.del(kind, id); }
+      else { const doc = { room: rooms, account: accounts, game: games, style: styles }[kind].get(id); if (doc) store.put(kind, id, doc); else store.del(kind, id); }
       dirty.delete(k);
     } catch (e) { console.error('存盘失败', kind, id, e.message); }
   }
@@ -670,7 +671,7 @@ function captureTouch(room) {
   if (['building', 'done'].includes(room.state.phase) && !room.captureSaved) {
     room.captureSaved = true;
     if (store.get('draftCapture', room.id)) return; // 已经存过（比如服务器重启后）
-    try { store.put('draftCapture', room.id, draftCaptureExport(room.state)); } catch (e) { console.error('保存轮抓数据失败', room.id, errMsg(e)); }
+    try { const sample = draftCaptureExport(room.state); store.put('draftCapture', room.id, sample); styleDraft(room.id, sample); } catch (e) { console.error('保存轮抓数据失败', room.id, errMsg(e)); }
   }
 }
 function draftCaptureExport(st) {
@@ -699,6 +700,35 @@ function draftCaptureExport(st) {
     schemaVersion: 2, sampleId: capture.id, startedAt: capture.startedAt, phase: st.phase,
     rules: { picks, keep, hrRule, passMode, seats: st.seats.length, witch: !!st.witch }, cards, seats, picks: capture.picks
   };
+}
+
+// ---------------- 个人风格 ----------------
+// 每个账号只留最近这么多局的计数，不留局面；图在要看的时候现算，算法在 engine/style.js
+const STYLE_KEEP = 60;
+/** kind：b 对局、d 轮抓。同一局再记一次就是更新 */
+function styleAdd(acc, kind, id, row) {
+  if (!row || !accounts.has(acc)) return;
+  const doc = styles.get(acc) || { b: [], d: [] }, list = doc[kind], old = list.find(x => x[0] === id);
+  if (!old) { list.push([id, row]); if (list.length > STYLE_KEEP) list.shift(); }
+  else if (JSON.stringify(old[1]) !== JSON.stringify(row)) old[1] = row;
+  else return;
+  styles.set(acc, doc); markDirty('style', acc);
+}
+function styleGame(game) { for (const by of Object.keys(game.state.tally || {})) styleAdd(by, 'b', game.id, Style.battleRow(game.state, by)); }
+/** 轮抓样本里每个座位是谁只有匿名编号，对得上账号的才记 */
+function styleDraft(id, sample) {
+  sample.seats.forEach((s, i) => {
+    const acc = s.player && [...accounts.keys()].find(x => playerTag(x) === s.player);
+    if (acc) styleAdd(acc, 'd', id, Style.cleanDraft(Style.draftRow(sample.cards, sample.picks, i + 1)));
+  });
+}
+// 有这个功能之前抓过的牌补算一次
+if (!styles.size) for (const { id, data } of store.all('draftCapture')) { try { styleDraft(id, data); } catch (e) { console.error('旧轮抓数据算不了风格', id, errMsg(e)); } }
+const styleRows = doc => ({ b: doc.b.map(x => x[1]), d: doc.d.map(x => x[1]) });
+const styleBase = () => Style.baseline([...styles.values()].map(styleRows));
+function styleView(acc, base = styleBase()) {
+  const rows = styleRows(styles.get(acc) || { b: [], d: [] });
+  return { battle: Style.battle(rows.b, base), draft: Style.draft(rows.d, base) };
 }
 
 function roomAct(room, who, action) {
@@ -951,8 +981,8 @@ function gameAct(game, who, action) {
   const wasLobby = game.state.phase === 'lobby';
   if (wasLobby && who.gm && action.type === 'start' && rooms.has(game.room)) needModules(rooms.get(game.room));
   if (who.gm) Gm.act(game.state, { gm: true }, action);
-  else Gm.act(game.state, { group: who.group, role: who.role }, action);
-  touchGame(game);
+  else Gm.act(game.state, { group: who.group, role: who.role, by: who.token && accId(game.tokens[who.token].name) }, action);
+  styleGame(game); touchGame(game);
   if (wasLobby && game.state.phase !== 'lobby' && game.room) {
     const room = rooms.get(game.room);
     if (room?.game === game.id) broadcast('room:' + room.id);
@@ -984,7 +1014,7 @@ function pumpBots(game, delay) {
       if (game.solo && g.phase === 'end') { try { Gm.act(g, { gm: true }, { type: 'advance' }); changed = true; continue; } catch (e) { /* */ } }
       break;
     }
-    if (changed) { markDirty('game', game.id); broadcast('game:' + game.id); }
+    if (changed) { styleGame(game); markDirty('game', game.id); broadcast('game:' + game.id); }
     if (next != null) pumpBots(game, next);
   }, delay != null ? delay : 350);
   botTimers.set(game.id, timer);
@@ -1377,6 +1407,20 @@ const routes = {
     delete acc.cards[str(b.id, 60)]; markDirty('account', acc.id);
     return { ok: true };
   },
+  // --- 个人风格 --- 两张六维图。单人局在玩家自己的浏览器里打，计数由页面带上来
+  'POST /api/account/style': (b) => {
+    const acc = needAccount(b.session);
+    for (const [kind, clean] of [['b', Style.cleanBattle], ['d', Style.cleanDraft]])
+      for (const x of (Array.isArray(b[kind]) ? b[kind] : []).slice(0, 20)) if (Array.isArray(x) && /^[\w-]{4,40}$/.test(x[0])) styleAdd(acc.id, kind, 'L-' + x[0], clean(x[1]));
+    return styleView(acc.id);
+  },
+  // GM 看所有账号的，打得多的排前面
+  'POST /api/account/styles': (b) => {
+    if (gmIdentity(b.key)?.role !== 'admin') fail(403, '需要GM权限');
+    const base = styleBase(), games = x => x.battle.n + x.draft.n;
+    const people = [...accounts.values()].filter(a => styles.has(a.id)).map(a => ({ name: a.name, ...styleView(a.id, base) })).sort((x, y) => games(y) - games(x) || x.name.localeCompare(y.name, 'zh'));
+    return { people, rest: accounts.size - people.length };
+  },
   // --- 御主卡 --- 建卡的草稿原样存着，每台设备只交自己改过、删过的，回信是账号里最新的一叠
   'POST /api/account/masters': (b) => {
     const acc = needAccount(b.session), had = acc.masters || {}, left = [];
@@ -1528,6 +1572,7 @@ const routes = {
     // 单人局里真人坐 1 号位：标上上传者的匿名编号，其他座位是 AI
     const seats = d.seats.slice(0, 12).map((s, i) => Object.assign({}, s, { player: i === 0 && !s.bot ? uploader : null }));
     store.put('draftCapture', 'S-' + d.sampleId, Object.assign({}, d, { seats, mode: 'solo-local', uploader, receivedAt: new Date().toISOString() }));
+    try { styleDraft('S-' + d.sampleId, { ...d, seats }); } catch (e) { /* 样本不完整，算不了就算了 */ }
     return { ok: true };
   },
   // 管理员：下载全部轮抓数据集（房间 + 本机单人上传 + 还在进行中的房间）

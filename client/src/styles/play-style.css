@@ -1,0 +1,44 @@
+/* 个人风格：两张六维图 */
+.style-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-height: 420px; }
+.style-pair > small { grid-column: 1 / -1; font-size: 14px; color: #cfbaa0; text-align: center; }
+.style-card { position: relative; display: grid; justify-items: center; align-content: start; gap: 10px; padding-bottom: 46px; }
+.style-card .row { width: 100%; }
+.style-card strong { height: 54px; margin-bottom: 6px; font: 600 clamp(32px, 2.6vw, 40px) / 54px var(--display); color: var(--gold); }
+.style-card strong[data-none] { font: 19px / 54px var(--body); color: #cfbaa0; }
+/* 指着或点到哪一项，就在底下说它是什么 */
+.style-card p { position: absolute; inset: auto 8px 10px; margin: 0; color: var(--text); font-size: 15px; text-align: center; }
+dialog:has(.style-pair) { width: min(920px, 94vw); }
+dialog .style-pair { gap: 4px 64px; }
+dialog .style-card { padding: 4px 0 44px; border: 0; background: none; }
+
+.style-hex { display: block; width: 100%; max-width: 450px; overflow: visible; }
+.style-hex text { fill: var(--text); font: 15px var(--body); }
+.style-hex tspan { font-weight: 700; }
+.style-hex [data-top] { fill: var(--gold); }
+.style-hex text[tabindex] { cursor: help; }
+.style-hex[data-small] text { font-size: 25px; }
+.hex-edge { fill: var(--deep); stroke: var(--line); }
+.hex-spoke { stroke: var(--fine); }
+.hex-mid { fill: none; stroke: #cfbaa0; stroke-width: 1.5; stroke-dasharray: 6 4; opacity: .75; }
+.hex-mine { animation: hex-open .45s cubic-bezier(.2, .8, .2, 1) both; }
+.hex-mine polygon { fill: #c6a04b3d; stroke: var(--brass); stroke-width: 2; stroke-linejoin: round; }
+.hex-mine circle { fill: var(--gold); stroke: var(--ink); stroke-width: 2; }
+.style-hex[data-small] .hex-mine polygon { stroke-width: 3.5; }
+@keyframes hex-open { from { transform: scale(.15); opacity: 0; } }
+
+/* GM 看所有账号 */
+.dashboard-header nav:has(> :nth-child(8)) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.style-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px; }
+.style-list > button { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 14px; text-align: center; background: var(--ink); border: 1px solid var(--fine); border-top: 2px solid var(--line); }
+.style-list > button:hover { border-color: var(--brass); }
+.style-list b { grid-column: 1 / -1; font: 600 18px var(--display); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.style-list span { display: grid; justify-items: center; gap: 8px; }
+.style-list strong { font: 600 21px / 30px var(--display); color: var(--gold); }
+.style-list strong small { margin-right: 8px; font: 14px var(--body); color: #cfbaa0; }
+.style-list strong[data-none] { font: 15px / 30px var(--body); color: #cfbaa0; }
+
+@media (max-width: 780px) {
+  .style-pair { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-header nav:has(> :nth-child(8)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .hex-mine { animation: none; } }

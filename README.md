@@ -33,7 +33,7 @@ node server/server.js --host 127.0.0.1 --port 8080 --gm 你的GM密码
 
 ## 运行测试
 
-在项目根目录逐个运行 `server/test/*.js` 下的 21 个文件。其中 `login.js` 是联机测试共用的登录辅助模块。单独运行一项可用 `node server/test/smoke.js`。
+在项目根目录逐个运行 `server/test/*.js` 下的 22 个文件。其中 `login.js` 是联机测试共用的登录辅助模块。单独运行一项可用 `node server/test/smoke.js`。
 
 ```powershell
 Get-ChildItem -Path server/test/*.js -File | ForEach-Object {
@@ -76,7 +76,7 @@ sudo cp -r client/dist /opt/shengbeisha/client/
 | `deduce.html` | 轮抓推演台独立页面：导入多座位包记录 TXT / JSON，按座位 × 轮次推演候选（服务器地址 `/deduce`） |
 | `tutorial.html` | 战斗教程页面，截图在 `assets/tutorial/`（服务器地址 `/tutorial`，首页「准备开战」旁有入口） |
 | `server/server.js` | 服务器：接口、推送、AI、存档 |
-| `server/test/*.js` | 21 个测试相关文件，覆盖轮抓、建卡、规则、技能脚本、连锁、地图、联机和回顾等 |
+| `server/test/*.js` | 22 个测试相关文件，覆盖轮抓、建卡、规则、技能脚本、连锁、地图、联机、回顾和个人风格等 |
 | `server/tools/skillscripts.js` | 技能自动化覆盖率；加能力名可查正文指纹，写脚本时用 |
 | `server/tools/selfplay.js` | AI 自动对打，估计每项能力的强弱：`node server/tools/selfplay.js --games 4000` |
 | `server/tools/drafttrain.js` | 训练轮抓 AI。`play` 跑对打，`fit` 算每项能力的强弱，`duel` 让新旧 AI 同桌比。引擎权重 `BRAIN_W` 位于 `engine/draft.js` |

@@ -5,6 +5,7 @@ import { usePresentationStore } from '../stores/presentation'
 import { audioManager } from './AudioManager'
 import { drawSoloPool, type LibraryCard } from './cardPacks'
 import { getEngines, getMaps, hasEngines, loadSeedLibrary, type DraftState, type GameState } from './engineBridge'
+import { noteLocalDraft, noteLocalGame } from './playStyle'
 import { clearSavedSession, saveLocalDraft, saveLocalGame, type SavedLocalDraft, type SavedLocalGame } from './sessionPersistence'
 
 type Action = Record<string, any>
@@ -103,6 +104,7 @@ export class LocalSession implements SessionAPI {
       roomView: { ...view, seat: 0, hand, kept: view.seats?.[0].kept, build: view.seats?.[0].build },
     })
     saveLocalDraft(draft, this.mapId, authority.getState().account?.name ?? null)
+    noteLocalDraft(draft)
   }
 
   roomAct(action: Action) { return this.localDraftAct(action) }
@@ -179,6 +181,7 @@ export class LocalSession implements SessionAPI {
     authority.getState().setGameView(view)
     director.ingest(view)
     saveLocalGame(this.gameState, this.role, this.mapId, authority.getState().account?.name ?? null)
+    noteLocalGame(this.gameState)
   }
 
   restore(saved: SavedLocalGame | SavedLocalDraft): boolean {
@@ -260,6 +263,7 @@ export class LocalSession implements SessionAPI {
     this.botRun++
     clearTimeout(this.timer)
     this.timer = undefined
+    if (this.gameState) noteLocalGame(this.gameState, true)
     this.gameState = null
     this.draftState = null
   }

@@ -13,6 +13,7 @@ const ENGINE_FILES = [
   'analyze.js',
   'chain.js',
   'game.js',
+  'style.js',
 ];
 
 function loadEngineDir(engineDir = __dirname) {
@@ -27,7 +28,7 @@ function loadEngineDir(engineDir = __dirname) {
     const code = fs.readFileSync(full, 'utf8');
     vm.runInContext(code, ctx, { filename: `engine/${file}` });
   }
-  for (const k of ['SGParser', 'SGRules', 'SGEngine', 'SGMaps', 'SGScripts', 'SGAnalyze', 'SGGame']) {
+  for (const k of ['SGParser', 'SGRules', 'SGEngine', 'SGMaps', 'SGScripts', 'SGAnalyze', 'SGGame', 'SGStyle']) {
     if (!ctx[k]) throw new Error('引擎缺少 ' + k);
   }
   let seed = { cards: {} };
@@ -44,6 +45,7 @@ function loadEngineDir(engineDir = __dirname) {
     AN: ctx.SGAnalyze,
     Chain: ctx.SGChain || null,
     Gm: ctx.SGGame,
+    Style: ctx.SGStyle,
     seed,
   };
 }
