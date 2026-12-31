@@ -166,6 +166,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--seal)}
 .card.full .who{font-size:13px}
 .card.full .tags{font-size:12px;color:var(--pmuted);margin:10px 0 0}
 .card.full .body{font-size:13.5px;line-height:1.75;white-space:pre-wrap;border-top:1px solid var(--pline);margin-top:14px;padding-top:12px}
+.trimrow{display:flex;align-items:flex-start;gap:10px;margin:8px 0 0;padding:6px 8px;border:1px solid var(--pline);border-radius:4px}
+.trimrow>span{flex:1;min-width:0}.trimrow>.btn{flex:none;color:inherit;border:1px solid currentColor}
+.trimrow.off{border-style:dashed}.trimrow.off>span{opacity:.5;text-decoration:line-through}
 .reader{position:sticky;top:90px;display:flex;flex-direction:column;gap:16px}
 .reader .hint{color:var(--dim);font-size:13px;border:1px dashed var(--line2);border-radius:6px;padding:40px 24px;text-align:center;font-family:var(--serif)}
 /* 素材库里的卡用中等尺寸，显示前几行正文 */
@@ -2108,6 +2111,16 @@ body[data-tab=game] main{max-width:1800px}
     if (EDGE[t[0]]) return EDGE[t[0]];
     return 'repeating-linear-gradient(45deg,#cfc6b6 0 3px,transparent 3px 6px)';
   }
+  // 抓的时候可以去掉一项的卡：每一项旁边放「去掉 / 恢复」。t = { ways, value, edit }
+  function trimBody(text, t) {
+    const lines = String(text || '').split('\n'); let h = '';
+    for (let i = 0; i < lines.length;) {
+      const w = t.ways.find(x => x.rows && x.rows[0] === i), n = w ? w.rows.length : 1, part = fmtBody(lines.slice(i, i + n).join('\n')), off = !!w && t.value === w.trim;
+      h += !w ? `<div>${part}</div>` : `<div class="trimrow ${off ? 'off' : ''}"><span>${part}</span>${t.edit ? `<button class="btn sm" data-a="trimPick" data-k="${off ? '' : w.trim}" ${!w.ok && !off ? 'disabled title="上一抓拿了★，这一抓不能再拿★"' : ''}>${off ? '恢复' : '去掉'}</button>` : ''}</div>`;
+      i += n;
+    }
+    return h;
+  }
   function cardHTML(c, o = {}) {
     if (!c) return '';
     const variant = o.full ? 'full' : o.lib ? 'lib' : 'mini';
@@ -2125,7 +2138,7 @@ body[data-tab=game] main{max-width:1800px}
     const meta = [o.showPool ? (c.pool === 'open' ? '明池' : '暗池') : '', c.location ? '大奖·' + c.location : '', o.showPool && c.code ? c.code : ''].filter(Boolean).join(' ');
     const who = hidden ? '抓取后才显示' : `${esc(c.character)}${c.source && variant !== 'mini' && !String(c.character || '').includes(c.source) ? '（' + esc(c.source) + '）' : ''}`;
     const nm = hidden ? '？？？' : esc(c.name);
-    const body = hidden ? '本包中的技能信息被隐藏，仅显示是否为★高稀有度。' : fmtBody(c.body);
+    const body = hidden ? '本包中的技能信息被隐藏，仅显示是否为★高稀有度。' : o.trim ? trimBody(c.body, o.trim) : fmtBody(c.body);
     let inner = `<div class="edge" style="--cc:${cc || 'transparent'}"></div>
       ${o.check ? '<div class="chk">✓</div>' : ''}
       <div class="ct"><span>${type}</span>${rare ? '<span class="star">★ 高稀有</span>' : ''}</div>${badges ? `<div class="cbadges">${badges}</div>` : ''}`;
@@ -3018,7 +3031,8 @@ body[data-tab=game] main{max-width:1800px}
     const pack = Array.isArray(d.packs[d.holder[me]]) ? d.packs[d.holder[me]] : [];
     const zone = E.fxZone(d, me);
     const legal = E.legalPicks(d, me);
-    const rareOf = id => E.fxRare(d, me, id, zone);
+    const had = s.trim == null ? null : s.trim; // 已选的这张去掉了哪一项
+    const rareOf = id => (id === s.selection && had != null ? E.pickWays(d, me, id, zone).find(w => w.trim === had).rare : E.fxRare(d, me, id, zone));
     const maskedOf = id => E.fxMasked(d, me, id, zone);
     const focus = pack.includes(S.peekId) ? S.peekId : null;
     const fc = focus && d.cards[focus];
@@ -3034,9 +3048,12 @@ body[data-tab=game] main{max-width:1800px}
       ? `<div class="notice ratenote ${rateCls(hold.rating.tier)}"><b>【${esc(current.name)}】被「区」了</b>　<span class="muted">想改就点别的卡确认，不改就点</span> <button class="btn sm pri" data-a="holdDone">不改了</button></div>`
       : `<div class="notice"><b>已抓【${esc(current.name)}】</b>　<span class="muted">${pending ? '还要处理记录' : '等其他人'}，想换就点别的卡再确认</span></div>`;
     const recordPrompt = pending ? `<div class="notice"><b>${pending.via === 'longArm' ? '长臂' : '夜天之书'}：[记录]一项</b>　点卡查看后确认记录。${pending.optional ? ' <button class="btn sm" data-a="record" data-id="">不记录</button>' : ''}</div>` : '';
-    const pickAction = !fc || focus === s.selection ? '' : legal.includes(focus)
-      ? `<button class="btn pri" data-a="confirmPick">${current ? '换抓为这张' : '抓取这张'} <span class="kbd">Enter</span></button>`
-      : `<div class="muted small">${zone.locked?.[focus] ? esc(zone.locked[focus]) : '上一抓拿了★，这一抓不能主动拿★卡。'}</div>`;
+    const ways = fc && !maskedOf(focus) ? E.pickWays(d, me, focus, zone) : [];
+    const trim = pending || ways.length < 2 ? null : S.trim && S.trim.id === focus ? S.trim.v : focus === s.selection ? had : null;
+    const way = ways.find(w => w.trim === trim) || { ok: legal.includes(focus), rare: fc && rareOf(focus) };
+    const pickAction = !fc || (focus === s.selection && trim === had) ? '' : way.ok
+      ? `<button class="btn pri" data-a="confirmPick">${focus === s.selection ? '改成这样抓' : current ? '换抓为这张' : '抓取这张'} <span class="kbd">Enter</span></button>`
+      : `<div class="muted small">${zone.locked?.[focus] ? esc(zone.locked[focus]) : legal.includes(focus) ? '上一抓拿了★，先去掉一项才能抓。' : '上一抓拿了★，这一抓不能主动拿★卡。'}</div>`;
     const recordAction = pending?.options.includes(focus) ? `<button class="btn" data-a="record" data-id="${esc(focus)}">记录这张</button>` : '';
     const owned = stackOwned(d, me);
     const rec = d.gmRec && pack.includes(d.gmRec.card) && d.cards[d.gmRec.card] ? d.gmRec : null;
@@ -3048,7 +3065,7 @@ body[data-tab=game] main{max-width:1800px}
     return head + (rateNote ? '' : status) + recordPrompt + (stick ? `<div class="pickstick">${stick}</div>` : '') + `
       <div class="split">
         <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'selCard', sel: id === (s.selection || focus), reading: !!s.selection && id === focus && id !== s.selection, illegal: !legal.includes(id) && !zone.locked?.[id], blocked: !!zone.locked?.[id], blockReason: zone.locked?.[id], rare: rareOf(id), masked: maskedOf(id), badges: badgesOf(id), gmrec: !!rec && rec.card === id })).join('')}</div>
-        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(focus)}">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true, rare: rareOf(fc.id), masked: maskedOf(fc.id) })}` : '<div class="hint">点一张卡看全文</div>'}${recordAction}${pickAction}</div><div class="desk">${myPicksPanel(d, me)}</div></aside>
+        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(focus)}">${fc ? `<button class="rclose" data-a="closeReader" aria-label="收起">收起</button>${cardHTML(fc, { full: true, rare: way.rare, masked: maskedOf(fc.id), trim: ways.length > 1 ? { ways, value: trim, edit: !pending } : null })}` : '<div class="hint">点一张卡看全文</div>'}${recordAction}${pickAction}</div><div class="desk">${myPicksPanel(d, me)}</div></aside>
       </div>
       <div class="mob">${myPicksPanel(d, me)}</div>
       ${E.fxLogHtml(d)}
@@ -3253,7 +3270,7 @@ body[data-tab=game] main{max-width:1800px}
     return head + `<div class="pickstick">${strip}${stackBar(d, seat, pack, masked)}</div>` + `
       <div class="split">
         <div class="hand">${pack.map(id => cardHTML(d.cards[id], { act: 'watchPeek', sel: id === s.selection, reading: id === focus && id !== s.selection, rare: E.fxRare(d, seat, id, zone), masked: masked(id), gmrec: !!rec && rec.card === id, badges: (id === s.selection ? [{ t: 'TA 选的', cls: 'rec' }] : []).concat(stackBadges(d, seat, id, owned, masked(id))) })).join('') || '<div class="dim small">这个座位现在手里没有包</div>'}</div>
-        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(focus)}">${fc ? cardHTML(fc, { full: true, rare: E.fxRare(d, seat, fc.id, zone), masked: masked(fc.id) }) : '<div class="hint">点一张卡看全文</div>'}</div>
+        <aside class="reader"><div class="rcard ${fc ? 'has' : ''}" data-focus="${esc(focus)}">${fc ? cardHTML(fc, { full: true, rare: E.fxRare(d, seat, fc.id, zone), masked: masked(fc.id), trim: fc.id === s.selection && s.trim != null ? { ways: E.pickWays(d, seat, fc.id, zone), value: s.trim } : null }) : '<div class="hint">点一张卡看全文</div>'}</div>
           <div class="desk">${myPicksPanel(d, seat)}</div></aside>
       </div>`;
   }
@@ -4098,14 +4115,16 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       S.sel = t.classList.contains('illegal') ? null : id;
       render();
     },
+    trimPick(t) { S.trim = { id: S.peekId, v: t.dataset.k === '' ? null : +t.dataset.k }; S.sel = S.peekId; render(); },
     async confirmPick() {
       const d = cur(), seat = mySeat();
       if (!d || d.phase !== 'drafting' || seat == null || !S.sel || S.sendingPick) return;
-      const previous = d.seats[seat].selection;
-      if (previous === S.sel) return;
+      const previous = d.seats[seat].selection, had = d.seats[seat].trim == null ? null : d.seats[seat].trim;
+      const trim = S.trim && S.trim.id === S.sel ? S.trim.v : previous === S.sel ? had : null;
+      if (previous === S.sel && trim === had) return;
       S.sendingPick = true;
       if (window.SGSfx) window.SGSfx.play('draftPick');
-      try { await dispatch({ type: previous ? 'repick' : 'pick', card: S.sel, pickNo: d.pickNo, previous }); }
+      try { await dispatch({ type: previous ? 'repick' : 'pick', card: S.sel, trim, pickNo: d.pickNo, previous }); }
       finally { S.sendingPick = false; }
     },
     draftSound() {
@@ -7556,12 +7575,12 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       if (!tsel.length) steps.push('点上方敌方立绘锁定目标');
       if (src === 'card' && !selCard) steps.push('把一张手牌拖入桌面出牌');
       const ready2 = src === 'card' ? `确认对锁定目标打出此牌` : `准备发动攻击`;
-      const ammoChoices = ['燧发枪子弹', '缎带弹'].filter(n => (myU.ammo?.[n] || ((myU.ammo?.['通用子弹'] || myU.ammo?.['失落子弹']) && myU.abilities.some(x => x.name === { '燧发枪子弹': '燧发枪', '缎带弹': '缎带之网' }[n]))) && (n !== '燧发枪子弹' || (src === 'card' && ['base','loc'].includes(selObj?.kind))));
+      const ammoChoices = ['燧发枪子弹', '缎带弹'].filter(n => (myU.ammo?.[n] || ((myU.ammo?.['通用子弹'] || myU.ammo?.['失落子弹']) && myU.abilities.some(x => x.name === { '燧发枪子弹': '燧发枪', '缎带弹': '缎带之网' }[n]))) && (n !== '燧发枪子弹' || (src === 'card' && Gm.plainAtk(selObj))));
       controls = `<div class="tctl hot">${actGemsHTML(b.actionsLeft, myU.actions)}
         ${b.uLeft ? `<div class="small" style="text-align:center;color:var(--gilt)">篡者独立动作 ${b.uLeft}</div>` : ''}
         ${steps.length ? `<div class="tq">${steps.join('，')}</div>` : ''}
         ${ammoChoices.map(n => `<label class="chk"><input type="checkbox" data-on="gAmmoChoice" data-k="${n}" ${(f.ammo || []).includes(n) ? 'checked' : ''}>消耗${n}（剩 ${myU.ammo[n] || (myU.ammo['通用子弹'] ? `0，会用通用子弹，剩 ${myU.ammo['通用子弹']}` : `0，会用失落子弹，剩 ${myU.ammo['失落子弹']}`)}）</label>`).join('')}
-        ${src === 'card' && ['base', 'loc'].includes(selObj?.kind) && myU.abilities.some(x => ['理智不清', 'LAYER:RELIGION'].includes(x.name) && !(x.off || []).length) ? `<label class="chk"><input type="checkbox" data-on="gf" data-k="hpPay" ${f.hpPay ? 'checked' : ''}>用HP付这次攻击的MP（1MP = 3HP）</label>` : ''}
+        ${src === 'card' && Gm.plainAtk(selObj) && myU.abilities.some(x => ['理智不清', 'LAYER:RELIGION'].includes(x.name) && !(x.off || []).length) ? `<label class="chk"><input type="checkbox" data-on="gf" data-k="hpPay" ${f.hpPay ? 'checked' : ''}>用HP付这次攻击的MP（1MP = 3HP）</label>` : ''}
         <div class="row"><button class="btn pri sealcta" data-a="gattack" ${ready ? '' : 'disabled'}>发动攻击</button><button class="btn" data-a="gendTurn">结束行动</button></div></div>`;
     } else if (curId === me.id) {
       center = `<div class="tinfo big" data-fxturn>轮到你们${actGemsHTML(b.actionsLeft, myU.actions)}</div>`;
@@ -7890,6 +7909,12 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
     const pre = use && a.prepaid && a.prepaid.r === v.round && a.prepaid.seg === seg0, c = pre ? {} : Gm.costLv(C0, lv) || {}; // pre：消耗已由别人付清
     const val = x => (typeof x === 'number' ? x : 0);
     const cardTxt = n => `${n.cards || 0}张牌${n.colorCards ? '（' + Object.entries(n.colorCards).map(([kk, m]) => m + '张' + CN[kk]).join('、') + '）' : n.colored ? '（' + n.colored + '张有色）' : n.same ? '（' + n.same + '张同色）' : ''}`;
+    // 幻身宝具的MP可以两个人分着付：默认自己先出，不够的由篡者补，窗口里能改
+    const mu = g.units.u, sc = fx && fx.script && window.SGScripts ? SGScripts.get(fx.script) : null;
+    const mateOk = !pre && k === 's' && a.type === 'noble' && mu && !mu.dead && !(sc && sc.ownMp && !a.acu) && !Gm.flag(u, 'mateNoPay');
+    const inside = !pre && !C0.mp && (!sc || sc.seg == null || sc.seg === seg0) ? a.mpUse || 0 : 0; // 脚本自己要扣的MP，不在这里付
+    const shareOf = n => { const pos = z => Math.max(0, z), mx = mu.extraMp || 0, nx = val(n.extraMp), x = Math.min(mx, pos(nx - (u.extraMp || 0))); return mateOk ? { x, mp: Math.min(pos(mu.mp + mx - x), pos((val(n.mp) || inside) - pos(u.mp + (u.extraMp || 0) - (nx - x)))) } : { mp: 0, x: 0 }; };
+    const shareTxt = z => [z.mp && z.mp + ' MP', z.x && z.x + ' 额外MP'].filter(Boolean).join(' + ');
     const needTxt = n => [n.mp && n.mp + 'MP', n.extraMp && n.extraMp + '额外MP', n.hp && n.hp + 'HP', n.hpMax && n.hpMax + 'HP上限', n.cards && cardTxt(n), n.keys && n.keys + '令咒', n.act && n.act + '动作', n.ap && n.ap + '行动点'].filter(Boolean).join(' + ') || '无';
     const needTarget = a.name === '跨屏入侵' || (S0 && S0.pick && ['battle', 'preparation'].includes(v.phase)) || (S0 && S0.parts.some(p => p.fx.some(e => e.k === 'status' && e.who !== 'self')));
     const atkE = S0 && S0.parts.flatMap(p => p.fx).find(e => e.k === 'attack');
@@ -7934,9 +7959,10 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       const num = x => typeof x === 'number';
       // 带X的消耗：填X，下面的MP/HP/牌数/动作跟着算
       const xc = Gm.hasX(c), x0 = a.xNow != null ? a.xNow : 1, n1 = Gm.costAt(c, x0);
+      const share0 = shareOf(n1);
       const cc = c.cards ? n1.cards || 0 : 0;
       const costBits = xc ? [`X = <input type="number" min="0" id="uX" value="${x0}" style="width:56px" ${a.xNow != null ? 'readonly title="X由技能自己决定"' : ''}>`, `<span class="dim">${esc(AN.costText(c))}</span>`, `= <span id="uXNeed">${esc(needTxt(n1))}</span>`]
-        : [num(c.mp) && c.mp ? `${c.mp} MP<span class="dim">（有 ${u.mp}）</span>` : c.mp ? 'X MP' : '', num(c.extraMp) && c.extraMp ? `${c.extraMp} 额外MP<span class="dim">（有 ${u.extraMp || 0}）</span>` : c.extraMp ? 'X 额外MP' : '', num(c.hp) && c.hp ? `${c.hp} HP` : c.hp ? 'X HP' : '',
+        : [num(c.mp) && c.mp ? `${c.mp} MP<span class="dim">（有 ${u.mp}）</span>` : c.mp ? 'X MP' : inside ? `${inside} MP<span class="dim">（有 ${u.mp}）</span>` : '', num(c.extraMp) && c.extraMp ? `${c.extraMp} 额外MP<span class="dim">（有 ${u.extraMp || 0}）</span>` : c.extraMp ? 'X 额外MP' : '', num(c.hp) && c.hp ? `${c.hp} HP` : c.hp ? 'X HP' : '',
         c.hpMax ? `${c.hpMax} HP上限` : '', c.keys ? `${c.keys} 令咒` : '', cc ? `<span id="uCardN">${cardTxt(n1)}</span>` : ''].filter(Boolean);
       const hand = (u.hand || []).map(cid => { const cd = v.cards[cid]; if (!cd || cd.kind === 'loc') return ''; return `<button type="button" class="${pcClass(cd)} mini ${GS.sel.includes(cid) ? 'on' : ''}" data-upick="${cid}" ${cardTipAttrs(cd, v)}>${face(cd)}</button>`; }).join('');
       const handSec = `<div class="matehand umh">${hand || '<span class="dim small">没有手牌</span>'}</div><div class="small muted">已选 <b id="uSelN">${GS.sel.length}</b> 张，使用时一起弃置</div>`;
@@ -7950,13 +7976,14 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
         ${gu.style === 'rainbow' ? colSel('uStyC1') + (gu.styleOne ? '' : colSel('uStyC2')) : `<span class="small"><b class="${COLCLS[gu.style]}t">${CN[gu.style]}</b>色卡</span>`}
         <span class="small muted">每回合一次，代付的牌不用从手牌出</span></div>` : '';
       const freeBox = use === 'ap' && !autoAp ? '' : v.phase === 'action' ? `<label class="chk"><input type="checkbox" id="uFree" ${S0 && S0.free ? 'checked' : ''}> [自由] 不占行动点</label>` : '<input type="checkbox" id="uFree" checked hidden>';
-      const costSec = `<div class="usec"><div class="ush">消耗</div><div class="uline">${costBits.length ? costBits.map(x => `<span class="ucost">${x}</span>`).join('') : use === 'ap' ? '' : pre ? '<span class="ucost">已由别人付清</span>' : '<span class="small muted">无</span>'}${use === 'ap' ? `<span class="ucost"><span id="uApN">${Gm.apNeed(u, a, seg0, x0, lv)}</span> 行动点<span class="dim">（剩 ${g.ap}）</span></span>` : ''}${inBattle ? `<span class="ucost"><span id="uActN">${n1.act || act0}</span> 动作</span>` : ''}<span class="sp"></span>${freeBox}</div>
+      const costSec = `<div class="usec"><div class="ush">消耗</div><div class="uline">${costBits.length ? costBits.map(x => `<span class="ucost">${x}</span>`).join('') : use === 'ap' ? '' : pre ? '<span class="ucost">已由别人付清</span>' : '<span class="small muted">无</span>'}${mateOk ? `<span class="ucost" id="uMateT" ${share0.mp || share0.x ? '' : 'hidden'}>其中篡者出 <span>${shareTxt(share0)}</span></span>` : ''}${use === 'ap' ? `<span class="ucost"><span id="uApN">${Gm.apNeed(u, a, seg0, x0, lv)}</span> 行动点<span class="dim">（剩 ${g.ap}）</span></span>` : ''}${inBattle ? `<span class="ucost"><span id="uActN">${n1.act || act0}</span> 动作</span>` : ''}<span class="sp"></span>${freeBox}</div>
         ${cc ? handSec : ''}${stySec}
         <details class="umore" ${fuzzy ? 'open' : ''}><summary>${fuzzy ? '填写X的值 / 调整' : '调整消耗 · 给GM留言'}</summary>
           <div class="grid2">
             <label class="f">MP<input type="number" min="0" id="uMp" value="${n1.mp || 0}"></label>
-            <label class="f">由谁付MP<select id="uPayer"><option value="">自己</option>${k === 's' ? '<option value="u">篡者（宝具联动）</option>' : ''}</select></label>
+            ${mateOk ? `<label class="f">其中篡者出<input type="number" min="0" id="uMate" value="${share0.mp}"></label>` : ''}
             <label class="f">额外MP<input type="number" min="0" id="uXMp" value="${n1.extraMp || 0}"></label>
+            ${mateOk ? `<label class="f">其中篡者出<input type="number" min="0" id="uMateX" value="${share0.x}"></label>` : ''}
             <label class="f">HP<input type="number" min="0" id="uHp" value="${n1.hp || 0}"></label>
             <label class="f">秘钥<input type="number" min="0" id="uKeys" value="${n1.keys || 0}"></label>
             ${inBattle ? `<label class="f">动作<input type="number" min="0" id="uAct" value="${n1.act || act0}"></label>` : '<span></span>'}
@@ -7984,8 +8011,10 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       });
       const loc = q('#uAtkLoc'), ts = q('#uAtkTs');
       if (loc && ts) loc.onchange = () => { ts.hidden = !!loc.value; };
+      const mateShow = () => { const z = { mp: +q('#uMate').value || 0, x: +q('#uMateX').value || 0 }, t = q('#uMateT'); t.hidden = !(z.mp || z.x); t.lastElementChild.textContent = shareTxt(z); };
+      if (q('#uMate')) q('#uMate').oninput = q('#uMateX').oninput = mateShow;
       const xi = q('#uX');
-      if (xi) xi.oninput = () => { const X = +xi.value || 0, n = Gm.costAt(c, X); q('#uMp').value = n.mp || 0; q('#uXMp').value = n.extraMp || 0; q('#uHp').value = n.hp || 0; q('#uKeys').value = n.keys || 0;
+      if (xi) xi.oninput = () => { const X = +xi.value || 0, n = Gm.costAt(c, X); q('#uMp').value = n.mp || 0; q('#uXMp').value = n.extraMp || 0; if (mateOk) { const z = shareOf(n); q('#uMate').value = z.mp; q('#uMateX').value = z.x; mateShow(); } q('#uHp').value = n.hp || 0; q('#uKeys').value = n.keys || 0;
         if (q('#uAct')) q('#uAct').value = n.act || act0; const t = q('#uXNeed'), an = q('#uActN'), ap = q('#uApN'); if (t) t.textContent = needTxt(n); if (an) an.textContent = n.act || act0; if (ap) ap.textContent = Gm.apNeed(u, a, seg0, X, lv); };
       const atkOn = q('#uAtk');
       if (atkOn) atkOn.onchange = () => { atkOn.closest('.usec').classList.toggle('off', !atkOn.checked); };
@@ -7997,7 +8026,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       const go = q('#uGo'); if (!go) return;
       go.onclick = async () => {
         const pick = [...bg.querySelectorAll('[data-pick]')].filter(x => x.checked && +x.dataset.pick.split('|')[0] === seg0).map(x => x.dataset.pick.split('|')[1]);
-        const body = { type: 'useAbility', unit: k, abilityId: id, seg: seg0, pick: fx ? pick : undefined, mp: +q('#uMp').value || 0, extraMp: +q('#uXMp').value || 0, payer: q('#uPayer').value, hp: +q('#uHp').value || 0, keys: +q('#uKeys').value || 0, actions: q('#uAct') ? +q('#uAct').value || 0 : 0, free: q('#uFree') ? q('#uFree').checked : false, note: q('#uNote').value, cards: GS.sel.slice(), target: q('#uTgt') ? q('#uTgt').value : '' };
+        const body = { type: 'useAbility', unit: k, abilityId: id, seg: seg0, pick: fx ? pick : undefined, mp: +q('#uMp').value || 0, extraMp: +q('#uXMp').value || 0, mateMp: q('#uMate') ? +q('#uMate').value || 0 : 0, mateX: q('#uMateX') ? +q('#uMateX').value || 0 : 0, hp: +q('#uHp').value || 0, keys: +q('#uKeys').value || 0, actions: q('#uAct') ? +q('#uAct').value || 0 : 0, free: q('#uFree') ? q('#uFree').checked : false, note: q('#uNote').value, cards: GS.sel.slice(), target: q('#uTgt') ? q('#uTgt').value : '' };
         if (xi) body.x = +xi.value || 0;
         if (lv.stage) body.stage = lv.stage; if (lv.alt != null) body.alt = lv.alt;
         { const n = Gm.costAt(c, xi ? +xi.value || 0 : 1); if (n.hpMax) body.hpMax = n.hpMax; }
@@ -8487,7 +8516,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
       if (src === 'ability') { a.abilityId = f.aAb || me.units[unit].abilities[0].id; a.color = f.aColor || 'r'; }
       if (src === 'style') a.declared = f.aDecl || 'r';
       if (f.hpPay && src === 'card') a.hpPay = true;
-      a.ammo = (f.ammo || []).filter(n => n !== '燧发枪子弹' || (src === 'card' && ['base','loc'].includes(v.cards[a.card]?.kind)));
+      a.ammo = (f.ammo || []).filter(n => n !== '燧发枪子弹' || (src === 'card' && Gm.plainAtk(v.cards[a.card])));
       if (await send(a)) { GS.f = { aUnit: unit, aSrc: 'card', aT: f.aT, moreOpen: f.moreOpen }; }
     },
     gendTurn() { send({ type: 'endTurn' }); },

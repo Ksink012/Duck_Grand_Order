@@ -212,6 +212,7 @@ export function openAbility(v: GameView, unit: UnitRole, ab: AbilityView) {
     { attack, target } = inspect(s, ab)
   if (
     options.length === 1 &&
+    !(unit === 's' && ab.type === 'noble' && ab.mpUse) &&
     !['因果编织', '可疑的药'].includes(ab.name) &&
     !attack &&
     !target &&
@@ -239,7 +240,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
   const [pickedTargets, attackTargets] = useState<string[]>()
   const [loc, setLoc] = useState('')
   const [declared, setColor] = useState('r')
-  const [payer, setPayer] = useState(unit)
+  const [mate, share] = useState<{ mp?: number; x?: number }>({})
   const close = () => ui.getState().setSelectedAbility(null)
   if (!options.length)
     return (
@@ -252,6 +253,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
   const script = scriptOf(ab)
   const g = findMyGroup(v)!,
     b = findMyBattle(v)
+  const us = g.units.u
   const c = s.cost ?? {}
   const lv = c.stages ? { stage: level + 1 } : c.alts ? { alt: level } : {}
   const prepaid = ab.prepaid?.r === v.round && ab.prepaid?.seg === i
@@ -285,9 +287,24 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
     hpMax: n.hpMax ?? 0,
     ...(v.gm ? costs : {}),
   }
-  const choosePayer = ab.type === 'noble' && !script?.ownMp && (payment.mp > 0 || payment.extraMp > 0)
+  // 从者宝具的魔力可以两人分着付：从者先出，不够的由御主补，也能自己调
+  const shared = unit === 's' && ab.type === 'noble' && (!script?.ownMp || !!ab.acu) && !us.dead && !gm.flag(actor, 'mateNoPay')
+  // 有的能力由脚本自己扣魔力：不在这里付，只告诉它御主出几点；从者不够的部分一定由御主补
+  const inside = !payment.mp && (script?.seg == null || script.seg === i) ? (ab.mpUse ?? 0) : 0
+  const split = (total: number, own: number, spare: number, want?: number) => {
+    const max = shared ? Math.min(total, Math.max(0, spare)) : 0
+    const lack = Math.min(max, Math.max(0, total - Math.max(0, own)))
+    const min = inside ? lack : 0
+    return { total, min, max, by: Math.max(min, Math.min(max, want ?? lack)) }
+  }
+  const xPay = split(payment.extraMp, actor.extraMp ?? 0, us.extraMp ?? 0, mate.x)
+  const mpPay = split(
+    payment.mp || inside,
+    (actor.mp ?? 0) + (actor.extraMp ?? 0) - (xPay.total - xPay.by),
+    (us.mp ?? 0) + (us.extraMp ?? 0) - xPay.by,
+    mate.mp,
+  )
   const changing = gm.hasX(base) || /[XＸ]/.test(ab.body)
-  const us = g.units.u
   const hand = roles.flatMap((k) => g.units[k].hand ?? [])
   const requiresCard = needsOwnCard(actor, ab) || cardSegment(ab, s, i)
   const copies = requiresCard ? actor.hand?.filter(id => v.cards[id]?.abilityId === ab.id) ?? [] : []
@@ -309,13 +326,15 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
     setX(next)
     setCards(undefined)
     pay({})
+    share({})
   }
   async function confirm() {
     if (
       await use(v, unit, ab, i, s, {
         ...lv,
         ...payment,
-        payer: choosePayer ? payer : unit,
+        mateMp: mpPay.by,
+        mateX: xPay.by,
         cards,
         target,
         stylePay,
@@ -364,6 +383,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
                 select(j)
                 setLevel(0)
                 pay({})
+                share({})
                 setCards(undefined)
                 setStyle(0)
                 attackTargets(undefined)
@@ -388,6 +408,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
                 onClick={() => {
                   setLevel(j)
                   pay({})
+                  share({})
                   setStyle(0)
                   setCards(undefined)
                 }}>
@@ -399,7 +420,7 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
       )}
       <div className="decision-stats row" role="status" aria-label="方案消耗">
         <b>方案消耗</b>
-        {costLabels(n, c.stages ? { other: base.other } : base).map((label) => <span key={label}>{label}</span>)}
+        {costLabels(inside ? { ...n, mp: inside } : n, c.stages ? { other: base.other } : base).map((label) => <span key={label}>{label}</span>)}
       </div>
       <div className="decision-costs row" role="group" aria-label="实际支付">
         {changing && (
@@ -428,15 +449,18 @@ export function AbilityUseModal({ v, unit, ab }: { v: GameView; unit: UnitRole; 
               </label>
             ),
         )}
-        {choosePayer && (
-          <div className="choice-group" role="group" aria-label="支付方">
-            {roles.map((k) => (
-              <button type="button" key={k} className="choice-btn"
-                aria-pressed={payer === k} onClick={() => setPayer(k)}>
-                {k === 's' ? '从者支付' : '御主支付'}
-              </button>
-            ))}
-          </div>
+        {([['mp', '魔力', mpPay], ['x', '额外魔力', xPay]] as const).map(([key, name, { total, min, max, by }]) =>
+          max > 0 && (
+            <div key={key} className="stepper-field mate-share" role="group" aria-label={name + '由谁付'}>
+              <b>{name}</b>
+              <span>从者</span>
+              <output>{total - by}</output>
+              <span>御主</span>
+              <button type="button" aria-label={'御主少付 1 点' + name} disabled={by <= min} onClick={() => share({ ...mate, [key]: by - 1 })}>−</button>
+              <output>{by}</output>
+              <button type="button" aria-label={'御主多付 1 点' + name} disabled={by >= max} onClick={() => share({ ...mate, [key]: by + 1 })}>+</button>
+            </div>
+          ),
         )}
       </div>
       {ab.name === '因果编织' && (

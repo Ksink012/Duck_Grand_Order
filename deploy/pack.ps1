@@ -16,6 +16,7 @@ foreach ($f in Get-ChildItem -Path "$PSScriptRoot/*" -File -Include *.sh,*.servi
   }
 }
 $out = 'shengbeisha.tar.gz'
-tar -czf $out index.html review.html deduce.html tutorial.html README.md server deploy assets engine client/dist
+# 说明文档服务器用不到；而且 Windows 自带的 tar 遇到中文文件名可能直接崩溃，留下坏包
+tar --exclude 'deploy/*.md' -czf $out index.html review.html deduce.html tutorial.html README.md server deploy assets engine client/dist
 if ($LASTEXITCODE -ne 0) { throw "打包失败，退出码 $LASTEXITCODE" }
 Write-Host "已生成 $out（$((Get-Item $out).Length) 字节）"

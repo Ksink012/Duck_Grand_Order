@@ -87,22 +87,23 @@ export function stackRule(d: RoomView, name: string, ids: string[]) {
   return ''
 }
 
-/** 当前这一抓，某个座位看到的包：能不能拿、为什么不能拿、是否按高稀有算、有没有被隐藏 */
+/** 一张牌的一种抓法。trim 是去掉第几项（null = 原样抓），rows 是那一项在正文里占的行 */
+export type PickWay = { trim: number | null; rare: boolean; ok: boolean; rows?: number[] }
+type PackRead = { legal: boolean; reason: string; rare: boolean; masked: boolean; ways: PickWay[] }
+
+/** 当前这一抓，某个座位看到的包：能不能拿、为什么不能拿、是否按高稀有算、有没有被隐藏、有几种抓法 */
 export function readPack(d: RoomView, seat: number, ids: string[]) {
   const { E } = getEngines()
   const usable = d.seats?.[seat] && d.packs && d.phase === 'drafting'
   const zone = usable ? E.fxZone(d, seat) : null
-  const legal = new Set<string>(usable ? E.legalPicks(d, seat) : ids)
   return new Map(
-    ids.map((id) => [
-      id,
-      {
-        legal: legal.has(id),
-        reason: legal.has(id) ? '' : (zone?.locked?.[id] ?? '这一抓不能拿 ★'),
-        rare: zone ? !!E.fxRare(d, seat, id, zone) : !!d.cards?.[id]?.hr,
-        masked: zone ? !!E.fxMasked(d, seat, id, zone) : false,
-      },
-    ]),
+    ids.map((id): [string, PackRead] => {
+      const masked = zone ? !!E.fxMasked(d, seat, id, zone) : false
+      const all: PickWay[] = zone ? E.pickWays(d, seat, id, zone) : [{ trim: null, rare: !!d.cards?.[id]?.hr, ok: true }]
+      const ways = masked ? all.slice(0, 1) : all // 看不到正文就没法选去掉哪一项
+      const legal = ways.some((w) => w.ok)
+      return [id, { legal, reason: legal ? '' : (zone?.locked?.[id] ?? '这一抓不能拿 ★'), rare: all[0].rare, masked, ways }]
+    }),
   )
 }
 

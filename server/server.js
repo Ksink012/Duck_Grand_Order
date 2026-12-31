@@ -803,9 +803,8 @@ function roomAct(room, who, action) {
         if (st.phase !== 'drafting') fail(409, '现在不是轮抓阶段');
         if (action.card == null) { try { E.act(st, seat, { type: 'unpick', by: 'gm' }); } catch (e) { fail(400, errMsg(e)); } break; }
         const prev = s.selection;
-        if (prev === action.card) break;
         try {
-          E.act(st, seat, { type: prev ? 'repick' : 'pick', card: action.card, pickNo: st.pickNo, previous: prev || undefined, by: 'gm' });
+          E.act(st, seat, { type: prev ? 'repick' : 'pick', card: action.card, trim: action.trim, pickNo: st.pickNo, previous: prev || undefined, by: 'gm' });
         } catch (e) { fail(400, errMsg(e)); }
         break;
       }

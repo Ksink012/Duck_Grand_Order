@@ -129,6 +129,15 @@ button.dcard.dim:hover { transform: none; }
 .dcard.full > strong { font-size: 21px; margin-top: 6px; }
 .dcard.full .dcard-body { color: var(--print); overflow: auto; scrollbar-color: #c2ae8b transparent; }
 .dcard-kinds { font-size: 12px; color: #7d6a5b; }
+/* 抓的时候可以去掉的那一项 */
+.dcard-line { display: block; }
+.dcard-trim { display: flex; align-items: flex-start; gap: 10px; margin: 8px 2px 0 0; padding: 6px 8px; border: 1px solid #c2ae8b; border-radius: 4px; }
+.dcard-trim > span { flex: 1; min-width: 0; }
+.dcard-trim[data-off='true'] { border-style: dashed; }
+.dcard-trim[data-off='true'] > span { opacity: 0.5; text-decoration: line-through; }
+.dr .dcard-trim > button { flex: none; min-height: 32px; padding: 2px 12px; background: none; border: 1px solid var(--seal); color: var(--seal); font: 600 13px/1.2 var(--body); }
+.dr .dcard-trim > button:is(:hover, [aria-pressed='true']):not(:disabled) { background: var(--seal); color: #fff; }
+.dr .dcard-trim > button:disabled { border-color: #c2ae8b; color: #a2917c; }
 .rt-r { color: #b02a20; font-weight: 600; } .rt-b { color: #2c5f92; font-weight: 600; } .rt-g { color: #2c6d48; font-weight: 600; }
 .rt-k { color: #000; font-weight: 700; } .rt-w { color: #8d8272; font-weight: 600; } .rt-y { color: #94690f; font-weight: 600; }
 .rt-rainbow { font-weight: 700; background: linear-gradient(90deg, #b02a20, #94690f, #2c6d48, #2c5f92); background-clip: text; color: transparent; }

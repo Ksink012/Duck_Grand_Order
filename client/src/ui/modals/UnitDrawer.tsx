@@ -137,7 +137,8 @@ function UnitDossier({ v, role }: { v: GameView; role: UnitRole }) {
             <>
               <div className="row">
                 <h3>
-                  手牌 {hand.length}/{u.handLimit ?? 0}
+                  手牌 {u.handSize ?? hand.length}/{u.handLimit ?? 0}
+                  {!!u.handFree && ' · 另有 ' + u.handFree + ' 张不占上限'}
                 </h3>
                 <span className="spacer" />
                 {!!v.gm && !u.dead && (

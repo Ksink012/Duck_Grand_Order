@@ -122,6 +122,8 @@ export interface AbilityView {
   charge?: number;
   off?: boolean;
   xNow?: number;
+  /** 使用时脚本自己要扣的魔力，不从消耗里付 */
+  mpUse?: number;
   fx?: { segs?: AbilityFxSeg[]; [key: string]: any } | string;
   [key: string]: any;
 }
@@ -153,6 +155,9 @@ export interface UnitView {
   discard?: string[];
   deckCount?: number;
   handCount?: number;
+  /** 手牌占了上限的几格、有几张不占上限；只有自己组的有 */
+  handSize?: number;
+  handFree?: number;
   discardCount?: number;
   abilities?: AbilityView[];
   ammo?: Record<string, number>;

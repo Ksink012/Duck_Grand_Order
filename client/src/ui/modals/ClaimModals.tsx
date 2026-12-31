@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { AbilityView, GameView, GroupView, UnitRole } from '../../protocol/types'
 import { getEngines } from '../../runtime/engineBridge'
 import { useInteractionStore as ui, type Claim } from '../../stores/interaction'
-import { findMyGroup, kindLabel, roleName, roles, toggle } from '../common/uiHelpers'
+import { findMyGroup, handText, kindLabel, roleName, roles, toggle } from '../common/uiHelpers'
 import { zh } from '../common/labels'
 import { Modal, RoleSwitch, send } from '../common/Controls'
 
@@ -94,7 +94,7 @@ function KillReward({ g, close }: { g: GroupView; close: () => void }) {
             const u = g.units[k]
             return (
               <button key={k} aria-pressed={unit === k} disabled={u.dead} onClick={() => setUnit(k)}>
-                {roleName(k)} · 魔力 {u.mp}/{u.mpMax} · 手牌 {u.hand?.length ?? 0}/{u.handLimit}
+                {roleName(k)} · 魔力 {u.mp}/{u.mpMax} · 手牌 {handText(u)}
               </button>
             )
           })}

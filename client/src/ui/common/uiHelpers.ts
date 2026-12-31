@@ -62,6 +62,9 @@ export const classIconUrl = (cls?: string) => icon(cls?.replace(/[\s/]/g, ''))
 export const roleName = (role?: string | null) =>
   role === 's' || role === 'servant' ? '从者' : role === 'u' || role === 'usurper' ? '御主' : '双控'
 export const roles: UnitRole[] = ['s', 'u']
+/** 占了几格/上限；有不占上限的牌就在后面写 +几张 */
+export const handText = (u: UnitView) =>
+  (u.handSize ?? u.hand?.length ?? u.handCount ?? 0) + '/' + (u.handLimit ?? '—') + (u.handFree ? ' +' + u.handFree : '')
 export const kindLabel = (kind: string) =>
   (
     ({

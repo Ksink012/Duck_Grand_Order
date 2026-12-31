@@ -151,6 +151,12 @@ for (const negate of [false, true]) {
     assert.equal(b.chain.window, null);
     assert.equal(b.pending.type, 'respond');
   }
+  for (const [type, s, u, open] of [['noble', 1, 2, 1], ['noble', 1, 1, 0], ['skill', 1, 2, 0], ['noble', 0, 3, 1]]) { // 宝具的MP两个人可以凑
+    const g = battle([[], [{ ...free, type, body: '[自由]<3MP>获得3点AC。' }]], 'auto'), y = g.groups[1].units;
+    y.s.mp = s; y.u.mp = u; attack(g);
+    assert.equal(events(g, 'CHAIN_OPEN').length, open, [type, s, u].join());
+    if (open) { use(g, 1, 3, 0, { mateMp: u }); assert.equal(y.s.ac, 3); assert.equal(y.s.mp + y.u.mp, 0); }
+  }
   const g = battle([[], []], 'auto'), b = g.battles[0];
   g.groups[1].counterKey = 1;
   const keys = g.groups[1].units.u.keys;

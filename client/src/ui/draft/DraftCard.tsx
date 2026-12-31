@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import { zh } from '../common/labels'
-import type { DraftCardData } from './draftTools'
+import type { DraftCardData, PickWay } from './draftTools'
 
 const tone = (tag: string) => {
   if (/万色|虹色|双色|三色/.test(tag)) return 'rt-rainbow'
@@ -34,6 +34,37 @@ function edgeOf(body = '') {
   return edgeColors[m[0]] ?? unknownEdge
 }
 
+/** 「抓的时候可以去掉一项」：选了哪一项，点一下去掉或恢复；没有 onChange 就只看 */
+export interface TrimChoice {
+  ways: PickWay[]
+  value: number | null
+  onChange?: (trim: number | null) => void
+}
+function TrimBody({ text, trim }: { text: string; trim: TrimChoice }) {
+  const lines = text.split('\n')
+  const blocks: ReactNode[] = []
+  for (let i = 0; i < lines.length; ) {
+    const way = trim.ways.find((w) => w.rows?.[0] === i)
+    const rows = way?.rows?.length ?? 1
+    const part = <RuleText text={lines.slice(i, i + rows).join('\n')} />
+    if (!way) blocks.push(<span key={i} className="dcard-line">{part}</span>)
+    else {
+      const off = trim.value === way.trim
+      blocks.push(
+        <span key={i} className="dcard-trim" data-off={off}>
+          <span>{part}</span>
+          {trim.onChange && (
+            <button type="button" aria-pressed={off} disabled={!way.ok && !off} title={way.ok ? undefined : '上一抓拿了 ★，这一抓不能再拿 ★'}
+              onClick={() => trim.onChange!(off ? null : way.trim)}>{off ? '恢复' : '去掉'}</button>
+          )}
+        </span>,
+      )
+    }
+    i += rows
+  }
+  return <>{blocks}</>
+}
+
 interface Props {
   card: DraftCardData
   full?: boolean
@@ -47,11 +78,12 @@ interface Props {
   lock?: string
   stacks?: string[]
   mark?: ReactNode
+  trim?: TrimChoice
   onClick?: () => void
   onDoubleClick?: () => void
 }
 export function DraftCard({
-  card, full, rare = !!card.hr, masked, selected, reading, checked, recommended, dim, lock, stacks = [], mark, onClick, onDoubleClick,
+  card, full, rare = !!card.hr, masked, selected, reading, checked, recommended, dim, lock, stacks = [], mark, trim, onClick, onDoubleClick,
 }: Props) {
   const name = masked ? '？？？' : zh(card.name)
   const kinds = (card.kind ?? []).map(zh).join(' ')
@@ -73,7 +105,7 @@ export function DraftCard({
       </span>
       {full && kinds && <span className="dcard-kinds">{kinds}</span>}
       <span className="dcard-body">
-        {masked ? '这张的内容被隐藏，只显示是不是 ★ 高稀有。' : <RuleText text={card.body} />}
+        {masked ? '这张的内容被隐藏，只显示是不是 ★ 高稀有。' : trim ? <TrimBody text={card.body} trim={trim} /> : <RuleText text={card.body} />}
       </span>
       {!full && (
         <span className="dcard-foot">

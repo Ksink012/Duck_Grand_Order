@@ -105,7 +105,7 @@
   const inDuo = (g, loc) => !!g.duo && g.duo.r === g.round && g.duo.loc === loc; // 【真赝相爱】
   const forceHook = (g, u, h, b, d) => { for (const a of u.abilities.slice()) { const z = scriptOf(a); if (z && z[h] && !isOff(a)) runHook(g, u, a, h, b, d, z[h], true); } }; // 死了也触发
   // 准备阶段的补给：抽到手牌上限、回满MP（已满则+1额外MP）
-  function supplyOne(g, u) { if (u.dead) return; draw(g, u, Math.max(0, u.handLimit - handSize(g, u))); if (u.mp < u.mpMax) u.mp = u.mpMax; else { const cap = xCap(g, u); if (u.extraMp >= cap) xOver(g, u); u.extraMp = Math.min(cap, u.extraMp + 1 + xUp(u)); } }
+  function supplyOne(g, u) { if (u.dead) return; fillHand(g, u); if (u.mp < u.mpMax) u.mp = u.mpMax; else { const cap = xCap(g, u); if (u.extraMp >= cap) xOver(g, u); u.extraMp = Math.min(cap, u.extraMp + 1 + xUp(u)); } }
   function arenaOver(g, b) { // 决斗场结束：剩下的组吸收残灵，再选一处地点进入
     const live = b.groups.map(id => G(g, id)).filter(y => y.alive), dead = b.groups.length - live.length, h = U(g, b.arena);
     if (live.length === 1) for (let i = 0; i < dead; i++) { absorbFor(g, live[0]); log(g, `${live[0].name} 吸收了死亡组的残灵`, [live[0].id]); }
@@ -212,6 +212,7 @@
   // ---------- 技能效果（由技能解析自动结算的部分） ----------
   const STAT_CN = { apMax: '行动点', dmg: '伤害基准', actions: '动作', handLimit: '手牌上限', mpMax: 'MP上限', hpMax: 'HP上限', dr: '减伤', bonus: '增伤', ac: 'AC', adjMax: '相邻移动次数', scout: '侦查距离', shMax: '据点上限', styleMax: '战术风格次数' };
   function grpOfUnit(g, u) { return G(g, u.ref.split(':')[0]); }
+  const capShut = u => { const y = u.abilities.find(z => !isOff(z) && (scriptOf(z) || {}).noHpMax); return `${y ? `持有【${y.name}】` : ''}时不能增加HP上限`; };
   // 被动里无条件的常驻数值：获得能力时加上，换掉能力时减回去
   function onGain(g, u, a) {
     const def = scriptOf(a);
@@ -220,10 +221,10 @@
     if (def && a.fx && a.fx.announce) announceAb(g, a);
     if (def && def.gain) runHook(g, u, a, 'gain', null, { start: g.phase === 'starting' });
     if (def && def.stat) {
-      const st = Object.entries(def.stat).map(([stat, n]) => ({ stat, n })).filter(e => !(e.stat === 'hpMax' && e.n > 0 && flag(u, 'noHpMax')));
+      const all = Object.entries(def.stat).map(([stat, n]) => ({ stat, n })), st = all.filter(e => !(e.stat === 'hpMax' && e.n > 0 && flag(u, 'noHpMax')));
       a.statApplied = (a.statApplied || []).concat(st);
       st.forEach(e => applyStat(g, grpOfUnit(g, u), u, e.stat, e.n, 0));
-      log(g, `${unitLabel(g, u)}【${a.name}】常驻：${st.map(e => `${STAT_CN[e.stat]}${e.n > 0 ? '+' : ''}${e.n}`).join('，')}`, [grpOfUnit(g, u).id]);
+      log(g, `${unitLabel(g, u)}【${a.name}】常驻：${all.map(e => `${STAT_CN[e.stat]}${e.n > 0 ? '+' : ''}${e.n}${st.includes(e) ? '' : `没有加上，${capShut(u)}`}`).join('，')}`, [grpOfUnit(g, u).id]);
     }
     if (!a.fx) { if (a.name === '初萌之芽') sproutApply(g, u, a); return; }
     const grp = grpOfUnit(g, u);
@@ -746,7 +747,7 @@
   }
   const xRange = (g, u, ab, b) => { const def = scriptOf(ab) || {}, c = () => scriptCtx(g, u, ab, 'x', b, {}); return [typeof def.xMin === 'function' ? def.xMin(c()) : def.xMin != null ? def.xMin : 1, def.xMax == null ? 99 : typeof def.xMax === 'function' ? def.xMax(c()) : def.xMax]; };
   function checkCosts(o) {
-    for (const v of [o.mp, o.mpCost, o.mpc, o.xtraMp, o.extraMp, o.ap, o.act, o.actions, o.extraActions, o.hp, o.hpMax, o.keys, o.stylePay?.n]) {
+    for (const v of [o.mp, o.mpCost, o.mpc, o.xtraMp, o.extraMp, o.mateMp, o.mateX, o.ap, o.act, o.actions, o.extraActions, o.hp, o.hpMax, o.keys, o.stylePay?.n]) {
       if (v != null && (!Number.isSafeInteger(+v) || +v < 0)) throw new Error('消耗必须为非负整数');
     }
     if (o.cards != null && (!Array.isArray(o.cards) || new Set(o.cards).size !== o.cards.length)) throw new Error('不能重复使用同一张牌');
@@ -783,7 +784,7 @@
     delete o.mpc; // 附加消耗只按选中的牌计算
     const l = (o.cards || []).map(id => { const y = g.cards[id] && abilityOfCard(g, g.cards[id]), z = y && (scriptOf(y) || {}).extraPay; return z ? { mp: z.mp || 0, col: z.col || 'rainbow' } : null; }).filter(Boolean).sort((x, y) => x.mp - y.mp), n = l.length; let err;
     const mc = (o.cards || []).filter(id => (g.cards[id] || {}).mpCol), cz = seg && costLv(seg.cost, o), wantC = !!cz && !!(cz.colored || cz.same || cz.colorCards || (cz.x && cz.x.colorCards));
-    if (mc.length && wantC) { if (mpAll(g, u) < (+o.mp || 0) + mc.length) throw new Error(`【${g.cards[mc[0]].name}】当有色牌消耗要多付1MP，MP不够`); o.mpc = mc.length; }
+    if (mc.length && wantC) { const m = grpOfUnit(g, u).units.u; if (mpAll(g, u) + (m !== u && (o.payer === 'u' || +o.mateMp > 0) ? mpAll(g, m) : 0) < (+o.mp || 0) + mc.length) throw new Error(`【${g.cards[mc[0]].name}】当有色牌消耗要多付1MP，MP不够`); o.mpc = mc.length; }
     for (let k = 0; k <= n; k++) try { const r = checkPay1(g, u, ab, seg, o, X, (styleCols || []).concat(l.slice(0, k).map(z => z.col))); o.xtra = Math.max(k, Math.min(n, (r.cards || 0) - (o.cards || []).length - (styleCols || []).length)); o.xtraMp = l.slice(0, o.xtra).reduce((s, z) => s + z.mp, 0); return r; } catch (e) { err ||= e; }
     throw err;
   }
@@ -963,6 +964,7 @@
   const hold = (g, b, at) => { if (!asking(g, b)) return false; b.wait = at; return true; };
   const isSpecial = c => ['ability', 'token'].includes(c.kind) || !!c.sp; // fake：攻击使用时伪装成的牌名，攻击里不算特殊牌
   const cardFake = (g, id) => (id && g.cards[id] && g.cards[id].fake) || '';
+  const plainAtk = c => !!c && c.name !== 'Tiro Finale'; // 把手牌直接打出去就是普通攻击，特殊牌也算（规则书问答4）；Tiro Finale 打出去是牌自己的效果在攻击
   // sp：能力写明视为特殊牌
   const CARD_ONLY = { loc: c => c.kind === 'loc', base: c => c.kind === 'base', special: isSpecial, rgb: c => c.kind === 'base' && ['r', 'g', 'b'].includes(c.color), nonNoble: (c, g) => (abilityOfCard(g, c) || {}).type !== 'noble' && c.kind !== 'burden' };
   function askOpts(g, k) {
@@ -999,7 +1001,7 @@
     const f = k.then && rawScript(ab) && rawScript(ab).then && rawScript(ab).then[k.then]; // 已经发动的照常结算完
     if (!f || src.dead) return;
     const pd = b && b.pending && (b.pending.resume || b.pending), p = k.data?.divinity ? {} : pd && k.pn && pd.n === k.pn ? pd : null;
-    runHook(g, src, ab, 'then', b, { pick, cs, data: k.data, t: k.t ? U(g, k.t) : null, from: k.from ? U(g, k.from) : null, by: U(g, k.unit), p, s: (p && p.sc) || {}, shown: k.shown }, f);
+    runHook(g, src, ab, 'then', b, { pick, cs, data: k.data, t: k.t ? U(g, k.t) : null, from: k.from ? U(g, k.from) : null, by: U(g, k.unit), p, s: (p && p.sc) || {}, shown: k.shown, using: k.using }, f);
     if (k.data?.divinity) resumeDamage(g, src, b, k.data, p.bluntFor === src.ref);
   }
   function choose(g, grp, a) {
@@ -1088,8 +1090,12 @@
     if (k.opts) o.opts = k.opts; else o.cards = askOpts(g, k).map(id => Object.assign({}, g.cards[id], { id }));
     return o;
   }
+  // 幻身发动宝具时能帮着付MP的篡者，没有就是 null（规则书：幻身的宝具可以通过消耗篡者的资源发动，反过来不行）
+  const payMate = (g, u, ab) => { const us = grpOfUnit(g, u).units.u, d = scriptOf(ab) || {}; return ab.type === 'noble' && u !== us && !us.dead && (!d.ownMp || ab.acu) && !flag(u, 'mateNoPay') ? us : null; };
   function scriptCtx(g, u, a, hook, b0, x) {
     const grp = grpOfUnit(g, u), b = fieldB(b0), sv = a.sv || (a.sv = {}), notes = [];
+    // 正在发动（使用，和使用后接着做的选择）：m = 玩家指定篡者还要出几点MP。只有消耗写在脚本里的宝具才这样付，效果里另外的消耗还是自己出
+    const using = hook === 'use' ? { m: ((x || {}).o || {}).mateOwn || 0 } : (x || {}).using || null, sd = using || hook === 'can' ? scriptOf(a) : null, helper = sd && (sd.mpUse != null || sd.mateMp) ? payMate(g, u, a) : null;
     const scope = s => (s === 'turn' ? turnKey(g, turnB(g, u, b)) : s === 'phase' ? g.round + g.phase : s === 'round' ? g.round : 'G');
     const cell = (s, k) => { const id = scope(s), kk = s + ':' + k; if (!sv[kk] || sv[kk][0] !== id) sv[kk] = [id, 0]; return sv[kk]; };
     const more = s => (s === 'game' && u.xGame && /每局(?:游戏)?限/.test(a.body || '') ? u.xGame : 0); // 【诚挚地为您服务】每局限X次的再多几次
@@ -1122,8 +1128,8 @@
       cutTurn: () => { if (b && !b.field && curGroup(g, b) && curGroup(g, b) !== grp) b.cut = { by: grp.id }; }, skipTurn: () => { if (b && !b.field && curGroup(g, b) === grp) b.cut = { skip: grp.id }; }, // 终止正在行动的组的行动 / 跳过自己这次行动
       untarget: () => { const p = c.p; if (p) p.off = (p.off || []).concat(p.queue.filter(z => z.split(':')[0] === grp.id)); notes.push('取消了这次攻击对你们的指定'); },
       duel: y => { addNode(g, ARENA, true); for (const z of [grp, y]) { z.loc = ARENA; z.absorb = 0; if (z.submitted && !RESOLVING) z.submitted = null; } akashaSync(g); joinBattle(g, ARENA, [grp.id, y.id], grp.id).arena = u.ref; c.all(`【${a.name}】创造了【决斗场】，${grp.name} 与 ${y.name} 被移动到那里`); },
-      refill: (t = u) => draw(g, t, Math.max(0, t.handLimit - handSize(g, t))), place: (l, y = grp) => { const from = y.loc; if (!l || l === from) return; y.loc = l; akashaSync(g); log(g, `【${a.name}】：进入 ${l}`, [y.id]); noteMove(g, y, from, 'pull'); }, newNode: id => addNode(g, id),
-      reborn: t => { const ph = g.phase; draw(g, t, Math.max(0, t.handLimit - handSize(g, t))); t.abilities.forEach(y => { y.sv = {}; y.cdLeft = 0; }); g.phase = 'starting'; try { for (const y of t.abilities.slice()) { const d = scriptOf(y); if (d && d.gain) runHook(g, t, y, 'gain', null, { start: true }); } } finally { g.phase = ph; } },
+      refill: (t = u) => { const n = t.handLimit - handSize(g, t); return n > 0 ? c.drawIds(n, t, t.handLimit).length : 0; }, place: (l, y = grp) => { const from = y.loc; if (!l || l === from) return; y.loc = l; akashaSync(g); log(g, `【${a.name}】：进入 ${l}`, [y.id]); noteMove(g, y, from, 'pull'); }, newNode: id => addNode(g, id),
+      reborn: t => { const ph = g.phase; fillHand(g, t); t.abilities.forEach(y => { y.sv = {}; y.cdLeft = 0; }); g.phase = 'starting'; try { for (const y of t.abilities.slice()) { const d = scriptOf(y); if (d && d.gain) runHook(g, t, y, 'gain', null, { start: true }); } } finally { g.phase = ph; } },
       invade: b => { const from = grp.loc; grp.loc = b.loc; akashaSync(g); if (from !== b.loc) noteMove(g, grp, from, 'pull'); joinBattle(g, b.loc, [grp.id], grp.id); grp.ready = false; log(g, `${grp.name} 突然加入了 ${b.loc} 的战斗`, b.groups); fireTrig(g, grp, 'preparation'); for (const k of ['s', 'u']) firePrepare(g, grp, grp.units[k]); },
       eject: (y, to) => { if (gflag(y, 'noForce')) { notes.push(`${y.name}不会被强制移动`); return; } const z = g.battles.find(q => !q.over && q.groups.includes(y.id)); if (z) (z.eject ||= []).push([y.id, to]); else c.pull(y, to, true); }, // 移到别处，在战斗里的先离开战斗
       dropAb: (t, id) => { const y = t.abilities.find(z => z.id === id); if (!y) return null; const oz = dropAb(g, t, y); log(g, `${unitLabel(g, t)} 失去了【${y.name}】`, b ? b.groups : [grpOfUnit(g, t).id, grp.id]); return { y, oz }; }, isShadow: y => shadowAt(g, y),
@@ -1144,6 +1150,7 @@
       unstate: (ids, ks, all) => ids.forEach(id => { const y = g.cards[id]; if (!y) return; ks.forEach(k => { if (k === 'reveal') { delete y.rv; return; } delete y[k + 'R']; if (all && y[k] === true) y[k] = false; }); }),
       canSpendCard: id => usableAbilityCard(g, u, a, id),
       spend: ids => { ids = ids.filter(id => u.hand.includes(id) && !cardUseBlocked(g, u, g.cards[id], false, true)); ids.forEach(id => discardCard(u, id)); trkTurn(g, u, b0).cards += ids.length; if (ids.length) { notes.push(`消耗了${ids.length}张手牌`); fireScript(g, u, 'spentCards', b0, { ids }); } return ids; }, // 当作消耗付出手牌（不算弃置）
+      usable: (id, t = u) => t.hand.includes(id) && g.round > grpOfUnit(g, t).noCardsUntil && !cardUseBlocked(g, t, g.cards[id]), // 这张手牌现在能不能打出去
       on: (id, k) => { const y = g.cards[id]; return k === 'shield' ? shieldOn(g, y) : k === 'frozen' ? frozenOn(g, y) : k === 'reveal' ? revealOn(y) : k === 'temp' ? !!y && (!!y.temp || y.tempR === g.round) : false; },
       reshuffle: () => { u.deck = shuffle(g, u.deck.concat(u.discard.splice(0))); notes.push('重洗了牌堆'); fireScript(g, u, 'shuffled', b0); },
       trash: (ids, t = u) => { const del = new Set(ids); if (del.size) { (g.rm ||= []).push(t.ref); rmCount(t, [...del].map(id => g.cards[id])); } for (const z of ['hand', 'deck', 'discard']) t[z] = t[z].filter(id => !del.has(id)); del.forEach(id => delete g.cards[id]); if (del.size) notes.push(`${who(t)}移除了${del.size}张牌`); },
@@ -1158,6 +1165,7 @@
         k.max = o.max == null ? k.min : o.max; if (o.ai !== undefined) k.ai = o.ai; if (o.data !== undefined) k.data = o.data; if (o.infos) k.infos = o.infos; if (o.form) k.form = o.form;
         if (o.hand) { k.hand = o.hand.ref; if (o.only) k.only = o.only; } else if (o.cards) k.cards = o.cards; else k.opts = o.opts;
         if (c.shown) k.shown = c.shown;
+        if (using && helper) k.using = using;
         const all = askOpts(g, k);
         if (k.dump && k.hand === t.ref && !k.skip && !o.only && k.min === k.max && all.length > k.min) { const wb = liveBattle(g, grpOfUnit(g, t)); if (wb && wb.wild && wb.wild.r === wb.round && wb.wild.by !== t.ref) { log(g, `${unitLabel(g, t)} 的弃牌变为随机弃置`, wb.groups); askRun(g, k, shuffle(g, all.slice()).slice(0, k.min)); return true; } } // 【妖域】
         if (k.skip && (!all.length || all.length < k.min)) return false;
@@ -1174,14 +1182,15 @@
         const left = t.hand.filter(id => !noUse(g.cards[id]) && !frozenOn(g, g.cards[id]) && !g.cards[id].bag), ids = []; while (ids.length < n && left.length) ids.push(left.splice(Math.floor(rngNext(g) * left.length), 1)[0]);
         return dump(g, t, ids, u, b0);
       },
-      special: isSpecial, can: n => mpAll(g, u) >= (n > 0 && flag(u, 'mpLess') ? n - 1 : n), dump: (ids, t = u) => dump(g, t, ids, u, b0),
+      special: isSpecial, can: n => mpAll(g, u) + (helper ? mpAll(g, helper) : 0) >= (n > 0 && flag(u, 'mpLess') ? n - 1 : n), dump: (ids, t = u) => dump(g, t, ids, u, b0),
       tax: (t, o) => { // 由谁付出消耗（“御主的2MP”“篡者的2张牌”），够不够由脚本的 can 先查
         if (o.cards?.length && g.round <= grpOfUnit(g, t).noCardsUntil) throw new Error('逃离后的限制期间不能使用卡牌');
         if (o.mp) { spendMp(t, o.mp); spentMp(g, grpOfUnit(g, t), t, o.mp, b); } if (o.hp) { t.hp -= o.hp; fireScript(g, t, 'drop', b0, { n: o.hp, kind: 'cost' }); }
         const ids = (o.cards || []).filter(id => t.hand.includes(id)); if (ids.length) { ids.forEach(id => discardCard(t, id)); trkTurn(g, t, b0).cards += ids.length; curseSync(g); fireScript(g, t, 'spentCards', b0, { ids }); if (t !== u) fireScript(g, u, 'mateSpent', b0, { ids, ab: a }); }
         notes.push(`${who(t)}消耗了${[o.mp && o.mp + 'MP', o.hp && o.hp + 'HP', ids.length && ids.length + '张牌'].filter(Boolean).join('、')}`); },
       payBy: (t, n) => { spendMp(t, n); spentMp(g, grpOfUnit(g, t), t, n, b); notes.push(`${unitLabel(g, t)}消耗${n}MP`); },
-      pay: o => { if (o.hp > 1 && flag(u, 'rose')) o = Object.assign({}, o, { hp: 1 }); if (o.mp > 0 && flag(u, 'mpLess')) o = Object.assign({}, o, { mp: o.mp - 1 }); if (o.mp && a.mpCut) { o = Object.assign({}, o, { mp: Math.max(0, o.mp - a.mpCut) }); delete a.mpCut; } if (o.mp) mpFill(g, u, o.mp); if ((o.mp && u.mp + u.extraMp < o.mp + (o.extraMp || 0)) || (o.hp && u.hp <= o.hp) || (o.extraMp && u.extraMp < o.extraMp)) return false; if (o.mp) { spendMp(u, o.mp); spentMp(g, grp, u, o.mp, b); } if (o.hp) { u.hp -= o.hp; fireScript(g, u, 'drop', b0, { n: o.hp, kind: 'cost' }); } if (o.extraMp) { spendExtra(u, o.extraMp); fireScript(g, u, 'spentX', b0, { n: o.extraMp }); } notes.push(`消耗${o.mp ? o.mp + 'MP' : o.hp ? o.hp + 'HP' : o.extraMp + '额外MP'}`); return true; },
+      pay: o => { if (o.hp > 1 && flag(u, 'rose')) o = Object.assign({}, o, { hp: 1 }); if (o.mp > 0 && flag(u, 'mpLess')) o = Object.assign({}, o, { mp: o.mp - 1 }); if (o.mp && a.mpCut) { o = Object.assign({}, o, { mp: Math.max(0, o.mp - a.mpCut) }); delete a.mpCut; } const by = o.mp && using && helper ? Math.min(o.mp, mpAll(g, helper), Math.max(using.m, o.mp + (o.extraMp || 0) - mpAll(g, u))) : 0, own = (o.mp || 0) - by; // by：篡者出几点，玩家没指定就只补不够的
+        if (own) mpFill(g, u, own); if ((own && u.mp + u.extraMp < own + (o.extraMp || 0)) || (o.hp && u.hp <= o.hp) || (o.extraMp && u.extraMp < o.extraMp)) return false; if (own) { spendMp(u, own); spentMp(g, grp, u, own, b); } if (by) { using.m = Math.max(0, using.m - by); if (x.o) x.o.mateDid = true; mpFill(g, helper, by); spendMp(helper, by); spentMp(g, grp, helper, by, b); } if (o.hp) { u.hp -= o.hp; fireScript(g, u, 'drop', b0, { n: o.hp, kind: 'cost' }); } if (o.extraMp) { spendExtra(u, o.extraMp); fireScript(g, u, 'spentX', b0, { n: o.extraMp }); } notes.push(`消耗${o.mp ? o.mp + 'MP' + (by ? `（${unitLabel(g, helper)}出${by}）` : '') : o.hp ? o.hp + 'HP' : o.extraMp + '额外MP'}`); return true; },
       boost: o => { // 攻击已经发起、对方还没响应时，再改这次攻击
         const p = c.p; if (!p) return; if (o.diff) { p.difficulty += o.diff; if (!o.here) p.baseDifficulty += o.diff; if (p.capD) p.difficulty = Math.min(p.capD, p.difficulty); notes.push(`响应难度${o.diff > 0 ? '+' : ''}${o.diff}`); }
         if (o.bonus) { p.rawBonus = (p.rawBonus == null ? p.bonus : p.rawBonus) + o.bonus; p.bonus = p.cap > 0 ? Math.min(p.rawBonus, p.cap) : p.rawBonus; notes.push(`增伤+${o.bonus}`); }
@@ -1332,11 +1341,11 @@
       mp: (n, t = u) => { if (!ok(t, n) || t.noMpR === g.round || !(n = mpGain(g, t, n))) return; const h = t.mp; t.mp = Math.min(t.mpMax, t.mp + n); if (t.mp > h) notes.push(`${who(t)}回复${t.mp - h}MP`); },
       extraMp: (n, t = u, temp) => { if (!ok(t, n) || !(n = gainX(g, t, n, temp))) return; notes.push(`${who(t)}${temp ? '临时' : ''}额外MP+${n}`); },
       loseMp: (n, t = u) => { if (!ok(t, n)) return; if (t !== u && grpOfUnit(g, t) !== grp && flag(t, 'noMpLoss')) { notes.push(`${who(t)}不受失去MP的效果影响`); return; } const k = Math.min(t.mp, n); t.mp -= k; if (k) { const tr = trkRound(g, t); tr.mpLost = (tr.mpLost || 0) + k; notes.push(`${who(t)}流失${k}MP`); fireScript(g, t, 'lostMp', b0, { n: k }); fireAll(g, 'anyLostMp', { t, n: k }); } },
-      drawIds: (n, t = u) => { const k = ok(t, n) ? draw(g, t, n) : 0; if (!k) return []; const ids = t.hand.slice(-k); fx(g, { type: 'draw', unit: t.ref, cards: ids }, [t.ref.split(':')[0]]); notes.push(`${who(t)}抽了${k}张`); if (t !== u) fireScript(g, t, 'gaveDraw', b0, { by: u, n: k }); return ids; },
+      drawIds: (n, t = u, upto) => { const k = ok(t, n) ? draw(g, t, n, upto) : 0; if (!k) return []; const ids = t.hand.slice(-k); fx(g, { type: 'draw', unit: t.ref, cards: ids }, [t.ref.split(':')[0]]); notes.push(`${who(t)}抽了${k}张`); if (t !== u) fireScript(g, t, 'gaveDraw', b0, { by: u, n: k }); return ids; },
       draw: (n, t = u) => c.drawIds(n, t).length,
       ac: (n, t = u) => { if (!ok(t, n)) return; if (flag(t, 'rose') && !roseOk(a)) { roseBank(g, t, n, notes); return; } if (t === u && flag(u, 'acDouble')) n *= 2; t.ac += n; notes.push(`${who(t)}AC+${n}`); },
       stat: (stat, n, until, t = u) => {
-        if (stat === 'hpMax' && n > 0 && flag(t, 'noHpMax')) { notes.push(`${who(t)}HP上限不能增加`); return; }
+        if (stat === 'hpMax' && n > 0 && flag(t, 'noHpMax')) { notes.push(`${who(t)}HP上限+${n}没有加上，${capShut(t)}`); return; }
         if (!t || t.dead || aloof(t) || (stat === 'actions' && n < 0 && grpOfUnit(g, t) !== grp && flag(t, 'noActLoss'))) return; applyStat(g, grpOfUnit(g, t), t, stat, n, 0);
         if (until === 'thisPhase') until = g.phase === 'battle' ? 'battleEnd' : 'ph:' + PH(g.phase); // 本阶段结束
         if (until === 'keep') { /* 永久，失去能力也不收回 */ } else if (until) (t.tmpStats ||= []).push({ stat, n, until, src: a.name }); else if (t === u) (a.statApplied ||= []).push({ stat, n }); else if (t === c.mate) (a.mateApplied ||= []).push({ stat, n });
@@ -1669,10 +1678,10 @@
 
   // ---------- 牌 ----------
   const drawShut = (g, u) => { const z = u.noDrawT; if (!z || !u.ref) return false; const b = liveBattle(g, grpOfUnit(g, u)); return !!b && b.id === z.b && b.round <= z.r; }; // 本场战斗到第几轮为止不能摸牌
-  function draw(g, u, n) {
-    if (SC && n > 0 && g.round > 0) { if (g.phase === 'prep' && flag(u, 'noPrepDraw')) return 0; n = Math.max(0, n + sum1(g, u, 'drawUp', null, { n })); }
+  function draw(g, u, n, upto) { // upto：补牌补到占满几格。抽到不占上限的牌就接着抽
+    if (SC && n > 0 && g.round > 0) { if (g.phase === 'prep' && flag(u, 'noPrepDraw')) return 0; const k = Math.max(0, n + sum1(g, u, 'drawUp', null, { n })); if (upto != null) upto += k - n; n = k; }
     let got = 0; if ((u.noDraw === g.round && g.phase !== 'end') || drawShut(g, u)) return 0; // 本回合不能从牌堆/弃牌堆获得牌
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n || (upto != null && handSize(g, u) < upto); i++) {
       if (!u.deck.length) {
         if (!u.discard.length) break;
         u.deck = shuffle(g, u.discard.splice(0));
@@ -1683,6 +1692,8 @@
     if (got && g.round > 0) { const ids = u.hand.slice(-got); fireScript(g, u, 'drawn', null, { n: got, ids }); if (SC) { ids.forEach(id => { if (g.cards[id] && u.hand.includes(id)) fireCard(g, u, id, 'drawn', liveBattle(g, grpOfUnit(g, u)), { id }); }); fireAll(g, 'anyDrawn', { w: u, ids }); } } // card.drawn 抽到这张牌时；anyDrawn 有人抽牌后
     return got;
   }
+  // 把手牌补到上限（less：这次少补几张），返回抽了几张
+  function fillHand(g, u, less) { const to = u.handLimit - (less || 0), n = to - handSize(g, u); return n > 0 ? draw(g, u, n, to) : 0; }
   // [抹消] 的牌用掉后直接移出游戏，不进弃牌堆
   let ERASED = null, CUR_G = null;
   function discardCard(u, id, byAtk) {
@@ -1853,7 +1864,7 @@
         u.hand.filter(id => g.cards[id] && g.cards[id].tempR < g.round).forEach(id => discardCard(u, id));
         for (const z of ['hand', 'deck', 'discard']) u[z].forEach(id => { if (g.cards[id] && g.cards[id].tempR < g.round) delete g.cards[id].tempR; });
         // 准备阶段：补牌、回MP
-        const got = draw(g, u, Math.max(0, u.handLimit - handSize(g, u) - (u.prepLess && u.prepLess.r === g.round ? u.prepLess.n : 0)));
+        const got = fillHand(g, u, u.prepLess && u.prepLess.r === g.round ? u.prepLess.n : 0);
         if (got) fx(g, { type: 'draw', unit: u.ref, cards: u.hand.slice(-got) }, [grp.id]);
         if (fireScript(g, u, 'noMp', null, { first: true })) { /* 能力写明准备阶段不回复MP */ }
         else if (flag(u, 'mpToCard')) { const k = u.mp < u.mpMax ? u.mpMax - u.mp : g.round > 1 ? 1 + xUp(u) : 0; if (k) fireScript(g, u, 'mpIn', null, { n: k }); }
@@ -2796,13 +2807,10 @@
       const n = costAt(cost, hasX(cost) ? xRange(g, u, ab, b)[0] : 0);
       if (n.ap || n.keys && !keyCan(g, grp, n.keys) || n.hpMax >= u.hpMax || n.hp >= u.hp && !flag(u, 'rose')) return false;
       const mp = Math.max(0, (n.mp || 0) - (ab.mpCut || 0) - Number(!!flag(u, 'mpLess')));
-      const payers = ab.type === 'noble' && !def.ownMp && !flag(u, 'mateNoPay') && !us.dead ? [u, us] : [u];
-      if (!payers.some(p => {
-        const mate = p === us ? grp.units.s : us;
-        const shared = !mate.dead && gflag(grp, 'shareMp') ? mpAll(g, mate) : 0;
-        const hp = flag(p, 'hpMp') ? Math.floor((p.hp - 1) / 3) : 0;
-        return p.extraMp >= (n.extraMp || 0) && mpAll(g, p) + shared + hp + Math.floor((p.statuses?.['熔切']?.n || 0) / 5) >= mp + (n.extraMp || 0);
-      })) return false;
+      const mate = u === us ? grp.units.s : us, both = !!payMate(g, u, ab); // 宝具可以两个人凑
+      const has = p => mpAll(g, p) + (flag(p, 'hpMp') ? Math.floor((p.hp - 1) / 3) : 0) + Math.floor((p.statuses?.['熔切']?.n || 0) / 5);
+      const pool = has(u) + (both ? has(us) : !mate.dead && gflag(grp, 'shareMp') ? mpAll(g, mate) : 0);
+      if (u.extraMp + (both ? us.extraMp : 0) < (n.extraMp || 0) || pool < mp + (n.extraMp || 0)) return false;
       if (!n.cards) return true;
       const colors = [];
       if (g.round > grp.noCardsUntil) for (const t of Object.values(grp.units)) {
@@ -2997,7 +3005,7 @@
     const tiro = cardId && g.cards[cardId].name === 'Tiro Finale' && /2X/.test(abilityOfCard(g, g.cards[cardId])?.body || '');
     const auto = [];
     const ammo = Array.isArray(a.ammo) ? [...new Set(a.ammo)] : [];
-    const fake = cardFake(g, cardId), ordinary = cardId && (!!fake || (['base', 'loc'].includes(g.cards[cardId].kind) && !g.cards[cardId].sp));
+    const fake = cardFake(g, cardId), ordinary = !!cardId && plainAtk(g.cards[cardId]);
     for (const name of ammo) {
       if (!['燧发枪子弹', '缎带弹'].includes(name) || !anyAmmo(u, name) || ammo.filter(n => !(u.ammo[n] > 0)).length > (u.ammo['通用子弹'] || 0) + (u.ammo['失落子弹'] || 0)) throw new Error('没有可消耗的弹药');
       if (name === '燧发枪子弹' && !ordinary) throw new Error('燧发枪子弹只能用于普通攻击');
@@ -3758,7 +3766,7 @@
     }
     if (bonus === 'reshuffle') { bu.deck = shuffle(g, bu.deck.concat(bu.discard.splice(0))); notes.push(`${unitLabel(g, bu)}重洗牌堆`); }
     if (!only) u.mp = Math.max(u.mp, u.mp + mpGain(g, u, u.mpMax - u.mp));
-    const got = only ? 0 : draw(g, u, Math.max(0, u.handLimit - handSize(g, u)));
+    const got = only ? 0 : fillHand(g, u);
     if (got) fx(g, { type: 'draw', unit: u.ref, cards: u.hand.slice(-got) }, [grp.id]);
     if (!only) notes.unshift(`${unitLabel(g, u)}回满MP、抽了${got}张`);
     if (bonus === 'cd') { cds.forEach(x => { x.cdLeft = Math.max(0, x.cdLeft - 3); }); notes.push(`清除CD：${cds.map(x => `【${x.name}】→${x.cdLeft}`).join('，')}`); }
@@ -3904,29 +3912,35 @@
     if (o.hpMax && u.hpMax <= +o.hpMax) throw new Error('HP上限不足以支付');
     if (o.keys && purple(g)) o.keys = +o.keys + 1; // 【虚式-茈】消耗秘钥时多付1枚
     if (o.keys && !keyCan(g, grp, o.keys)) throw new Error(grp.units.u.keys < o.keys ? '秘钥不足' : '能力写明本回合不能使用或消耗这枚秘钥');
-    // 宝具可以用篡者的资源
-    const payer = o.payer === 'u' ? grp.units.u : u;
-    if (o.mp && payer !== u && scriptOf(ab) && scriptOf(ab).ownMp && !ab.acu) throw new Error(`【${ab.name}】的MP不能由御主代付`);
-    if (ab.type === 'noble' && flag(u, 'mateNoPay') && ((payer !== u && (+o.mp || +o.extraMp)) || styleTxt || (o.cards || []).some(id => grp.units.u.hand.includes(id)))) throw new Error('能力写明御主现在不能为你支付宝具消耗');
+    // 宝具可以用篡者的资源：mateMp / mateX = 篡者出几点MP、几点额外MP，其余由自己出；payer:'u' = 全由篡者出
+    const us = grp.units.u, part = (tot, x) => (u === us || us.dead ? 0 : o.payer === 'u' ? +tot || 0 : ab.type !== 'noble' ? 0 : Math.min(+tot || 0, Math.max(0, Math.floor(+x) || 0)));
+    if (part(o.mp, o.mateMp) && scriptOf(ab) && scriptOf(ab).ownMp && !ab.acu) throw new Error(`【${ab.name}】的MP不能由御主代付`);
+    if (ab.type === 'noble' && flag(u, 'mateNoPay') && (part(o.mp, o.mateMp) || part(o.extraMp, o.mateX) || styleTxt || (o.cards || []).some(id => grp.units.u.hand.includes(id)))) throw new Error('能力写明御主现在不能为你支付宝具消耗');
     if (typeof o.target === 'string' && U(g, o.target) && U(g, o.target) !== u && grpOfUnit(g, U(g, o.target)) === grp && mateShut(g, U(g, o.target), u)) throw new Error('能力写明他没有手牌时不能成为同组篡者能力的目标');
     if (ab.mpCut && +o.mp > 0) { const k = Math.min(ab.mpCut, +o.mp); o.mp = +o.mp - k; delete ab.mpCut; log(g, `【${ab.name}】这次使用少消耗${k}MP`, [grp.id]); }
     if (+o.mp > 0 && flag(u, 'mpLess')) o.mp = +o.mp - 1; // mpLess：所有MP消耗-1
     const mpNext = ab.type !== 'noble' && u.mpNext; if (mpNext && mpNext.r === g.round) { o.mp = (+o.mp || 0) + mpNext.n; log(g, `${unitLabel(g, u)} 这次使用技能多消耗${mpNext.n}MP`, [grp.id]); }
     { const z = ab.type === 'noble' && +o.mp > 0 && u.nobUp; if (z && z.r === g.round) { o.mp = +o.mp + z.n; log(g, `${unitLabel(g, u)} 本回合宝具多消耗${z.n}MP`, [grp.id]); } }
     if (o.cards?.some(id => ![grp.units.s, grp.units.u].some(t => t.hand.includes(id) && !cardUseBlocked(g, t, g.cards[id], !!scriptOf(ab)?.payShield, true)))) throw new Error('手里没有要消耗的牌或该牌不能使用或消耗');
-    if (o.mp) { mpFill(g, payer, +o.mp); spendMp(payer, +o.mp); } if (mpNext) delete u.mpNext;
+    if (!(+o.mp > 0)) o.mateOwn = Math.max(0, Math.floor(+o.mateMp) || 0); // 脚本自己扣MP的宝具：留给 c.pay
+    o.mateMp = part(o.mp, o.mateMp); o.mateX = part(o.extraMp, o.mateX);
+    { const lack = o.mateMp ? +o.mp - o.mateMp - mpAll(g, u) : 0; if (lack > 0) o.mateMp += Math.min(lack, Math.max(0, mpAll(g, us) - o.mateMp - o.mateX)); } // 临时多消耗的那几点，自己不够就由篡者补上
+    const mpBy = [[u, (+o.mp || 0) - o.mateMp], [us, o.mateMp]].filter(z => z[1] > 0);
+    for (const [t, n] of mpBy) { mpFill(g, t, n); if (mpBy.length > 1 && t.mp + t.extraMp < n) throw new Error(`${t === us ? '篡者' : '幻身'}的MP不够（要出${n}，现有${t.mp + t.extraMp}）`); spendMp(t, n); }
+    if (mpNext) delete u.mpNext;
     if (o.hp && flag(u, 'rose')) o.hp = 1; if (o.hp) { if (u.hp <= +o.hp) throw new Error('HP不足以支付'); u.hp -= +o.hp; emit(g, u, 'hpLoss'); fireScript(g, u, 'drop', inB, { n: +o.hp, kind: 'cost' }); }
     const payers = [grp.units.s, grp.units.u].map(x => [x, (o.cards || []).filter(id => x.hand.includes(id))]);
     (o.cards || []).forEach(c => { const owner = [grp.units.s, grp.units.u].find(x => x.hand.includes(c)); discardCard(owner, c); if (g.cards[c].name === '哈皮！') applyHappyCard(g, grp, owner); }); curseSync(g);
     for (const [x, ids] of payers) if (ids.length) { fireScript(g, x, 'spentCards', inB, { ids }); if (x !== u) fireScript(g, u, 'mateSpent', inB, { ids, ab }); }
     if (o.keys) { if (grp.units.u.keys < o.keys) throw new Error('秘钥不足'); grp.units.u.keys -= o.keys; keysOut(g, grp, o.keys); }
-    if (o.extraMp) { if (payer.extraMp < +o.extraMp) throw new Error('额外MP不足'); spendExtra(payer, +o.extraMp); fireScript(g, payer, 'spentX', inB, { n: +o.extraMp }); }
+    for (const [t, n] of [[u, (+o.extraMp || 0) - o.mateX], [us, o.mateX]]) if (n > 0) { if (t.extraMp < n) throw new Error('额外MP不足'); spendExtra(t, n); fireScript(g, t, 'spentX', inB, { n }); }
     if (o.hpMax) { u.hpMax -= +o.hpMax; u.hp = Math.min(u.hp, u.hpMax); }
     if (styleTxt) useStyle(grp.units.u);
     if (seg && seg.charge) { ab.charge = Math.max(0, (ab.charge || 0) - chNeed(ab, seg)); delete ab.chFree; }
     const cd = Math.max(0, (seg && seg.cd ? seg.cd : ab.cd) - (ab.cdCut || 0));
     if (cd) { ab.cdLeft = cd; fireScript(g, u, 'cded', inB, { ab, n: cd }); }
-    spentMp(g, grp, payer, +o.mp || 0, inB);
+    for (const [t, n] of mpBy) spentMp(g, grp, t, n, inB);
+    if (mpBy.length > 1) log(g, `【${ab.name}】的MP：${mpBy.map(([t, n]) => `${unitLabel(g, t)}出${n}`).join('，')}`, [grp.id]);
     trkTurn(g, u, inB).cards += (o.cards || []).filter(id => u.discard.includes(id)).length; if (pp) { delete ab.prepaid; o.cards = pp.cards.slice(); }
     u.usedRound = (u.usedRound || 0) + 1; abSeen(g, u, ab.id); if (/公屏/.test(ab.body)) { annMark(g, u, ab); if (ab.type === 'noble') u.pubNoble = g.round; }
     if (ab.type === 'noble' && cd) trkRound(g, u).nobleCd = true;
@@ -3945,7 +3959,6 @@
     const { o, xv, ch0, styleCols, styleTxt, pickedRef, load, weaving, potion, intrusion, interference } = data;
     const inB = liveBattle(g, grp), seg = abilitySegment(ab, o), pick = scriptOf(ab)?.pick;
     const picked = pickedRef ? U(g, pickedRef) : null, intrusionTarget = intrusion && U(g, o.target);
-    const payer = o.payer === 'u' ? grp.units.u : u;
     const vis = (scriptOf(ab) || {}).quietUse ? [grp.id] : grp.battle ? (g.battles.find(x => x.id === grp.battle) || {}).groups : [grp.id]; // quietUse：使用时不公示
     const recolor = (card, color) => {
       card.colorBeforeSkill ??= card.color;
@@ -4010,7 +4023,7 @@
       let redo = null, late = null; // used 里 c.redo()：这项能力的使用效果再来一次
       if (pick && !picked) gmLeft.push(ab.body); // 战斗外使用：目标由GM处理
       else if (!seg || !seg.passive) { const pc = (o.cards || []).map(id => g.cards[id] && g.cards[id].color).filter(Boolean).concat(styleCols, Array(o.xtra || 0).fill('rainbow')); const ux = { o, target: picked, X: xv, payCols: pc, payCol: sameCol(pc), stage: lvOf(seg && seg.cost, o), alt: +o.alt || 0 }; const q = useSeen(g, u, ab, picked, b); if (q) late = { u: u.ref, ab: ab.id, q, tr: picked ? picked.ref : null, ux: Object.assign({}, ux, { target: null }) }; else { runHook(g, u, ab, 'use', b, ux); redo = () => runHook(g, u, ab, 'use', b, ux); } }
-      const fin = { ch: Math.max(0, ch0 - (ab.charge || 0)), act: +o.actions || 0, useMp: (+o.mp || 0) + (+o.extraMp || 0), useN: (o.cards || []).length, paid: !!(+o.mp || +o.hp || +o.extraMp || (o.cards || []).length), byMate: payer !== u && !!(+o.mp || +o.extraMp) || !!styleTxt };
+      const fin = { ch: Math.max(0, ch0 - (ab.charge || 0)), act: +o.actions || 0, useMp: (+o.mp || 0) + (+o.extraMp || 0), useN: (o.cards || []).length, paid: !!(+o.mp || +o.hp || +o.extraMp || (o.cards || []).length), byMate: !!(o.mateMp || o.mateX || o.mateDid || styleTxt) };
       if (late) (g.uses ||= []).push(Object.assign(late, { fin })); else { fireScript(g, u, 'used', b, Object.assign({ ab, redo }, fin)); if (SC) fireAll(g, 'anyUsed', { w: u, ab }); }
     }
     const left = [o.note, gmLeft.length ? '未自动结算：' + gmLeft.join('；') : '', !seg ? '（无解析）' : ''].filter(Boolean).join('　');
@@ -4096,7 +4109,7 @@
       const t = grp.units[a.unit === 's' ? 's' : 'u']; if (t.dead) throw new Error('这个角色已退场');
       if (keyBar(g, t)) throw new Error('能力写明这个角色现在不能成为秘钥的目标'); const cards = (a.cards || []).filter(id => t.hand.includes(id));
       cards.forEach(id => discardCard(t, id));
-      const got = draw(g, t, Math.max(0, t.handLimit - handSize(g, t)));
+      const got = fillHand(g, t);
       if (got) fx(g, { type: 'draw', unit: t.ref, cards: t.hand.slice(-got) }, [grp.id]);
       note = `①${unitLabel(g, t)}弃抽：弃${cards.length}张，抽${got}张`;
     } else if (use === 'move') { // ② 整组立即移动一次（战斗中为强制撤退）
@@ -4451,7 +4464,7 @@
         const reserve = lowFoe && lowFoe.hp <= u.dmg * 2 ? 0 : 1;
         if (b.actionsLeft > 0 && foes.length && cards.length > reserve && (mpAll(g, u) >= 1 || (flag(u, 'hpPay') && u.hp > 14)) && g.round > grp.noCardsUntil) {
           const card = pickR(g, cards);
-          const ok = tryAct(g, grp, attackerK, { type: 'attack', unit: attackerK, card, declared: pickR(g, ['r', 'g', 'b']), targets: [lowFoe.ref], bonus: 0, hpPay: mpAll(g, u) < 1, ammo: ['base', 'loc'].includes(g.cards[card].kind) && anyAmmo(u, '燧发枪子弹') ? ['燧发枪子弹'] : undefined });
+          const ok = tryAct(g, grp, attackerK, { type: 'attack', unit: attackerK, card, declared: pickR(g, ['r', 'g', 'b']), targets: [lowFoe.ref], bonus: 0, hpPay: mpAll(g, u) < 1, ammo: plainAtk(g.cards[card]) && anyAmmo(u, '燧发枪子弹') ? ['燧发枪子弹'] : undefined });
           if (ok) return { gid: grp.id, type: 'attack', battle: b.id };
         }
         if (groupBot(grp)) { if (tryAct(g, grp, 's', { type: 'endTurn' })) return { gid: grp.id, type: 'endTurn', battle: b.id }; }
@@ -5023,8 +5036,9 @@
           c.locHand = c.units.u.hand.filter(id => g.cards[id].kind === 'loc');
           // 要弃牌时：w 能选的牌各占几格，pick 弃得最少的一种弃法
           if (g.phase === 'prep') for (const k in o.pendingDiscard) { const d = dumpPlan(g, o.units[k], (o.mustDiscard || {})[k]); (c.drop ||= {})[k] = { over: d.over, must: d.must, pick: d.pick, w: Object.fromEntries(d.ok.map(id => [id, cardOccupy(g, id, o.units[k])])) }; }
-          for (const k of ['s', 'u']) { const mu = c.units[k]; mu.deckCount = mu.deck.length; mu.handCount = mu.hand.length; mu.discardCount = mu.discard.length; mu.deck = mu.deck.slice().sort();
-            mu.abilities.forEach((y, i) => { const ab = o.units[k].abilities[i], d = scriptOf(ab); if (d && d.x && !o.units[k].dead) y.xNow = d.x(scriptCtx(g, o.units[k], ab, 'x', liveBattle(g, o), {})); }); }
+          for (const k of ['s', 'u']) { const mu = c.units[k]; mu.deckCount = mu.deck.length; mu.handCount = mu.hand.length; mu.handSize = handSize(g, o.units[k]); mu.handFree = mu.hand.filter(id => !cardOccupy(g, id, o.units[k])).length; mu.discardCount = mu.discard.length; mu.deck = mu.deck.slice().sort();
+            mu.abilities.forEach((y, i) => { const ab = o.units[k].abilities[i], d = scriptOf(ab); if (d && d.x && !o.units[k].dead) y.xNow = d.x(scriptCtx(g, o.units[k], ab, 'x', liveBattle(g, o), {}));
+              const n = d && !o.units[k].dead ? (typeof d.mpUse === 'function' ? d.mpUse(scriptCtx(g, o.units[k], ab, 'x', liveBattle(g, o), {})) : d.mpUse) || 0 : 0; if (n) y.mpUse = Math.max(0, n - (ab.mpCut || 0) - (flag(o.units[k], 'mpLess') ? 1 : 0)); }); }
         }
         return c;
       }
@@ -5114,6 +5128,6 @@
     return { groups, pool, prizes };
   }
 
-  const api = { mapFor: v => mapOf(v, true), AMMO_NAMES: Object.keys(AMMO), mpAll, isLoc, respCard, xCap, gainX, keyCan, cardUseBlocked, draw, revertTmp, gflag, flag, newGame, dump, keyBanned, needN, warded, muteList, offSync, fireAll, poke: (g, u, hook, x) => fireScript(g, u, hook, liveBattle(g, grpOfUnit(g, u)), x), topAct, quietWar, apNeed, costAt, costLv, lvMax, hasX, waysOut, placeStarts, groupsFromDraft, botAct, botTouches, addGroup, act, viewFor, canRespond, parseColor, colorLabel, adjMoves, chainMoves, freeMoves, scoutTargets, openChain, canFlee, mapOf, layerOf, COLOR_NAME, PHASE_NAME, DMG_TYPES, BEATEN_BY, handSize, MAPS };
+  const api = { mapFor: v => mapOf(v, true), AMMO_NAMES: Object.keys(AMMO), mpAll, isLoc, respCard, xCap, gainX, keyCan, cardUseBlocked, plainAtk, draw, revertTmp, gflag, flag, newGame, dump, keyBanned, needN, warded, muteList, offSync, fireAll, poke: (g, u, hook, x) => fireScript(g, u, hook, liveBattle(g, grpOfUnit(g, u)), x), topAct, quietWar, apNeed, costAt, costLv, lvMax, hasX, waysOut, placeStarts, groupsFromDraft, botAct, botTouches, addGroup, act, viewFor, canRespond, parseColor, colorLabel, adjMoves, chainMoves, freeMoves, scoutTargets, openChain, canFlee, mapOf, layerOf, COLOR_NAME, PHASE_NAME, DMG_TYPES, BEATEN_BY, handSize, MAPS };
   if (isNode) module.exports = api; else root.SGGame = api;
 })(typeof self !== 'undefined' ? self : this);

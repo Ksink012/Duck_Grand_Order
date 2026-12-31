@@ -1001,6 +1001,9 @@ dialog.drawer {
   outline-offset: 2px;
 }
 .stepper-field, .stepper-field output { font-variant-numeric: tabular-nums; }
+.mate-share { grid-column: 1 / -1; }
+.mate-share > b { min-width: 4em; }
+.mate-share output + span { margin-left: 10px; }
 .stepper-field output {
   min-width: 3em;
   text-align: center;

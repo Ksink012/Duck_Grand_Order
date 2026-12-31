@@ -17,6 +17,7 @@ export function PickStep({ d, seat, mode = 'play' }: Props) {
   const pack: string[] = (d.hand ?? d.packs?.[d.holder?.[seat]] ?? []).filter((id: string) => d.cards?.[id])
   const [read, setRead] = useState<string | null>(null)
   const [stack, setStack] = useState<string | null>(null)
+  const [cut, setCut] = useState<{ id: string; trim: number | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const selected: string | undefined = s.selection
   const pending = s.pending?.[0]
@@ -26,6 +27,11 @@ export function PickStep({ d, seat, mode = 'play' }: Props) {
   const focus = read && pack.includes(read) ? read : selected && pack.includes(selected) ? selected : null
   const card = focus ? (d.cards![focus] as DraftCardData) : null
   const state = focus ? info.get(focus)! : null
+  // 能去掉一项的卡：在全文里点掉哪一项，就按那样抓
+  const picked: number | null = s.trim ?? null
+  const trim = pending || !focus ? null : cut?.id === focus ? cut.trim : focus === selected ? picked : null
+  const way = state?.ways.find((w) => w.trim === trim) ?? state?.ways[0]
+  const choice = state && state.ways.length > 1 && (mode !== 'watch' || trim !== null) ? { ways: state.ways, value: trim } : undefined
   const hold = d.holds?.[seat]
   const challenged = !!selected && hold?.pickNo === d.pickNo && !!hold.rating
   const recommended: string | undefined = mode === 'host' ? d.gmRecs?.[seat]?.card : d.gmRec?.card
@@ -40,9 +46,10 @@ export function PickStep({ d, seat, mode = 'play' }: Props) {
     setBusy(false)
   }
   const pick = (id: string | null) =>
-    send({ type: pending ? 'record' : selected ? 'repick' : 'pick', pickNo: d.pickNo, previous: selected, card: id })
+    send({ type: pending ? 'record' : selected ? 'repick' : 'pick', pickNo: d.pickNo, previous: selected, card: id, trim: pending ? undefined : trim })
   const canRecord = !!focus && !!pending?.options.includes(focus)
-  const canPick = !!focus && !pending && focus !== selected && !!state?.legal
+  const same = focus === selected && trim === picked
+  const canPick = !!focus && !pending && !same && !!way?.ok
   const confirm = () => {
     if (mine && (canRecord || canPick)) void pick(focus)
   }
@@ -103,15 +110,16 @@ export function PickStep({ d, seat, mode = 'play' }: Props) {
         <div className="dr-pack" role="group" aria-label="当前卡包">
           {pack.map((id) => {
             const x = info.get(id)!
+            const as = id === selected ? x.ways.find((w) => w.trim === picked) : undefined
             return (
-              <DraftCard key={id} card={d.cards![id]} rare={x.rare} masked={x.masked}
+              <DraftCard key={id} card={d.cards![id]} rare={(as ?? x).rare} masked={x.masked}
                 selected={id === selected} reading={id === focus && id !== selected}
                 recommended={id === recommended} dim={!x.legal && !!pending} lock={x.legal || pending || id === selected ? '' : x.reason}
                 stacks={x.masked ? [] : stackTags(d.cards![id]).filter((t) => owned.has(t))}
                 mark={mode === 'watch' && id === selected ? 'TA 选的' : undefined}
                 onClick={() => setRead(id)}
                 onDoubleClick={() => {
-                  if (mine && x.legal && !pending && id !== selected) void pick(id)
+                  if (mine && x.legal && !pending && id !== selected && x.ways.length === 1) void pick(id)
                 }} />
             )
           })}
@@ -119,12 +127,12 @@ export function PickStep({ d, seat, mode = 'play' }: Props) {
         </div>
         <aside className="dr-side">
           <div className="dr-reader" data-open={!!read}>
-            {card ? <DraftCard full card={card} rare={state!.rare} masked={state!.masked} /> : <p className="dr-empty">点一张卡看全文</p>}
+            {card ? <DraftCard full card={card} rare={way!.rare} masked={state!.masked} trim={choice && { ...choice, onChange: mode === 'watch' || pending ? undefined : (n) => setCut({ id: focus!, trim: n }) }} /> : <p className="dr-empty">点一张卡看全文</p>}
             <button type="button" className="dr-reader-close" onClick={() => setRead(null)}>收起</button>
           </div>
           {mine && (
             <button type="button" className="primary dr-action" disabled={busy || !(canRecord || canPick)} onClick={confirm}>
-              {pending ? '记录这张' : !focus ? '先选一张卡' : focus === selected ? '已抓取这张' : !state?.legal ? state?.reason : selected ? '换抓为这张' : '抓取这张'}
+              {pending ? '记录这张' : !focus ? '先选一张卡' : same ? '已抓取这张' : !state?.legal ? state?.reason : !way?.ok ? '先去掉一项' : focus === selected ? '改成这样抓' : selected ? '换抓为这张' : '抓取这张'}
               {(canRecord || canPick) && <kbd>Enter</kbd>}
             </button>
           )}
@@ -136,11 +144,11 @@ export function PickStep({ d, seat, mode = 'play' }: Props) {
                 <button type="button" className="primary" disabled={busy || !focus || !state?.legal}
                   onClick={() => send({ type: 'recommend', seat, card: focus })}>推荐给 TA</button>
               )}
-              {selected && focus === selected ? (
+              {selected && same ? (
                 <button type="button" disabled={busy} onClick={() => send({ type: 'pickFor', seat, card: null })}>撤销这一抓</button>
               ) : (
-                <button type="button" disabled={busy || !focus || !state?.legal}
-                  onClick={() => send({ type: 'pickFor', seat, card: focus })}>替 TA 抓这张</button>
+                <button type="button" disabled={busy || !focus || !way?.ok}
+                  onClick={() => send({ type: 'pickFor', seat, card: focus, trim })}>{focus && focus === selected ? '替 TA 改成这样' : state?.legal && !way?.ok ? '先去掉一项' : '替 TA 抓这张'}</button>
               )}
             </div>
           )}

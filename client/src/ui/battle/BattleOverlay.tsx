@@ -286,7 +286,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
   const canAttack = myTurn && !theirs && !!u && !u.dead && remaining !== 0
   const other: UnitRole = role === 's' ? 'u' : 's'
   const otherUnit = me?.units[other]
-  const plain = (card?: CardView) => !!card && ['base', 'loc'].includes(card.kind)
+  const plain = (card?: CardView) => !!getEngines().Gm!.plainAtk(card)
   // 能随攻击打掉的子弹；通用和失落子弹可以顶替，但要有对应的能力
   function bullets(card?: CardView) {
     const ammo: Record<string, number> = u?.ammo ?? {}
@@ -304,6 +304,21 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
     return bullets(card).map((x) => x.name).filter((name) => rounds.includes(name))
   }
   const payWithHp = (card: CardView) => bleed && canBleed && plain(card)
+  // 普通攻击前能切换的：打掉哪种子弹、用不用生命付魔力
+  const loadout = (card?: CardView) => (
+    <>
+      {bullets(card).map(({ name, left }) => (
+        <button key={name} aria-pressed={rounds.includes(name)} onClick={() => load(toggle(rounds, name))}>
+          {name} · {left}
+        </button>
+      ))}
+      {canBleed && (!card || plain(card)) && (
+        <button aria-pressed={bleed} onClick={() => setBleed(!bleed)}>
+          用生命付魔力 · 1 换 3
+        </button>
+      )}
+    </>
+  )
   const previewAmmo = activeCard ? selectedAmmo(activeCard) : []
   const previewBleed = !!activeCard && payWithHp(activeCard)
   const needsMp = (activeCard || !styleReady) && !previewBleed && !previewAmmo.includes('燧发枪子弹')
@@ -545,6 +560,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
                           ))}
                         </div>
                       )}
+                      {loadout(chosen)}
                       <button className="card-basic" onClick={() => attack(chosen)}>仅作普通攻击</button>
                     </>
                   )}
@@ -565,20 +581,7 @@ export function BattleOverlay({ v, b, stage }: { v: GameView; b: BattleView; sta
                       ))}
                     </div>
                   )}
-                  {bullets(chosen).map(({ name, left }) => (
-                    <button
-                      key={name}
-                      aria-pressed={rounds.includes(name)}
-                      onClick={() => load(toggle(rounds, name))}
-                    >
-                      {name} · {left}
-                    </button>
-                  ))}
-                  {canBleed && (!chosen || plain(chosen)) && (
-                    <button aria-pressed={bleed} onClick={() => setBleed(!bleed)}>
-                      用生命付魔力 · 1 换 3
-                    </button>
-                  )}
+                  {loadout(chosen)}
                   <span className="pips" aria-hidden="true">
                     {Array.from({ length: pipCount }, (_, i) => (
                       <i key={i} className={i < (remaining ?? 0) ? 'lit' : ''} />

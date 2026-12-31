@@ -3,7 +3,7 @@ import type { GroupView } from '../../protocol/types'
 import { useAuthoritativeStore } from '../../stores/authoritative'
 import { useInteractionStore as ui } from '../../stores/interaction'
 import { usePresentationStore as presentation } from '../../stores/presentation'
-import { classIconUrl, getDisplayHp, roleName, roles, statusText, targetOf } from '../common/uiHelpers'
+import { classIconUrl, getDisplayHp, handText, roleName, roles, statusText, targetOf } from '../common/uiHelpers'
 import { zh } from '../common/labels'
 
 /** 地图底栏里两名角色的血量、魔力和手牌数，点开看手牌和全部状态 */
@@ -65,7 +65,7 @@ export function UnitStrip({ g }: { g: GroupView }) {
                 {!!u.dr && <span>减伤 {u.dr}</span>}
               </>
             )}
-            <span className="unit-hand">手牌 {u.hand?.length ?? u.handCount ?? 0}/{u.handLimit ?? '—'}</span>
+            <span className="unit-hand">手牌 {handText(u)}</span>
             <em>{open === k ? '收起' : '看手牌'}</em>
             {!u.dead && status && <span className="status">{status}</span>}
           </motion.button>

@@ -261,7 +261,7 @@
   }
   const SELF_AB = '(?:本|该|此)(?:基础|连携)?(?:技能|宝具|能力|技)';
   const KEEP_RE = new RegExp('^(?:' + SELF_AB + '(?:均)?(?:不可|无法|不能|不会)(?:被)?(?:替换下?|换下)|(?:无法|不可|不能)(?:被)?(?:替换下?|换下)' + SELF_AB + ')$');
-  const NOPOOL_RE = new RegExp('^' + SELF_AB + '(?:也)?(?:无法|不可|不能)用于替换$');
+  const NOPOOL_RE = new RegExp('^' + SELF_AB + '(?:(?:也)?(?:无法|不可|不能)用于替换|进入地图池时立即移除)$');
   const SHOW_RE = new RegExp('^(?:于)?公屏(?:展示|公示|揭示)(?:' + SELF_AB + ')?$|^公示' + SELF_AB + '$');
   function clauseFx1(c, toks) {
     let m;

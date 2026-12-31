@@ -230,9 +230,6 @@
 
   // ================= 轮抓阶段技能效果（对齐本地 时缝杯轮抓模拟器-联机版 TSDraftFX） =================
   // 只处理“选包过程”：有效稀有度、封锁、隐藏、复制/交换/置入地图、溟痕生成、记录。
-  const FX_DONGBO = ['绽放//开花的代价', '飞香漫散//香氛扑鼻', '花蕾绽放//春风烂漫',
-    '埋于沃土//水流花谢', '馥郁芬芳//百花齐放', '刺鼻残香//静候花时'];
-  const FX_LINQIN = ['自己//黄昏', '祈愿//梦想', '纯白//超越', '阳光//祝福', '仁爱//临诀', '有生//生赘'];
   const FX_MH_SOURCE = ['远古血亲', '同归殊途之吟', '"腐化之心"'];
   const FX_MH_BODY = '[被动]抓取本技能上下的技能/宝具后，在其原本的位置生成一个特殊技能【溟痕】。本技能不会从地图中被抽选。';
   function fxNorm(s) { return String(s || '').replace(/[“”]/g, '"').replace(/\s+/g, ''); }
@@ -302,14 +299,15 @@
     return z;
   }
 
-  /** 有效稀有度：所有判定/显示都走这里 */
-  function fxRare(state, seat, id, z) {
+  /** 有效稀有度：所有判定/显示都走这里。as：先假设这张有没有{高稀有度}词条（移除一项之后的样子） */
+  function fxRare(state, seat, id, z, as) {
     const c = state.cards[id];
     if (!c) return false;
     z = z || fxZone(state, seat);
     let base = !!c.hr;
     if (c.fxRare === 'on') base = true;
     if (c.fxRare === 'off') base = false;
+    if (as != null) base = as;
     if (z.forced[id]) base = true;
     if (z.rareFree[id]) base = false;
     const sf = fxSeatFx(state, seat);
@@ -327,13 +325,52 @@
     const pack = packOf(state, seat);
     if (!s || !Array.isArray(pack)) return [];
     const z = fxZone(state, seat);
-    let legal = pack.filter(id => !z.locked[id]);
-    if (state.config.hrRule && s.lastHR) {
-      const low = legal.filter(id => !fxRare(state, seat, id, z));
-      if (low.length) legal = low; // 包里全是高稀有时只能抓高稀有
-    }
-    return legal;
+    const open = pack.filter(id => !z.locked[id]);
+    if (!fxTight(state, seat, z)) return open;
+    return open.filter(id => pickWays(state, seat, id, z).some(w => w.ok));
   }
+  /** 上一抓拿了高稀有度：这一抓不能主动再拿（包里全是高稀有度时除外） */
+  function fxTight(state, seat, z) {
+    if (!state.config.hrRule || !state.seats[seat].lastHR) return false;
+    return packOf(state, seat).some(id => !z.locked[id] && !fxRare(state, seat, id, z));
+  }
+
+  /**
+   * 写着「仅轮抓内生效，你可以移除本技能中……一项……」的卡：有哪几项可以移除。
+   * cut 被移除的那一项，rows 它在正文里占的行，body 移除后的正文，hr 移除后有没有{高稀有度}
+   */
+  function trimOpts(c) {
+    if (!c || c.fxTrim != null) return []; // 已经移除过一次的不能再移除
+    const lines = String(c.body || '').split('\n');
+    const at = lines.findIndex(x => /仅轮抓内生效，你可以.*移除本(?:技能|宝具)中.*[被主]动效果/.test(x));
+    if (at < 0) return [];
+    // 一项 = 效果那一行加上后面的附注；「>>」开头的附带能力说明跟着引用它的那一项走
+    const items = []; let def = false;
+    lines.forEach((x, i) => {
+      if (/^>>/.test(x)) def = true;
+      if (!def && i !== at && /^[[<]/.test(x)) items.push([i]);
+      else if (i > at && items.length) items[items.length - 1].push(i);
+    });
+    const passive = r => /^\[被动/.test(lines[r[0]]);
+    const list = /主动效果/.test(lines[at]) ? items.filter(r => !passive(r)) : items.filter(passive);
+    const hr = /添加\{高稀有度\}/.test(lines[at]);
+    return (/最后一项/.test(lines[at]) ? list.slice(-1) : list)
+      .map(rows => ({ cut: lines[rows[0]], rows, body: lines.filter((_, i) => !rows.includes(i)).join('\n'), hr }));
+  }
+  /** 一张牌这一抓的几种抓法：trim 移除第几项（null = 原样抓）、rare 这样抓算不算高稀有度、ok 能不能这样抓 */
+  function pickWays(state, seat, id, z) {
+    z = z || fxZone(state, seat);
+    const tight = fxTight(state, seat, z), c = state.cards[id];
+    const way = (trim, as, o) => { const rare = fxRare(state, seat, id, z, as); return { ...o, trim, rare, ok: !z.locked[id] && !(tight && rare) }; };
+    return [way(null), ...trimOpts(c).map((o, i) => way(i, o.hr, o))];
+  }
+  /** 代抓时怎么抓：能原样抓就原样抓，不行再移除一项；AI 会把林檎那组的副作用去掉 */
+  function autoTrim(state, seat, id, bot) {
+    const ok = pickWays(state, seat, id).filter(w => w.ok);
+    const way = (bot && ok.find(w => w.hr)) || ok[0];
+    return way ? way.trim : null;
+  }
+  function setPick(s, id, trim) { s.selection = id; if (trim == null) delete s.trim; else s.trim = trim; }
 
   function fxMasked(state, seat, id, z) {
     if (state.seats?.[seat]?.selection === id) return false; // 自己刚选的卡直接显示，避免确认后仍是？？？
@@ -366,11 +403,18 @@
     return id;
   }
   function fxToField(state, id) { state.field = state.field || []; state.field.push(id); }
-  function fxStripPassive(c) {
-    const lines = String(c.body || '').split('\n');
-    const at = lines.findIndex(x => /^\[被动/.test(x.trim()) && !fxNorm(x).includes('仅轮抓'));
-    if (at >= 0) { c.fxRemoved = lines[at].trim().slice(0, 46); lines.splice(at, 1); c.body = lines.join('\n'); }
-    else c.fxRemoved = '默认第一项';
+  /** 按选好的抓法改卡面；原文留一份，别人翻自己看过的包时看到的还是原样 */
+  function fxTrimCard(c, trim) {
+    const o = trimOpts(c)[trim];
+    if (!o) return null;
+    c.fxWas = { body: c.body, hr: !!c.hr };
+    Object.assign(c, { body: o.body, hr: o.hr, fxRare: o.hr ? 'on' : 'off', fxTrim: trim });
+    return o;
+  }
+  function asPrinted(c) {
+    if (!c.fxWas) return c;
+    const { fxWas, fxRare: r, fxTrim: t, ...rest } = c;
+    return { ...rest, ...fxWas };
   }
   function fxAddRareFree(sf, key, state, seat, text) {
     if (!sf.rareFreeChars.includes(key)) sf.rareFreeChars.push(key);
@@ -425,9 +469,9 @@
       } else fxLog(state, seat, '【管理局特权】同包没有可复制的已抓非高稀项');
     }
 
-    // G 类：词条改造
-    if (FX_DONGBO.includes(c.name)) { c.fxRare = 'off'; fxStripPassive(c); fxLog(state, seat, `【${c.name}】移除被动：${c.fxRemoved} → 去掉高稀词条`); }
-    if (FX_LINQIN.includes(c.name)) { c.fxRare = 'on'; fxLog(state, seat, `【${c.name}】移除最后一项被动 → 加上高稀词条`); }
+    // G 类：词条改造（移不移除、移除哪一项由抓的人自己选）
+    const cut = s.trim == null ? null : fxTrimCard(c, s.trim);
+    if (cut) fxLog(state, seat, `【${c.name}】${cut.hr ? '加上' : '去掉'}高稀有度，移除了「${cut.cut.length > 40 ? cut.cut.slice(0, 40) + '…' : cut.cut}」`);
 
     // D 类：包结构改写
     if (n === '这里没有技能' || n === '这里没有宝具') {
@@ -551,7 +595,8 @@
         const replacing = action.type === 'repick';
         if (replacing && (!s.selection || action.pickNo !== state.pickNo || action.previous !== s.selection)) throw new Error('本轮选牌已变化，请重新确认');
         if (!replacing && s.selection) throw new Error('这一抓你已经选过了');
-        if (replacing && action.card === s.selection) break;
+        const trim = action.trim == null ? null : +action.trim, same = action.card === s.selection;
+        if (replacing && same && trim === (s.trim == null ? null : s.trim)) break;
         const legal = legalPicks(state, seat);
         if (!legal.includes(action.card)) {
           const zone = fxZone(state, seat);
@@ -559,13 +604,16 @@
           if (packOf(state, seat).includes(action.card)) throw new Error('上一抓拿了高稀有度，这一抓不能主动抓取高稀有度');
           throw new Error('这张不在你当前的包里');
         }
+        const way = pickWays(state, seat, action.card).find(w => w.trim === trim);
+        if (!way) throw new Error('这张没有这一项可以移除');
+        if (!way.ok) throw new Error('上一抓拿了高稀有度，' + (trim == null ? '这张要先移除一项才能抓' : way.hr ? '这一抓不能给它加上高稀有度' : '这样抓它仍算高稀有度'));
         if (replacing) s.records = s.records.filter(r => r.pickNo !== state.pickNo);
-        s.selection = action.card;
+        setPick(s, action.card, trim);
         if (state.draftCapture) {
           const cap = state.draftCapture;
           cap.sources[seat] = action.by === 'gm' ? 'gm' : 'human';
           (cap.times = cap.times || {})[seat] = Date.now();
-          if (replacing) (cap.swaps = cap.swaps || {})[seat] = ((cap.swaps || {})[seat] || 0) + 1;
+          if (replacing && !same) (cap.swaps = cap.swaps || {})[seat] = ((cap.swaps || {})[seat] || 0) + 1;
         }
         if (action.by === 'gm') log(state, `GM替${s.name}${replacing ? '改' : '指定'}抓【${state.cards[action.card].name}】`);
         computePending(state, seat);
@@ -592,7 +640,7 @@
         if (state.phase !== 'drafting' || !s.selection) break;
         // 撤回本抓的选择（记录也撤回）
         s.records = s.records.filter(r => r.pickNo !== state.pickNo);
-        s.selection = null; s.pending = null;
+        setPick(s, null); s.pending = null;
         if (state.holds) delete state.holds[seat];
         if (state.draftCapture) delete state.draftCapture.sources[seat];
         if (action.by === 'gm') log(state, `GM撤销了${s.name}这一抓`);
@@ -753,7 +801,7 @@
         state.draftCapture.picks.push({
           pick: state.pickNo, seat: i + 1, pack: state.holder[i] + 1,
           offered: pk.slice(), legal: legalPicks(state, i), priorPicks: s.picks.slice(),
-          selected: s.selection, source: state.draftCapture.sources[i] || 'unknown',
+          selected: s.selection, ...(s.trim == null ? {} : { trim: s.trim }), source: state.draftCapture.sources[i] || 'unknown',
           rare: pk.map(id => !!fxRare(state, i, id)), lastHR: !!s.lastHR,
           roundStartedAt: state.pickStartedAt || null, selectedAt: (state.draftCapture.times || {})[i] || null,
           swaps: (state.draftCapture.swaps || {})[i] || 0,
@@ -780,7 +828,7 @@
       s.fxDiscard = false;
       s.lastHR = !!effHR;
       picked.push({ seat: i, card: s.selection, pickNo: state.pickNo });
-      s.selection = null; s.pending = null;
+      setPick(s, null); s.pending = null;
     });
     if (state.draftCapture) { state.draftCapture.sources = {}; state.draftCapture.times = {}; state.draftCapture.swaps = {}; state.draftCapture.ratings = {}; }
     state.holds = {}; state.rated = {};
@@ -998,7 +1046,8 @@
       if (!s.bot) return;
       if (state.phase === 'drafting') {
         if (!s.selection) {
-          s.selection = botPick(state, i);
+          const id = botPick(state, i);
+          setPick(s, id, autoTrim(state, i, id, true));
           if (state.draftCapture) state.draftCapture.sources[i] = 'bot';
           computePending(state, i);
         }
@@ -1030,7 +1079,8 @@
     const s = state.seats[seat];
     if (state.phase === 'drafting') {
       if (!s.selection) {
-        s.selection = botPick(state, seat);
+        const id = botPick(state, seat);
+        setPick(s, id, autoTrim(state, seat, id));
         if (state.draftCapture) state.draftCapture.sources[seat] = source;
         computePending(state, seat);
       }
@@ -1112,11 +1162,11 @@
     v.field = state.field.length;
     // 卡牌正文：只给自己能看到的（当前包+自己的+场内），避免抓包看到别人的
     if (!showAll) {
-      const vis = new Set();
+      const vis = new Set(), own = new Set();
       if (seat != null) {
         const me = state.seats[seat];
-        packOf(state, seat).forEach(x => vis.add(x));
-        me.picks.forEach(x => vis.add(x));
+        packOf(state, seat).forEach(x => { vis.add(x); own.add(x); });
+        me.picks.forEach(x => { vis.add(x); own.add(x); });
         me.records.forEach(r => vis.add(r.card));
         // 自己历年拿到过的包：要能翻回去看正文
         (state.packLog || []).forEach(r => (r.seats[seat] || []).forEach(x => vis.add(x)));
@@ -1130,7 +1180,7 @@
         }
       }
       const cards = {};
-      for (const id in v.cards) if (vis.has(id)) cards[id] = v.cards[id];
+      for (const id in v.cards) if (vis.has(id)) cards[id] = own.has(id) ? v.cards[id] : asPrinted(v.cards[id]); // 别人移除了哪一项不让看出来
       v.cards = cards;
       v.poolSize = Object.keys(state.cards).length;
     }
@@ -1264,7 +1314,7 @@
     return state.field.map(id => { const c = state.cards[id]; return `【${c.name}】${c.hr ? '{高稀有度}' : ''}——${c.character}${c.source ? '（' + c.source + '）' : ''}\n${c.body}`; }).join('\n\n');
   }
 
-  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, assignLeftover, legalPicks, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser, fxEnsure, fxSeatFx, fxZone, fxRare, fxLegal, fxMasked, fxOnPick, fxLogHtml, fxMakeMinghen, fxCloneCard, fxLastHR, RATE_TIERS, rateSeat, rateTarget, endHold, releaseHolds, holdActive, setBrain, cardPrint };
+  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, assignLeftover, legalPicks, trimOpts, pickWays, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser, fxEnsure, fxSeatFx, fxZone, fxRare, fxLegal, fxMasked, fxOnPick, fxLogHtml, fxMakeMinghen, fxCloneCard, fxLastHR, RATE_TIERS, rateSeat, rateTarget, endHold, releaseHolds, holdActive, setBrain, cardPrint };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SGEngine = api;
 })(typeof self !== 'undefined' ? self : this);
