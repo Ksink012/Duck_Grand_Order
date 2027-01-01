@@ -2072,7 +2072,7 @@ body[data-tab=game] main{max-width:1800px}
     S.sel = null; S.peekId = null; S.keepSel = [];
     if (ph === 'wishes' || ph === 'keeping') {
       S.tab = 'draft'; LS.set('tab', 'draft');
-      toast(ph === 'wishes' ? (cur()?.scramble ? '扰动完成：你手里已经换成别人抓的一组，请填职阶志愿' : '轮抓结束，请填职阶志愿') : '职阶已分配，请选择保留的技能');
+      toast(ph === 'wishes' ? '轮抓结束，请填职阶志愿' : '职阶已分配，请选择保留的技能');
     }
     if (ph === 'done' && cur()?.config.draftOnly) { S.tab = 'draft'; return; }
     if (ph === 'building' || ph === 'done') { S.tab = 'build'; LS.set('tab', 'build'); }
@@ -2202,7 +2202,7 @@ body[data-tab=game] main{max-width:1800px}
   // ---------------- 顶栏 ----------------
   function renderTop() {
     const d = cur();
-    const ph = d ? { lobby: '等待开始', leftover: '分配余数卡', drafting: `第 ${d.pickNo}/${d.config.picks} 抓`, scramble: '等待扰动', wishes: '职阶志愿', keeping: '保留阶段', building: '建卡阶段', done: '已完成' }[d.phase] : '';
+    const ph = d ? { lobby: '等待开始', leftover: '分配余数卡', drafting: `第 ${d.pickNo}/${d.config.picks} 抓`, wishes: '职阶志愿', keeping: '保留阶段', building: '建卡阶段', done: '已完成' }[d.phase] : '';
     document.body.classList.toggle('ingame', S.tab === 'game' && !!(window.SGGameUI && SGGameUI.hasGame && SGGameUI.hasGame()));
     // 账号面板里正在输入时顶栏会重画：记下焦点，画完放回去
     const ae = document.activeElement;
@@ -2791,7 +2791,7 @@ body[data-tab=game] main{max-width:1800px}
     if (!d) return 'draft';
     if (d.phase === 'lobby') return 'room';
     if (d.phase === 'leftover') return 'room';
-    if (d.phase === 'drafting' || d.phase === 'scramble') return 'draft';
+    if (d.phase === 'drafting') return 'draft';
     if (d.phase === 'wishes') return 'wish';
     if (d.phase === 'keeping') return 'keep';
     const me = mySeat();
@@ -2888,15 +2888,7 @@ body[data-tab=game] main{max-width:1800px}
     // 单人（本机或服务器上的单人房）能随时退出，不用等打到结算
     const soloing = d && (!isOnline() || S.online?.solo);
     const exit = soloing && d.phase !== 'done' ? `<div class="row" style="margin-bottom:10px"><span class="sp"></span><button class="btn sm ghost" data-a="soloReset">退出这一局</button></div>` : '';
-    const meow = d && d.config?.meow && ['lobby', 'leftover', 'drafting', 'scramble'].includes(d.phase)
-      ? `<div class="notice" style="margin-bottom:12px"><span><b>喵式轮抽法</b>　包里有能拿的 ★ 却没拿，整场只能有一次，用掉以后再遇到就必须拿。抓完后 GM 点「开始扰动」，每个人的一整组随机换给别人。${d.phase === 'drafting' && mySeat() != null ? `　<b>还能跳过 ${E.skipsLeft(d, mySeat())} 次</b>` : ''}</span></div>` : '';
-    return (d || isOnline() ? flowBar(d) : '') + capture + exit + meow + renderDraftContent(d);
-  }
-  // 喵式轮抽法：抓完了，等 GM 点「开始扰动」
-  function renderScramble(d) {
-    const me = mySeat();
-    if (me == null) return `<div class="banner"><div><div class="big">都抓完了</div><div class="muted small">扰动后，每个人抓到的一整组随机换给别人，没有人拿回自己的。</div></div><span class="sp"></span>${S.online?.gm ? '<button class="btn pri" data-a="gmScramble">开始扰动</button>' : ''}</div>`;
-    return `<div class="banner"><div><div class="big">抓完了，等 GM 开始扰动</div><div class="muted small">下面这一组会整组换给别人，你会拿到另一个人抓的一组。</div></div></div><div class="hand">${d.seats[me].picks.map(id => cardHTML(d.cards[id], {})).join('')}</div>`;
+    return (d || isOnline() ? flowBar(d) : '') + capture + exit + renderDraftContent(d);
   }
   function renderDraftCapture(d) {
     if (d.draftCaptureInfo) {
@@ -2915,7 +2907,6 @@ body[data-tab=game] main{max-width:1800px}
     }
     if (d && d.phase === 'leftover') return (!isOnline() || mySeat() == null) ? renderLeftover(d) : renderLeftoverWait(d);
     if (d.phase === 'drafting') return (mySeat() == null ? renderGMBoard(d) : renderPick(d));
-    if (d.phase === 'scramble') return renderScramble(d);
     if (d.phase === 'wishes') return mySeat() == null ? renderGMBoard(d) : renderWishes(d);
     if (d.phase === 'keeping') return (mySeat() == null ? renderGMBoard(d) : renderKeep(d));
     return renderDraftSummary(d);
@@ -3062,7 +3053,7 @@ body[data-tab=game] main{max-width:1800px}
     const way = ways.find(w => w.trim === trim) || { ok: legal.includes(focus), rare: fc && rareOf(focus) };
     const pickAction = !fc || (focus === s.selection && trim === had) ? '' : way.ok
       ? `<button class="btn pri" data-a="confirmPick">${focus === s.selection ? '改成这样抓' : current ? '换抓为这张' : '抓取这张'} <span class="kbd">Enter</span></button>`
-      : `<div class="muted small">${zone.locked?.[focus] ? esc(zone.locked[focus]) : E.mustRare(d, me, zone) ? '跳过的机会用完了，这一抓必须拿★卡。' : legal.includes(focus) ? '上一抓拿了★，先去掉一项才能抓。' : '上一抓拿了★，这一抓不能主动拿★卡。'}</div>`;
+      : `<div class="muted small">${zone.locked?.[focus] ? esc(zone.locked[focus]) : legal.includes(focus) ? '上一抓拿了★，先去掉一项才能抓。' : '上一抓拿了★，这一抓不能主动拿★卡。'}</div>`;
     const recordAction = pending?.options.includes(focus) ? `<button class="btn" data-a="record" data-id="${esc(focus)}">记录这张</button>` : '';
     const owned = stackOwned(d, me);
     const rec = d.gmRec && pack.includes(d.gmRec.card) && d.cards[d.gmRec.card] ? d.gmRec : null;
@@ -3940,7 +3931,7 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
   function usurperText() { return E.usurperText(usurperModel()); }
 
   // ---------------- 联机页 ----------------
-  const ROOM_PHASES = { lobby: '等待开始', leftover: '分配余数卡', drafting: '轮抓中', scramble: '等待扰动', wishes: '职阶志愿', keeping: '选择保留', building: '建卡中', done: '已完成' };
+  const ROOM_PHASES = { lobby: '等待开始', leftover: '分配余数卡', drafting: '轮抓中', wishes: '职阶志愿', keeping: '选择保留', building: '建卡中', done: '已完成' };
   const draftProgress = d => d.phase === 'drafting' && d.pickNo ? ('第 ' + d.pickNo + ' / ' + d.config.picks + ' 抓') : ROOM_PHASES[d.phase];
   const invitedRoom = new URL(location.href).searchParams.get('room');
   const invitedAs = new URL(location.href).searchParams.get('as');
@@ -4406,12 +4397,6 @@ ${rounds || '<div class="empty">还没有记录，轮抓开始后会出现。</d
         if (j.view) applyView(j.view);
         document.querySelectorAll('.modal-bg').forEach(x => x.remove());
         packDetailModal(seat, true);
-      } catch (e) { toast(e.message, 1); }
-    },
-    async gmScramble() {
-      try {
-        const j = await api('/api/room/act', { room: S.online.room, key: S.gmKey, action: { type: 'scramble' } });
-        if (j.view) applyView(j.view);
       } catch (e) { toast(e.message, 1); }
     },
     async nextRound() {

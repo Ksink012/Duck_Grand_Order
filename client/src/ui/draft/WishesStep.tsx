@@ -129,7 +129,7 @@ export function WishesStep({ d, seat, readOnly }: { d: RoomView; seat: number; r
         </div>
         <aside className="dr-side">
           <ClassDetail id={inspect} badge={list.includes(inspect) ? `第 ${list.indexOf(inspect) + 1} 志愿` : undefined} />
-          <PicksPanel d={d} ids={s.picks ?? []} total={d.config?.picks} title={(readOnly ? zh(s.name) + ' ' : '') + (s.gave ? '换来的' : '已抓')} />
+          <PicksPanel d={d} ids={s.picks ?? []} total={d.config?.picks} title={readOnly ? zh(s.name) + ' 已抓' : '已抓'} />
         </aside>
       </div>
     </>

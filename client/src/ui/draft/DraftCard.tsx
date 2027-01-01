@@ -39,8 +39,6 @@ export interface TrimChoice {
   ways: PickWay[]
   value: number | null
   onChange?: (trim: number | null) => void
-  /** 为什么这一项去不掉 */
-  why?: string
 }
 function TrimBody({ text, trim }: { text: string; trim: TrimChoice }) {
   const lines = text.split('\n')
@@ -56,7 +54,7 @@ function TrimBody({ text, trim }: { text: string; trim: TrimChoice }) {
         <span key={i} className="dcard-trim" data-off={off}>
           <span>{part}</span>
           {trim.onChange && (
-            <button type="button" aria-pressed={off} disabled={!way.ok && !off} title={way.ok ? undefined : trim.why}
+            <button type="button" aria-pressed={off} disabled={!way.ok && !off} title={way.ok ? undefined : '上一抓拿了 ★，这一抓不能再拿 ★'}
               onClick={() => trim.onChange!(off ? null : way.trim)}>{off ? '恢复' : '去掉'}</button>
           )}
         </span>,

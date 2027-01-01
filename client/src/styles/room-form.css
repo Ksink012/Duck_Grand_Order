@@ -8,7 +8,6 @@
 .rf-row > div > input { width: 100%; }
 .rf-row :is(input, button) { min-height: 40px; }
 .rf-row p { color: #cfbaa0; }
-.rf-note { margin: -8px 0 0 104px; color: var(--gold); font-size: 14px; line-height: 1.6; }
 .rf-choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; max-width: 360px; }
 .rf-choice button + button { margin-left: -1px; }
 .room-form button[aria-pressed='true'] { position: relative; box-shadow: none; }
@@ -34,5 +33,4 @@
 .room-form footer .primary { min-height: 44px; min-width: 168px; font-size: 16px; }
 @media (max-width: 560px) {
   .rf-row { grid-template-columns: 74px minmax(0, 1fr); gap: 10px; }
-  .rf-note { margin-left: 84px; }
 }

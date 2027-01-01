@@ -9,7 +9,6 @@
 - **单人对战 AI**：选一组当自己的角色（只操作幻身、只操作篡者或两个都操作），其他组全部由AI操作。
 - **对局（本地测试）**：一个人同时扮演GM和所有组，熟悉回合、行动点、地图、宣战与战斗流程。
 - **联机**：玩家从首页选房间，输入昵称后自动入座，也可以观战。主持人可选择仅轮抓与结算，或接着建卡和对局。
-- **喵式轮抽法**：建房时选「轮抓规则」，或由主持人在等待开局时开关。包里有能拿的 ★ 却没拿，整场只能有一次；抓完后主持人点「开始扰动」，每个人抓到的一整组随机换给别人，没有人拿回自己的。
 - **轮抓回顾**：独立页面（`review.html`），导入导出的包记录 TXT / JSON，按抓分页回看每个包的全部卡牌与有效高稀有度；也可在顶栏点「轮抓回顾」进入。
 - **轮抓推演台**：独立页面（`deduce.html`），导入多个座位的包记录 TXT / JSON，按「座位 × 轮次」推演每抓候选并支持确定 / 排除传播；可在顶栏点「轮抓推演」进入。
 
@@ -34,7 +33,7 @@ node server/server.js --host 127.0.0.1 --port 8080 --gm 你的GM密码
 
 ## 运行测试
 
-在项目根目录逐个运行 `server/test/*.js` 下的 23 个文件。其中 `login.js` 是联机测试共用的登录辅助模块。单独运行一项可用 `node server/test/smoke.js`。
+在项目根目录逐个运行 `server/test/*.js` 下的 22 个文件。其中 `login.js` 是联机测试共用的登录辅助模块。单独运行一项可用 `node server/test/smoke.js`。
 
 ```powershell
 Get-ChildItem -Path server/test/*.js -File | ForEach-Object {
@@ -77,7 +76,7 @@ sudo cp -r client/dist /opt/shengbeisha/client/
 | `deduce.html` | 轮抓推演台独立页面：导入多座位包记录 TXT / JSON，按座位 × 轮次推演候选（服务器地址 `/deduce`） |
 | `tutorial.html` | 战斗教程页面，截图在 `assets/tutorial/`（服务器地址 `/tutorial`，首页「准备开战」旁有入口） |
 | `server/server.js` | 服务器：接口、推送、AI、存档 |
-| `server/test/*.js` | 23 个测试相关文件，覆盖轮抓、建卡、规则、技能脚本、连锁、地图、联机、回顾和个人风格等 |
+| `server/test/*.js` | 22 个测试相关文件，覆盖轮抓、建卡、规则、技能脚本、连锁、地图、联机、回顾和个人风格等 |
 | `server/tools/skillscripts.js` | 技能自动化覆盖率；加能力名可查正文指纹，写脚本时用 |
 | `server/tools/selfplay.js` | AI 自动对打，估计每项能力的强弱：`node server/tools/selfplay.js --games 4000` |
 | `server/tools/drafttrain.js` | 训练轮抓 AI。`play` 跑对打，`fit` 算每项能力的强弱，`duel` 让新旧 AI 同桌比。引擎权重 `BRAIN_W` 位于 `engine/draft.js` |

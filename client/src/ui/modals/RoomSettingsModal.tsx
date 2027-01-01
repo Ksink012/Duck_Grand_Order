@@ -5,7 +5,6 @@ import { drawPacks, packList, packOf, witchPack, type LibraryCard as Card } from
 import { remoteSession } from '../../runtime/RemoteSession'
 import { useAuthoritativeStore } from '../../stores/authoritative'
 import { Modal, run } from '../common/Controls'
-import { meowName } from '../draft/Scramble'
 
 /** 每个房间都是 7 席 */
 const SEATS = 7
@@ -76,7 +75,6 @@ function RoomForm({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
   const [mode, setMode] = useState<'both' | 'draft'>('both')
-  const [rule, setRule] = useState<'normal' | 'meow'>('normal')
   const [cards, setCards] = useState<Card[]>()
   const [failed, setFailed] = useState('')
   const [preset, setPreset] = useState<Preset>('all')
@@ -128,7 +126,7 @@ function RoomForm({ onClose }: { onClose: () => void }) {
       await remoteSession.createRoom({
         name: name.trim() || '时缝之战', mode, flow: mode === 'both', cardIds: pool.map((c) => c.id),
         config: {
-          seats: SEATS, witch, packSize: size, picks, keep, autoAI: fill === 'auto', rateWindow: rate === 'on', meow: rule === 'meow',
+          seats: SEATS, witch, packSize: size, picks, keep, autoAI: fill === 'auto', rateWindow: rate === 'on',
           // The engine calls the field pool "field" and manual distribution "assign".
           leftover: leftover === 'gm' ? 'assign' : 'field',
         },
@@ -149,10 +147,6 @@ function RoomForm({ onClose }: { onClose: () => void }) {
           <Row label="玩法">
             <Choice options={{ both: '轮抓后对局', draft: '只轮抓' }} value={mode} onChange={setMode} />
           </Row>
-          <Row label="轮抓规则">
-            <Choice options={{ normal: '普通', meow: meowName }} value={rule} onChange={setRule} />
-          </Row>
-          {rule === 'meow' && <p className="rf-note">★ 高稀有整场只能跳过一次；抓完后由你点「开始扰动」，每个人的一整组随机换给别人。</p>}
           <Row label="卡池">
             <div className="rf-pool">
               {failed ? <p role="alert">{failed} <button type="button" onClick={load}>重试</button></p> : (

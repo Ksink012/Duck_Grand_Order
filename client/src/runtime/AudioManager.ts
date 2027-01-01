@@ -476,22 +476,6 @@ define('destroy', .195, s => {
   });
 });
 
-// 扰动：纸烧起来，噼啪作响；再从火里凝成新的一组
-define('burn', .12, s => {
-  s.noise(0, 240, 1500, 1.85, .5, { pink: true, attack: .5, body: .55 });
-  s.noise(.1, 5200, 2600, 1.6, .07, { attack: .6, body: .6 });
-  for (let i = 0; i < 10; i++)
-    s.noise(random(.15, 1.8), random(2600, 6200), random(900, 1800), random(.02, .05), random(.12, .32), { q: .7, attack: .001, pan: random(-.6, .6) });
-}, 300);
-
-define('kindle', .22, s => {
-  s.noise(0, 1700, 320, 1.5, .42, { pink: true, attack: .7, body: .5 });
-  for (let i = 0; i < 5; i++)
-    s.noise(random(.1, 1.2), random(2600, 5200), random(900, 1600), random(.02, .05), random(.08, .2), { q: .7, attack: .001, pan: random(-.6, .6) });
-  s.bell(.95, 587.33, .9, .08, -.15);
-  s.bell(1.15, 880, .9, .07, .2);
-}, 300);
-
 define('trueNameOk', .21, s => {
   s.chord(0, [293.66, 440, 587.33, 739.99], .86, .17, 'brass');
   s.bell(.066, 880, .95, .105, -.18);

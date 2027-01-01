@@ -194,7 +194,7 @@ function selectedCards(room: RoomView, seat: number) {
   const player = room.seats?.[seat]
   const snapshots: PackSnapshot[] = room.packLog ?? []
   // 玩家视图只保留持有列表。额外抓取会使下标偏移，按卡实际出现的最后一包匹配。
-  const held = new Set<string>(player?.gave ?? player?.picks ?? []) // 扰动以后看的还是自己当时抓的
+  const held = new Set<string>(player?.picks ?? [])
   for (const r of snapshots.slice().reverse()) {
     const matches = (r.pack ?? r.seats?.[seat] ?? []).filter(id => held.has(id))
     if (matches.length === 1) chosen.set(r.pickNo, matches[0])
