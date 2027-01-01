@@ -96,13 +96,14 @@ export function readPack(d: RoomView, seat: number, ids: string[]) {
   const { E } = getEngines()
   const usable = d.seats?.[seat] && d.packs && d.phase === 'drafting'
   const zone = usable ? E.fxZone(d, seat) : null
+  const blocked = zone && E.mustRare(d, seat, zone) ? '这一抓必须拿 ★' : '这一抓不能拿 ★'
   return new Map(
     ids.map((id): [string, PackRead] => {
       const masked = zone ? !!E.fxMasked(d, seat, id, zone) : false
       const all: PickWay[] = zone ? E.pickWays(d, seat, id, zone) : [{ trim: null, rare: !!d.cards?.[id]?.hr, ok: true }]
       const ways = masked ? all.slice(0, 1) : all // 看不到正文就没法选去掉哪一项
       const legal = ways.some((w) => w.ok)
-      return [id, { legal, reason: legal ? '' : (zone?.locked?.[id] ?? '这一抓不能拿 ★'), rare: all[0].rare, masked, ways }]
+      return [id, { legal, reason: legal ? '' : (zone?.locked?.[id] ?? blocked), rare: all[0].rare, masked, ways }]
     }),
   )
 }

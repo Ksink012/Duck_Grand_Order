@@ -8,11 +8,12 @@ import { HostFlow, hostStep, second } from './HostFlow'
 import { HostControls, LeftoverTools } from './HostControls'
 import { KeepStep } from './KeepStep'
 import { PickStep } from './PickStep'
+import { meowName, ScrambleStep } from './Scramble'
 import { WishesStep } from './WishesStep'
 
 type Watcher = { name: string; as: number | null }
 const titles: Record<string, string> = {
-  lobby: '等待开局', leftover: '分配余牌', wishes: '职阶志愿', keeping: '选择保留', building: '建卡', done: '从者交齐了',
+  lobby: '等待开局', leftover: '分配余牌', scramble: '都抓完了', wishes: '职阶志愿', keeping: '选择保留', building: '建卡', done: '从者交齐了',
 }
 
 /** 主持人的总览：每一席在干什么，点开一席看细节、推荐或代抓 */
@@ -24,7 +25,9 @@ export function HostBoard({ d }: { d: RoomView }) {
   const seats = d.seats ?? []
   const waiting = d.phase === 'lobby'
   const picking = d.phase === 'drafting'
-  const auto = ['drafting', 'wishes', 'keeping'].includes(d.phase)
+  const auto = ['drafting', 'scramble', 'wishes', 'keeping'].includes(d.phase)
+  const mixing = d.phase === 'scramble'
+  const from: number[] | undefined = d.scramble?.from
   const rating = d.config?.rateWindow !== false
   const watchers: Watcher[] = d.watchers ?? []
   const waitingFor = seats.filter((_, i) => !E.seatReady(d, i)).length
@@ -44,6 +47,7 @@ export function HostBoard({ d }: { d: RoomView }) {
       if (s.pending?.length) return '在记录'
       return s.selection ? `【${zh(d.cards?.[s.selection]?.name)}】` : '还在选'
     }
+    if (mixing) return '等扰动'
     if (d.phase === 'wishes') return E.seatReady(d, i) ? '已交志愿' : '还没交'
     if (d.phase === 'keeping') return s.kept ? '已保留' : '还在选'
     if (d.phase === 'leftover') return ''
@@ -73,7 +77,7 @@ export function HostBoard({ d }: { d: RoomView }) {
   return (
     <>
       <StepHead title={step?.title ?? title}
-        note={step ? step.note : picking ? (waitingFor ? `还有 ${waitingFor} 人没选好` : '全员选好') : `房间号 ${d.room?.id || d.id}`}>
+        note={step ? step.note : mixing ? '扰动后，每个人抓到的一整组会随机换给别人' : picking ? (waitingFor ? `还有 ${waitingFor} 人没选好` : '全员选好') : `房间号 ${d.room?.id || d.id}`}>
         {step?.action && <button type="button" className="primary" disabled={busy} onClick={() => send({ type: step.action!.type })}>{step.action.label}</button>}
         {d.flow?.relics && pairing && !d.game && !!d.flow.masters.length && (
           <button type="button" disabled={busy} onClick={() => {
@@ -81,6 +85,12 @@ export function HostBoard({ d }: { d: RoomView }) {
           }}>全部重抓</button>
         )}
         {waiting && <button type="button" className="primary" disabled={busy} onClick={() => send({ type: 'start' })}>开始轮抓</button>}
+        {mixing && <button type="button" className="primary" disabled={busy} onClick={() => send({ type: 'scramble' })}>开始扰动</button>}
+        {waiting && (
+          <button type="button" aria-pressed={!!d.config?.meow} disabled={busy} onClick={() => send({ type: 'meow', on: !d.config?.meow })}>
+            {meowName} · {d.config?.meow ? '开' : '关'}
+          </button>
+        )}
         {picking && d.config?.manualRounds && (
           <button type="button" className="primary" disabled={busy || !d.awaitGM} onClick={() => send({ type: 'nextRound' })}>结算本轮</button>
         )}
@@ -112,7 +122,7 @@ export function HostBoard({ d }: { d: RoomView }) {
       <div className="dr-board">
         <table>
           <thead>
-            <tr><th>席位</th><th>{pairing ? '从者' : '状态'}</th>{pairing && <th>御主</th>}{!waiting && <th>已抓</th>}<th>观战</th><th aria-label="操作" /></tr>
+            <tr><th>席位</th><th>{pairing ? '从者' : '状态'}</th>{pairing && <th>御主</th>}{!waiting && <th>{from ? '手里的' : '已抓'}</th>}{from && <th>谁抓的</th>}<th>观战</th><th aria-label="操作" /></tr>
           </thead>
           <tbody>
             {seats.map((s, i) => {
@@ -129,6 +139,7 @@ export function HostBoard({ d }: { d: RoomView }) {
                   <td data-ready={ready(i)}>{status(i)}</td>
                   {pairing && <td data-ready={masterReady(i)}>{masterStatus(i)}</td>}
                   {!waiting && <td>{s.picks?.length ?? 0} · ★ {(s.picks ?? []).filter((id: string) => d.cards?.[id]?.hr).length}</td>}
+                  {from && <td>{from[i] + 1}. {zh(seats[from[i]].name)}</td>}
                   <td>
                     {here.map((w) => (
                       <button type="button" key={w.name} className="quiet" title="解除后 TA 可以重新选一家看" disabled={busy}
@@ -158,6 +169,7 @@ export function HostBoard({ d }: { d: RoomView }) {
       {d.phase === 'leftover' && <LeftoverTools room={d} />}
       {!d.flow && controls}
       {shown !== null && picking && <PickStep key={shown} d={d} seat={shown} mode="host" />}
+      {shown !== null && mixing && <ScrambleStep key={shown} d={d} seat={shown} host />}
       {shown !== null && d.phase === 'wishes' && <WishesStep key={shown} d={d} seat={shown} readOnly />}
       {shown !== null && ['keeping', 'building', 'done'].includes(d.phase) && <KeepStep key={shown} d={d} seat={shown} readOnly />}
       {shown === null && !waiting && d.phase !== 'leftover' && <p className="dr-empty">点一席的名字，看 TA 手里的牌{picking && '，还能推荐或代抓'}。</p>}

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { RoomView } from '../../protocol/types'
+import { getEngines } from '../../runtime/engineBridge'
 import { useShortcut } from '../common/useShortcut'
 import { zh } from '../common/labels'
 import { DraftCard } from './DraftCard'
@@ -11,8 +12,10 @@ interface Props {
   seat: number
   /** play 自己抓；watch 只看；host 主持人替某一席推荐或代抓 */
   mode?: 'play' | 'watch' | 'host'
+  /** 喵式：点跳过次数再看一遍规则 */
+  onRules?: () => void
 }
-export function PickStep({ d, seat, mode = 'play' }: Props) {
+export function PickStep({ d, seat, mode = 'play', onRules }: Props) {
   const s = d.seats![seat]
   const pack: string[] = (d.hand ?? d.packs?.[d.holder?.[seat]] ?? []).filter((id: string) => d.cards?.[id])
   const [read, setRead] = useState<string | null>(null)
@@ -32,6 +35,12 @@ export function PickStep({ d, seat, mode = 'play' }: Props) {
   const trim = pending || !focus ? null : cut?.id === focus ? cut.trim : focus === selected ? picked : null
   const way = state?.ways.find((w) => w.trim === trim) ?? state?.ways[0]
   const choice = state && state.ways.length > 1 && (mode !== 'watch' || trim !== null) ? { ways: state.ways, value: trim } : undefined
+  // 喵式：有 ★ 可拿的时候整场只能跳过一次
+  const { E } = getEngines()
+  const meow = !!d.config?.meow && d.phase === 'drafting' && !!d.packs
+  const skips: number = meow ? E.skipsLeft(d, seat) : 0
+  const must: boolean = meow && E.mustRare(d, seat)
+  const spends = meow && !must && !pending && !!way?.ok && !way.rare && E.rareOpen(d, seat)
   const hold = d.holds?.[seat]
   const challenged = !!selected && hold?.pickNo === d.pickNo && !!hold.rating
   const recommended: string | undefined = mode === 'host' ? d.gmRecs?.[seat]?.card : d.gmRec?.card
@@ -82,12 +91,14 @@ export function PickStep({ d, seat, mode = 'play' }: Props) {
     )
   else if (selected)
     status = <><b>已抓【{zh(d.cards?.[selected]?.name)}】</b><span>等其他人{mine && '，想换就选别的卡'}</span></>
+  else if (must) status = <><b>这一包有 ★，必须拿 ★</b><span>跳过的机会已经用掉了</span></>
   else status = <><b>{mine ? '选一张' : who + ' 还在选'}</b>{mine && <span>点卡看全文，双击直接抓</span>}</>
 
   return (
     <>
       <StepHead title={mode === 'host' ? zh(s.name) : `第${cn(d.pickNo)}抓`} note={mode === 'host' ? '手里的包' : `共${cn(d.config?.picks)}抓`}
         ring={mode === 'host' ? null : <SeatRing d={d} seat={seat} />}>
+        {meow && <button type="button" className="dr-left meow-skip" data-must={!skips} disabled={!onRules} title="看喵式规则" onClick={onRules}>{skips ? <>★ 还能跳过 <b>{skips}</b> 次</> : '★ 不能再跳过'}</button>}
         <span className="dr-left">剩 <b>{pack.length}</b> 张</span>
       </StepHead>
       <div className="dr-bar" data-alert={challenged || !!pending}>
@@ -127,12 +138,13 @@ export function PickStep({ d, seat, mode = 'play' }: Props) {
         </div>
         <aside className="dr-side">
           <div className="dr-reader" data-open={!!read}>
-            {card ? <DraftCard full card={card} rare={way!.rare} masked={state!.masked} trim={choice && { ...choice, onChange: mode === 'watch' || pending ? undefined : (n) => setCut({ id: focus!, trim: n }) }} /> : <p className="dr-empty">点一张卡看全文</p>}
+            {card ? <DraftCard full card={card} rare={way!.rare} masked={state!.masked} trim={choice && { ...choice, why: must ? '去掉就不算 ★ 了，这一抓必须拿 ★' : '上一抓拿了 ★，这一抓不能再拿 ★', onChange: mode === 'watch' || pending ? undefined : (n) => setCut({ id: focus!, trim: n }) }} /> : <p className="dr-empty">点一张卡看全文</p>}
             <button type="button" className="dr-reader-close" onClick={() => setRead(null)}>收起</button>
           </div>
           {mine && (
             <button type="button" className="primary dr-action" disabled={busy || !(canRecord || canPick)} onClick={confirm}>
               {pending ? '记录这张' : !focus ? '先选一张卡' : same ? '已抓取这张' : !state?.legal ? state?.reason : !way?.ok ? '先去掉一项' : focus === selected ? '改成这样抓' : selected ? '换抓为这张' : '抓取这张'}
+              {canPick && spends && ' · 用掉跳过机会'}
               {(canRecord || canPick) && <kbd>Enter</kbd>}
             </button>
           )}

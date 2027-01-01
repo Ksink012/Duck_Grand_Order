@@ -589,7 +589,7 @@ function releaseSeat(room, seat, resume, message) {
   delete room.tokens[old.token]; delete room.taken[seat]; seatActivity.delete(old.token);
   const s = room.state.seats[seat];
   if (s && room.state.phase === 'lobby' && !s.bot) s.name = '空位' + (+seat + 1);
-  if (s && !s.bot && ['drafting', 'wishes', 'keeping'].includes(room.state.phase)) {
+  if (s && !s.bot && ['drafting', 'scramble', 'wishes', 'keeping'].includes(room.state.phase)) {
     (room.autoSeats ||= {})[seat] = 'vacant';
     // 房间创建时的「自动 AI 代抓」开关：关闭后只释放座位，不自动把真人座位交给 AI
     if (room.state.config.autoAI !== false) {
@@ -667,7 +667,7 @@ function captureTouch(room) {
   const cap = room.state.draftCapture; if (!cap) return;
   cap.players ||= {};
   // 只记轮抓进行中坐在座位上的人（建卡之后换人不影响这份数据）
-  if (['lobby', 'leftover', 'drafting', 'wishes', 'keeping'].includes(room.state.phase)) for (const [i, t] of Object.entries(room.taken || {})) if (t?.account) cap.players[i] = playerTag(t.account);
+  if (['lobby', 'leftover', 'drafting', 'scramble', 'wishes', 'keeping'].includes(room.state.phase)) for (const [i, t] of Object.entries(room.taken || {})) if (t?.account) cap.players[i] = playerTag(t.account);
   if (['building', 'done'].includes(room.state.phase) && !room.captureSaved) {
     room.captureSaved = true;
     if (store.get('draftCapture', room.id)) return; // 已经存过（比如服务器重启后）
@@ -698,7 +698,9 @@ function draftCaptureExport(st) {
   const { picks, keep, hrRule, passMode } = st.config;
   return {
     schemaVersion: 2, sampleId: capture.id, startedAt: capture.startedAt, phase: st.phase,
-    rules: { picks, keep, hrRule, passMode, seats: st.seats.length, witch: !!st.witch }, cards, seats, picks: capture.picks
+    rules: { picks, keep, hrRule, passMode, seats: st.seats.length, witch: !!st.witch, meow: !!st.config.meow },
+    scramble: st.scramble ? st.scramble.from.map(i => i + 1) : undefined, // 喵式扰动：每一席保留的那组原本是第几席抓的
+    cards, seats, picks: capture.picks
   };
 }
 
@@ -856,6 +858,16 @@ function roomAct(room, who, action) {
         st.config.rateWindow = !!action.on;
         if (!action.on && st.holds) { for (const k of Object.keys(st.holds)) st.holds[k].until = 0; E.releaseHolds(st); }
         st.log.push({ t: Date.now(), msg: `GM ${action.on ? "开启" : "关闭"}了观战评价` });
+        break;
+      }
+      case 'meow': {
+        if (st.phase !== 'lobby') fail(409, '轮抓已经开始，不能改规则');
+        st.config.meow = !!action.on;
+        st.log.push({ t: Date.now(), msg: `GM ${action.on ? '开启' : '关闭'}了喵式轮抽法` });
+        break;
+      }
+      case 'scramble': {
+        try { E.scramble(st); } catch (e) { fail(409, errMsg(e)); }
         break;
       }
       case 'nextRound': {
@@ -1029,7 +1041,7 @@ function listGames(includePrivate) {
 }
 function listRooms() {
   return [...rooms.values()].filter(r => !r.private).map(r => ({
-    id: r.id, name: r.name, phase: r.state.phase, mode: roomMode(r),
+    id: r.id, name: r.name, phase: r.state.phase, mode: roomMode(r), meow: !!r.state.config.meow,
     host: r.host || null, sharedWithHosts: sharedHostRooms.has(r.id),
     game: games.has(r.game) ? r.game : null,
     masters: r.flow ? { n: r.flow.masters.length, open: flow.isOpen(r) } : null,
@@ -1486,7 +1498,7 @@ const routes = {
     capCheck(rooms, LIMITS.rooms);
     let cards = (b.cardIds || []).map(id => library.cards[id]).filter(Boolean);
     if (!cards.length) fail(400, '服务器素材库里找不到这些卡，请GM先登录同步素材库');
-    const config = Object.assign({}, b.config, { draftOnly: b.mode === 'draft', timer: 0, autoAI: !(b.config && b.config.autoAI === false) });
+    const config = Object.assign({}, b.config, { draftOnly: b.mode === 'draft', timer: 0, autoAI: !(b.config && b.config.autoAI === false), meow: b.config?.meow === true });
     let seats = (b.seats || []).map(s => ({ name: str(s.name, 20), bot: !!s.bot }));
     let witch = null;
     if (config.witch) {
@@ -1619,7 +1631,7 @@ const routes = {
     checkCreateRate(ctx.ip); capCheck(rooms, LIMITS.rooms);
     const cards = cleanCards(b.cards);
     const seats = (b.seats || []).map((s, i) => ({ name: str(s.name, 20) || ('座位' + (i + 1)), bot: i !== 0 }));
-    const st = E.newDraft({ cards, config: b.config || {}, seatsInit: seats });
+    const st = E.newDraft({ cards, config: { ...b.config, meow: false }, seatsInit: seats }); // 单人没有 GM，没人点「开始扰动」
     (b.seats || []).forEach((s, i) => { if (st.seats[i] && s.style) st.seats[i].style = str(s.style, 20); });
     E.start(st);
     const id = shortId('S'); const t = token();

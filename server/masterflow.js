@@ -20,7 +20,7 @@ module.exports = function masterFlow({ fail, str, token, shortId, shuffled, clea
   const turnOf = r => r.order.find(t => !Object.values(r.open).includes(t)) || null;
   const done = room => !!room.flow.relics && !turnOf(room.flow.relics);
   const seatOf = (room, m) => (Object.hasOwn(room.tokens, m.token) ? room.tokens[m.token] : null);
-  const isOpen = room => !!room.flow && !room.flow.relics && ['lobby', 'leftover', 'drafting', 'wishes', 'keeping', 'building', 'done'].includes(room.state.phase);
+  const isOpen = room => !!room.flow && !room.flow.relics && ['lobby', 'leftover', 'drafting', 'scramble', 'wishes', 'keeping', 'building', 'done'].includes(room.state.phase);
 
   function join(room, acc) {
     if (!room.flow) fail(409, '这个房间没有篡者席');
