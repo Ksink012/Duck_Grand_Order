@@ -7,6 +7,7 @@ import { resumePausedLocal } from '../../runtime/sessionController'
 import { loadLobbyTab, loadPausedLocal, saveLobbyTab } from '../../runtime/sessionPersistence'
 import { useAuthoritativeStore as auth } from '../../stores/authoritative'
 import { phaseLabel } from '../common/uiHelpers'
+import { meowName } from '../draft/Scramble'
 import { RoleSwitch, run } from '../common/Controls'
 import { FeedbackButton } from '../common/FeedbackButton'
 import { zh } from '../common/labels'
@@ -102,7 +103,7 @@ function Online({ cloud, login }: { cloud: () => void; login: () => void }) {
         {roomsList.length ? (
           roomsList.map((r) => (
             <div className="lobby-listing" key={r.id}>
-              <span><b>{r.name}</b><small>{phaseLabel(r.phase)} · 从者 {r.players}/{r.seats}{r.masters && ` · 御主 ${r.masters.n}/${r.seats}`}</small></span>
+              <span><b>{r.name}</b><small>{phaseLabel(r.phase)} · 从者 {r.players}/{r.seats}{r.masters && ` · 御主 ${r.masters.n}/${r.seats}`}{r.meow && ' · ' + meowName}</small></span>
               {gmKey && <button onClick={() => enter(() => remote.enterGmRoom(r.id))}>主持</button>}
               {(as === 'u' ? r.masters?.open : r.phase === 'lobby') && !gmKey && <button onClick={() => join(r.id, r.name)}>加入</button>}
               <button onClick={() => enter(() => remote.watchRoom(r.id))}>观战</button>

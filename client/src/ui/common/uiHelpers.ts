@@ -27,6 +27,7 @@ const phases: Record<string, string> = {
   building: '构筑',
   build: '构筑',
   done: '已完成',
+  scramble: '等扰动',
   wishes: '职阶志愿',
   leftover: '分配余牌',
 }

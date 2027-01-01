@@ -13,6 +13,7 @@ import { ClassRoll, classDraftOf } from './ClassRoll'
 import { BuildStep, type ServantBuild } from './BuildStep'
 import { CardExportModal } from './CardExportModal'
 import { RelicReveal } from './RelicReveal'
+import { MeowRules, ScrambleReveal, ScrambleStep } from './Scramble'
 import { PoolModal, RateBurst, SeatRing, StepHead } from './DraftParts'
 import { classDef, openPoolOf, roomAct, useRemembered } from './draftTools'
 import { HostBoard } from './HostBoard'
@@ -31,7 +32,7 @@ interface Props {
   opts: SoloGameOptions
   onLanding: OnLanding
 }
-const phaseStep: Record<string, number> = { lobby: -1, leftover: 0, drafting: 0, wishes: 1, keeping: 2 }
+const phaseStep: Record<string, number> = { lobby: -1, leftover: 0, drafting: 0, scramble: 0, wishes: 1, keeping: 2 }
 
 /** 「我的卡」存的从者卡：职阶技能也展开写进去 */
 function servantCard(d: RoomView, seat: number, b: ServantBuild) {
@@ -47,13 +48,16 @@ function servantCard(d: RoomView, seat: number, b: ServantBuild) {
   }
 }
 
-/** 这次分配播过没有；问过就记成播过 */
+/** 播过的动画、看过的说明都记在这里 */
+const seenStore = 'dgoClassRollSeen'
+function seenList(): string[] {
+  try { return JSON.parse(localStorage.getItem(seenStore) ?? '[]') } catch { return [] /* 坏了就当没看过 */ }
+}
+/** 播过没有；问过就记成播过 */
 function rollSeen(key: string) {
-  const store = 'dgoClassRollSeen'
-  let list: string[] = []
-  try { list = JSON.parse(localStorage.getItem(store) ?? '[]') } catch { /* 坏了就当没看过 */ }
+  const list = seenList()
   if (list.includes(key)) return true
-  try { localStorage.setItem(store, JSON.stringify([...list, key].slice(-30))) } catch { /* 存不上就下次再播 */ }
+  try { localStorage.setItem(seenStore, JSON.stringify([...list, key].slice(-30))) } catch { /* 存不上就下次再播 */ }
   return false
 }
 
@@ -71,9 +75,10 @@ export function DraftScreen({ d, opts, onLanding }: Props) {
   const flow = d.flow
   // 御主走自己的一条线，从一审开始
   const master = !!flow?.me
+  const meow = !!d.config?.meow && !master
   const solo = local || !!d.room?.id?.startsWith('S')
   const [page, setPage] = useState<'servant' | 'team'>(submitted ? 'team' : 'servant')
-  const steps = master ? ['御主一审', '盲抓信物', '选模组', '对局'] : ['轮抓', '职阶志愿', '保留', ...(d.config?.draftOnly ? [] : ['从者建卡', ...(flow ? ['盲抓信物', '模组'] : ['绑定御主']), '对局'])]
+  const steps = master ? ['御主一审', '盲抓信物', '选模组', '对局'] : ['轮抓', ...(meow ? ['扰动'] : []), '职阶志愿', '保留', ...(d.config?.draftOnly ? [] : ['从者建卡', ...(flow ? ['盲抓信物', '模组'] : ['绑定御主']), '对局'])]
   // 观战看的是那一家交到哪了；主持人看的是全场
   const paired = !!flow && (flow.done || !!flow.relics?.some((r) => r.mine))
   const teamAt = paired ? 5 : 4
@@ -82,7 +87,9 @@ export function DraftScreen({ d, opts, onLanding }: Props) {
     : d.gameStarted ? (flow ? 6 : 5)
     : d.gm && flow ? (!flow.built ? 3 : flow.done ? 5 : 4)
     : (seat === null ? (d.seats ?? []).every((s: any) => s.build?.submitted) : submitted) ? 4 : 3
-  const at = master ? (d.gameStarted ? 3 : d.partner ? 2 : flow.relics ? 1 : 0) : building ? cardAt : (phaseStep[d.phase] ?? 0)
+  // 喵式在轮抓后面多一步「扰动」，后面的都往后挪一格
+  const extra = meow ? 1 : 0, base = building ? cardAt : (phaseStep[d.phase] ?? 0)
+  const at = master ? (d.gameStarted ? 3 : d.partner ? 2 : flow.relics ? 1 : 0) : base > 0 || d.phase === 'scramble' ? base + extra : base
   // 换了新的一抓或下一步，从头看起；主持人在翻别人的牌，不动 TA 的位置
   const scroller = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -92,6 +99,27 @@ export function DraftScreen({ d, opts, onLanding }: Props) {
   const classDraft = master ? null : classDraftOf(d)
   const rollKey = classDraft && `${d.id}:${classDraft.n}`
   const [rolling, setRolling] = useState(false)
+  // 喵式：轮抓开始前弹一次规则，点过「知道了」就不再自动弹
+  const ruleKey = `${d.id}:meow`
+  const [rules, setRules] = useState(false)
+  useEffect(() => {
+    if (!meow) setRules(false)
+    else if (mine && ['lobby', 'leftover', 'drafting'].includes(d.phase) && !seenList().includes(ruleKey)) setRules(true)
+  }, [meow, mine, d.phase, ruleKey])
+  const closeRules = useCallback(() => {
+    if (mine) rollSeen(ruleKey)
+    setRules(false)
+  }, [mine, ruleKey])
+  // 扰动的那一刻播一次；过了两分钟才打开页面的不补播
+  const scrambledAt: number | undefined = master ? undefined : d.scramble?.at
+  const [burning, setBurning] = useState(false)
+  const closeBurn = useCallback(() => setBurning(false), [])
+  // 赶在下一页画出来之前盖住
+  useLayoutEffect(() => {
+    if (!scrambledAt || (d.serverNow ?? Date.now()) - scrambledAt > 120e3 || rollSeen(`${d.id}:scramble`)) return
+    setBurning(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrambledAt, d.id])
   useEffect(() => {
     if (!rollKey || !['keeping', 'building'].includes(d.phase) || rollSeen(rollKey)) return
     setRolling(true)
@@ -110,7 +138,8 @@ export function DraftScreen({ d, opts, onLanding }: Props) {
           note={d.phase === 'lobby' ? `房间号 ${d.room?.id ?? d.id}` : '主持人在分配余牌'} />
       )
     if (seat === null) return d.watch ? null : <StepHead title="没有座位" note="回大厅重新加入这个房间" />
-    if (d.phase === 'drafting') return <PickStep key={seat} d={d} seat={seat} mode={d.watch ? 'watch' : 'play'} />
+    if (d.phase === 'drafting') return <PickStep key={seat} d={d} seat={seat} mode={d.watch ? 'watch' : 'play'} onRules={() => setRules(true)} />
+    if (d.phase === 'scramble') return <ScrambleStep key={seat} d={d} seat={seat} host={d.watch} />
     if (d.phase === 'wishes') return <WishesStep key={seat} d={d} seat={seat} readOnly={d.watch} />
     if (cardStep) return <CardSteps d={d} seat={seat} opts={opts} onLanding={onLanding} page={page} setPage={setPage} solo={solo}
       exporting={modal === 'export'} setExporting={(on) => setModal(on ? 'export' : null)} />
@@ -123,17 +152,19 @@ export function DraftScreen({ d, opts, onLanding }: Props) {
         <strong>{zh(d.room?.name) || '单人轮抓'}</strong>
         <ol className="dr-steps" aria-label="进度">
           {steps.map((name, i) => {
-            const go = cardStep && !master && (i === 3 || (i === teamAt && submitted))
+            const step = i - extra
+            const go = cardStep && !master && (step === 3 || (step === teamAt && submitted))
             const text = <><i>{i + 1}</i>{name}</>
             return (
               <li key={name} data-state={i < at ? 'done' : i === at ? 'on' : 'next'} aria-current={i === at ? 'step' : undefined}>
-                {go ? <button type="button" onClick={() => setPage(i === 3 ? 'servant' : 'team')}>{text}</button> : <span>{text}</span>}
+                {go ? <button type="button" onClick={() => setPage(step === 3 ? 'servant' : 'team')}>{text}</button> : <span>{text}</span>}
               </li>
             )
           })}
         </ol>
         <div className="dr-tools">
           {!!watchers.length && <span title={watchers.map((w) => w.name).join('、')}>{watchers.length} 人在看你</span>}
+          {meow && ['lobby', 'leftover', 'scramble'].includes(d.phase) && <button type="button" onClick={() => setRules(true)}>喵式规则</button>}
           {!master && !!pool.length && <button type="button" onClick={() => setModal('pool')}>明池 {pool.length}</button>}
           {!master && dark && <button type="button" onClick={() => setModal('dark')}>我的暗池</button>}
           {!master && !!d.packLog?.length && <button type="button" onClick={() => setModal('packs')}>包记录</button>}
@@ -155,7 +186,9 @@ export function DraftScreen({ d, opts, onLanding }: Props) {
       </div>
       {mine && !master && d.phase === 'drafting' && <RateBurst d={d} seat={seat} />}
       {flow && <RelicReveal d={d} />}
-      {rolling && classDraft && <ClassRoll key={rollKey} event={classDraft} seat={seat} close={closeRoll} />}
+      {rules && <MeowRules close={closeRules} />}
+      {burning && <ScrambleReveal d={d} seat={seat} close={closeBurn} />}
+      {rolling && !burning && classDraft && <ClassRoll key={rollKey} event={classDraft} seat={seat} close={closeRoll} />}
       {modal === 'pool' && <PoolModal d={d} title="明池" ids={pool} close={() => setModal(null)} />}
       {modal === 'dark' && dark && <PoolModal d={d} title={'我的暗池 · ' + dark.character} ids={dark.cardIds} close={() => setModal(null)} />}
       <CardExportModal open={modal === 'packs'} onClose={() => setModal(null)} room={d} servantBuild={d.build} initialTab="packlog" />

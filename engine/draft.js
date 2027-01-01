@@ -106,7 +106,7 @@
   }
 
   // ---------- 轮抓状态 ----------
-  const DEFAULTS = { seats: 7, picks: 10, keep: 7, packSize: 0, passMode: 'left', hrRule: true, timer: 0, balance: true, manualRounds: false, rateWindow: true, autoAI: true };
+  const DEFAULTS = { seats: 7, picks: 10, keep: 7, packSize: 0, passMode: 'left', hrRule: true, timer: 0, balance: true, manualRounds: false, rateWindow: true, autoAI: true, meow: false };
 
   function newDraft(opts) {
     const cfg = Object.assign({}, DEFAULTS, opts.config || {});
@@ -115,7 +115,7 @@
       id: opts.id || uid('d'),
       rngSeed: (opts.seed != null ? opts.seed : Math.floor(Math.random() * 2 ** 31)) >>> 0,
       config: cfg,
-      phase: 'lobby', // lobby → drafting → wishes → keeping → building → done
+      phase: 'lobby', // lobby → drafting →（喵式：scramble）→ wishes → keeping → building → done
       cards: {},
       seats: [],
       packs: [],
@@ -186,7 +186,7 @@
     state.pickStartedAt = Date.now();
     state.packLog = [];
     recordRound(state);
-    log(state, `轮抓开始：${cfg.seats}人 × 每包${cfg.packSize}条，抓${cfg.picks}轮，保留${cfg.keep}项${cfg.manualRounds ? '；每轮由GM手动结算' : ''}${(state.discarded || []).length ? `；${state.discarded.length} 张余数卡丢掉` : ''}`);
+    log(state, `轮抓开始：${cfg.seats}人 × 每包${cfg.packSize}条，抓${cfg.picks}轮，保留${cfg.keep}项${cfg.manualRounds ? '；每轮由GM手动结算' : ''}${cfg.meow ? '；喵式轮抽法' : ''}${(state.discarded || []).length ? `；${state.discarded.length} 张余数卡丢掉` : ''}`);
     advance(state);
   }
   /** 余数卡分配：mapping = [{card, seat|null}]，seat 为 null 表示丢掉。没写到的默认丢掉 */
@@ -326,13 +326,47 @@
     if (!s || !Array.isArray(pack)) return [];
     const z = fxZone(state, seat);
     const open = pack.filter(id => !z.locked[id]);
-    if (!fxTight(state, seat, z)) return open;
+    if (!fxTight(state, seat, z) && !mustRare(state, seat, z)) return open;
     return open.filter(id => pickWays(state, seat, id, z).some(w => w.ok));
   }
   /** 上一抓拿了高稀有度：这一抓不能主动再拿（包里全是高稀有度时除外） */
   function fxTight(state, seat, z) {
     if (!state.config.hrRule || !state.seats[seat].lastHR) return false;
     return packOf(state, seat).some(id => !z.locked[id] && !fxRare(state, seat, id, z));
+  }
+
+  // ---------- 喵式轮抽法（GM 可选的特殊规则） ----------
+  // 1) 有高稀有度可拿的时候，整场只能跳过一次，用掉以后再遇到就必须拿
+  // 2) 抓完以后停在 scramble，等 GM 点「开始扰动」：每人抓到的一整组随机换给另一个人，没有人拿回自己的
+  const MEOW_SKIPS = 1;
+  /** 这一抓有没有看得见、也拿得了的高稀有度。被隐藏的不算，免得逼着抓的时候说漏 */
+  function rareOpen(state, seat, z) {
+    z = z || fxZone(state, seat);
+    return !fxTight(state, seat, z) && packOf(state, seat).some(id => !z.locked[id] && !fxVeiled(state, seat, id, z) && fxRare(state, seat, id, z));
+  }
+  const skipsLeft = (state, seat) => Math.max(0, MEOW_SKIPS - (state.seats[seat].hrSkips || 0));
+  /** 跳过的机会用完了，这一抓又有高稀有度可拿：必须拿 */
+  function mustRare(state, seat, z) { return !!state.config.meow && !skipsLeft(state, seat) && rareOpen(state, seat, z); }
+  /** 谁拿谁的：from[i] = 第 i 席换到的是哪一席的。反复洗到没有人拿回自己的，这样每一种换法机会均等 */
+  function scrambleOrder(state, n) {
+    for (;;) { const from = shuffle(state, Array.from({ length: n }, (_, i) => i)); if (from.every((x, i) => x !== i)) return from; }
+  }
+  function scramble(state) {
+    if (state.phase !== 'scramble') throw new Error(state.scramble ? '已经扰动过了' : '还没抓完，现在不能扰动');
+    const from = scrambleOrder(state, state.seats.length), old = state.seats.map(({ picks, records }) => ({ picks, records }));
+    // [记录]写在技能上，跟着那一组一起走
+    state.seats.forEach((s, i) => { s.gave = old[i].picks.slice(); s.picks = old[from[i]].picks; s.records = old[from[i]].records; });
+    state.scramble = { at: Date.now(), from };
+    log(state, `扰动完成：${from.length} 组技能全部换了人`); // 日志大家都看得到，不写谁换给谁
+    toWishes(state);
+    advance(state);
+    return state;
+  }
+  function toWishes(state) {
+    state.phase = 'wishes';
+    state.awaitGM = false;
+    state.pickStartedAt = state.updatedAt = Date.now();
+    log(state, '轮抓结束，进入职阶志愿阶段');
   }
 
   /**
@@ -360,8 +394,8 @@
   /** 一张牌这一抓的几种抓法：trim 移除第几项（null = 原样抓）、rare 这样抓算不算高稀有度、ok 能不能这样抓 */
   function pickWays(state, seat, id, z) {
     z = z || fxZone(state, seat);
-    const tight = fxTight(state, seat, z), c = state.cards[id];
-    const way = (trim, as, o) => { const rare = fxRare(state, seat, id, z, as); return { ...o, trim, rare, ok: !z.locked[id] && !(tight && rare) }; };
+    const tight = fxTight(state, seat, z), must = mustRare(state, seat, z), c = state.cards[id];
+    const way = (trim, as, o) => { const rare = fxRare(state, seat, id, z, as); return { ...o, trim, rare, ok: !z.locked[id] && !(tight && rare) && !(must && (!rare || fxVeiled(state, seat, id, z))) }; };
     return [way(null), ...trimOpts(c).map((o, i) => way(i, o.hr, o))];
   }
   /** 代抓时怎么抓：能原样抓就原样抓，不行再移除一项；AI 会把林檎那组的副作用去掉 */
@@ -374,9 +408,9 @@
 
   function fxMasked(state, seat, id, z) {
     if (state.seats?.[seat]?.selection === id) return false; // 自己刚选的卡直接显示，避免确认后仍是？？？
-    z = z || fxZone(state, seat);
-    return !!z.hidden[id] || (z.hideAllRare && fxRare(state, seat, id, z));
+    return fxVeiled(state, seat, id, z || fxZone(state, seat));
   }
+  function fxVeiled(state, seat, id, z) { return !!z.hidden[id] || (z.hideAllRare && fxRare(state, seat, id, z)); }
   /** 是否计入“上一抓拿了高稀有”（按卡面/词条改造，不看轮抓内临时豁免；对齐本地 prevRare） */
   function fxLastHR(state, id) {
     const c = state.cards[id];
@@ -601,12 +635,12 @@
         if (!legal.includes(action.card)) {
           const zone = fxZone(state, seat);
           if (zone.locked[action.card]) throw new Error(zone.locked[action.card]);
-          if (packOf(state, seat).includes(action.card)) throw new Error('上一抓拿了高稀有度，这一抓不能主动抓取高稀有度');
+          if (packOf(state, seat).includes(action.card)) throw new Error(mustRare(state, seat, zone) ? '跳过高稀有度的机会用完了，这一抓必须拿高稀有度' : '上一抓拿了高稀有度，这一抓不能主动抓取高稀有度');
           throw new Error('这张不在你当前的包里');
         }
         const way = pickWays(state, seat, action.card).find(w => w.trim === trim);
         if (!way) throw new Error('这张没有这一项可以移除');
-        if (!way.ok) throw new Error('上一抓拿了高稀有度，' + (trim == null ? '这张要先移除一项才能抓' : way.hr ? '这一抓不能给它加上高稀有度' : '这样抓它仍算高稀有度'));
+        if (!way.ok) throw new Error(mustRare(state, seat) ? '跳过高稀有度的机会用完了，这一抓必须拿高稀有度，这样抓就不算了' : '上一抓拿了高稀有度，' + (trim == null ? '这张要先移除一项才能抓' : way.hr ? '这一抓不能给它加上高稀有度' : '这样抓它仍算高稀有度'));
         if (replacing) s.records = s.records.filter(r => r.pickNo !== state.pickNo);
         setPick(s, action.card, trim);
         if (state.draftCapture) {
@@ -810,6 +844,8 @@
           gmRec: (state.draftCapture.recs || {})[i] && state.draftCapture.recs[i].pickNo === state.pickNo ? state.draftCapture.recs[i].card : null,
         });
       }
+      // 喵式：有高稀有度可拿却没拿，算用掉一次跳过
+      if (state.config.meow && rareOpen(state, i) && !pickWays(state, i, s.selection).find(w => w.trim === (s.trim == null ? null : s.trim)).rare) s.hrSkips = (s.hrSkips || 0) + 1;
       // 先结算轮抓技能效果（此时卡仍在原位，溟痕/复制要按原位插入）
       fxOnPick(state, i, s.selection);
       const effHR = fxLastHR(state, s.selection);
@@ -835,10 +871,11 @@
     state.events.push({ type: 'pickResolved', pickNo: state.pickNo, picked });
     log(state, `第${state.pickNo}抓完成`);
     if (state.pickNo >= state.config.picks) {
-      state.phase = 'wishes';
+      if (!state.config.meow || n < 2) { toWishes(state); return; }
+      state.phase = 'scramble';
       state.awaitGM = false;
       state.pickStartedAt = Date.now();
-      log(state, '轮抓结束，进入职阶志愿阶段');
+      log(state, '抓完了，等GM开始扰动');
       return;
     }
     // 传包
@@ -1113,9 +1150,12 @@
     const v = JSON.parse(JSON.stringify(visible));
     const showAll = state.phase === 'done';
     v.seats = v.seats.map((s, i) => {
-      if (i === seat || showAll) return s;
+      if (i === seat) return s;
+      if (showAll) { const { gave, ...rest } = s; return rest; }
       return { idx: s.idx, name: s.name, bot: s.bot, style: s.style, pickCount: s.picks.length, picked: !!s.selection, ready: seatReady(state, i), keptDone: !!s.kept, built: !!(s.build && s.build.submitted), cls: s.build && s.build.submitted ? s.build.cls : '' };
     });
+    // 喵式扰动：只说换过了，谁换给谁只有 GM 知道
+    if (state.scramble) v.scramble = { at: state.scramble.at };
     // 只能看到自己手里的包
     v.packs = v.packs.map((pk, i) => (seat != null && state.holder[seat] === i) ? pk : pk.length);
     // 包记录：只给本人的（GM 直接拿 state，能看到全部）；同时带上当轮有效高稀快照
@@ -1167,6 +1207,7 @@
         const me = state.seats[seat];
         packOf(state, seat).forEach(x => { vis.add(x); own.add(x); });
         me.picks.forEach(x => { vis.add(x); own.add(x); });
+        (me.gave || []).forEach(x => vis.add(x)); // 扰动时换出去的那一组，自己抓的，还能看
         me.records.forEach(r => vis.add(r.card));
         // 自己历年拿到过的包：要能翻回去看正文
         (state.packLog || []).forEach(r => (r.seats[seat] || []).forEach(x => vis.add(x)));
@@ -1314,7 +1355,7 @@
     return state.field.map(id => { const c = state.cards[id]; return `【${c.name}】${c.hr ? '{高稀有度}' : ''}——${c.character}${c.source ? '（' + c.source + '）' : ''}\n${c.body}`; }).join('\n\n');
   }
 
-  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, assignLeftover, legalPicks, trimOpts, pickWays, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser, fxEnsure, fxSeatFx, fxZone, fxRare, fxLegal, fxMasked, fxOnPick, fxLogHtml, fxMakeMinghen, fxCloneCard, fxLastHR, RATE_TIERS, rateSeat, rateTarget, endHold, releaseHolds, holdActive, setBrain, cardPrint };
+  const api = { rngFrom, mergeLibrary, buildPacks, newDraft, emptySeat, start, act, nextRound, recordRound, assignLeftover, legalPicks, trimOpts, pickWays, rareOpen, skipsLeft, mustRare, scramble, packOf, autoForSeat, viewFor, seatReady, exportServant, PROFILE_KEYS, servantSheet, servantText, usurperSheet, usurperText, exportField, validateBuild, servantPoints, wishCount, resolveClasses, BOT_STYLES, DEFAULTS, cardKey, cardPack, DEFAULT_PACK, uid, RULES, Parser, fxEnsure, fxSeatFx, fxZone, fxRare, fxLegal, fxMasked, fxOnPick, fxLogHtml, fxMakeMinghen, fxCloneCard, fxLastHR, RATE_TIERS, rateSeat, rateTarget, endHold, releaseHolds, holdActive, setBrain, cardPrint };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SGEngine = api;
 })(typeof self !== 'undefined' ? self : this);

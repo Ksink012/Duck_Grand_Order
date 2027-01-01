@@ -33,11 +33,11 @@ export function KeepStep({ d, seat, readOnly }: { d: RoomView; seat: number; rea
   const left = need - keep.length
   return (
     <>
-      <StepHead title={`留${cn(need)}张`} note={`从抓到的 ${picks.length} 张里选，其余丢入场内`} ring={<SeatRing d={d} seat={seat} />}>
+      <StepHead title={`留${cn(need)}张`} note={`从${s.gave ? '换来' : '抓到'}的 ${picks.length} 张里选，其余丢入场内`} ring={<SeatRing d={d} seat={seat} />}>
         <span className="dr-left"><b>{keep.length}</b> / {need}</span>
       </StepHead>
       <div className="dr-split dr-keep">
-        <div className="dr-pack" role="group" aria-label="抓到的牌">
+        <div className="dr-pack" role="group" aria-label={s.gave ? '换来的牌' : '抓到的牌'}>
           {picks.map((id) => {
             const on = keep.includes(id)
             return d.cards?.[id] && (
